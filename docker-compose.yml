@@ -8,7 +8,7 @@ services:
       MYSQL_DATABASE: work_platform
       MYSQL_USER: work
       MYSQL_PASSWORD: work
-    ports: ['3306:3306']
+    ports: ['3307:3306']
     volumes:
       - mysql-data:/var/lib/mysql
       - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
@@ -36,6 +36,7 @@ services:
       - '8025:8025' # web inbox: http://localhost:8025
 
   minio:
+    profiles: ['storage']
     image: minio/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
