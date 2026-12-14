@@ -1,0 +1,59 @@
+import { Queue, Worker } from 'bullmq';
+import nodemailer from 'nodemailer';
+import { env } from '../config/env';
+import { logger } from '../lib/logger';
+import { prisma } from '../lib/prisma';
+import { createRedis } from '../lib/redis';
+import { purgeExpiredAuthRecords } from './cleanup';
+import { QUEUE_NAMES, type EmailJob } from './queues';
+
+const transport = nodemailer.createTransport({
+  host: env.SMTP_HOST,
+  port: env.SMTP_PORT,
+  secure: env.SMTP_SECURE,
+  auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
+});
+
+async function main() {
+  const emailWorker = new Worker<EmailJob>(
+    QUEUE_NAMES.email,
+    async (job) => {
+      await transport.sendMail({ from: env.EMAIL_FROM, ...job.data });
+    },
+    { connection: createRedis(), concurrency: 5 },
+  );
+  emailWorker.on('failed', (job, err) =>
+    logger.warn(
+      { jobId: job?.id, attempts: job?.attemptsMade, err: err.message },
+      'Email job failed',
+    ),
+  );
+
+  const maintenanceQueue = new Queue(QUEUE_NAMES.maintenance, { connection: createRedis() });
+  await maintenanceQueue.upsertJobScheduler('purge-auth-records', { every: 24 * 60 * 60 * 1000 });
+  const maintenanceWorker = new Worker(
+    QUEUE_NAMES.maintenance,
+    async (job) => {
+      if (job.name === 'purge-auth-records') {
+        logger.info(await purgeExpiredAuthRecords(), 'Purged expired auth records');
+      }
+    },
+    { connection: createRedis() },
+  );
+
+  logger.info('Worker started');
+
+  const shutdown = async (signal: string) => {
+    logger.info({ signal }, 'Worker shutting down');
+    await Promise.all([emailWorker.close(), maintenanceWorker.close(), maintenanceQueue.close()]);
+    await prisma.$disconnect();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+}
+
+main().catch((err) => {
+  logger.fatal({ err }, 'Worker failed to start');
+  process.exit(1);
+});

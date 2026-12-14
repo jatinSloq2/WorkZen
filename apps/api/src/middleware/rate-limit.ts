@@ -1,0 +1,61 @@
+import type { Request, RequestHandler } from 'express';
+import { rateLimit, ipKeyGenerator, type Store } from 'express-rate-limit';
+import { RedisStore } from 'rate-limit-redis';
+import { AppError } from '../lib/errors';
+import { getRedis } from '../lib/redis';
+
+export type RateLimitSettings = { enabled: boolean; store: 'memory' | 'redis' };
+
+type LimiterOptions = {
+  name: string;
+  windowMs: number;
+  limit: number;
+  /** Extra key part, e.g. the email in the body, so one address cannot be hammered from many IPs. */
+  keyBy?: (req: Request) => string;
+};
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+export const bodyEmail = (req: Request) =>
+  String(req.body?.email ?? '')
+    .toLowerCase()
+    .slice(0, 255);
+
+export function createLimiters(settings: RateLimitSettings) {
+  const make = (o: LimiterOptions): RequestHandler => {
+    if (!settings.enabled) return (_req, _res, next) => next();
+    const store: Store | undefined =
+      settings.store === 'redis'
+        ? new RedisStore({
+            prefix: `rl:${o.name}:`,
+            sendCommand: (...args: string[]) =>
+              getRedis().call(args[0]!, ...args.slice(1)) as never,
+          })
+        : undefined;
+    return rateLimit({
+      windowMs: o.windowMs,
+      limit: o.limit,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      store,
+      keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}${o.keyBy ? `|${o.keyBy(req)}` : ''}`,
+      handler: (_req, _res, next) =>
+        next(
+          new AppError(429, 'RATE_LIMITED', 'Too many attempts. Wait a few minutes and try again.'),
+        ),
+    });
+  };
+
+  return {
+    register: make({ name: 'register', windowMs: HOUR, limit: 10 }),
+    login: make({ name: 'login', windowMs: 15 * MINUTE, limit: 10, keyBy: bodyEmail }),
+    resendVerification: make({ name: 'resend', windowMs: HOUR, limit: 5, keyBy: bodyEmail }),
+    forgotPassword: make({ name: 'forgot', windowMs: HOUR, limit: 5, keyBy: bodyEmail }),
+    resetPassword: make({ name: 'reset', windowMs: HOUR, limit: 10 }),
+    verifyEmail: make({ name: 'verify', windowMs: HOUR, limit: 20 }),
+    changePassword: make({ name: 'change-password', windowMs: HOUR, limit: 10 }),
+  };
+}
+
+export type Limiters = ReturnType<typeof createLimiters>;
