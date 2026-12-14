@@ -27,6 +27,13 @@ The browser only talks to the web origin. Next proxies `/api/*` to the API, so t
 | `invitations`   | Invite, resend, revoke, preview, accept                         |
 | `audit`         | Activity log: `record()` and the list endpoint                  |
 
+## Phase 3 modules
+
+`departments`, `teams` and `people` follow the same shape as members. Two things are new:
+
+- **Scoped permissions.** Route middleware answers "may this role ever do this" (`teams.manage`). The service then answers "to this object" by looking up whether the caller leads the team, or leads a team the person is in (`teams.service.accessTo`, `people.service.accessTo`). Scopes come from the permission table in `@work/shared`.
+- **Responses carry capabilities.** Teams return `canManage` and `canAdminister`; people return `access`. The web app shows or hides controls from these instead of re-deriving rules, and the API still checks every request.
+
 ## Request path
 
 For everything under `/api/v1/organizations/:orgId`:

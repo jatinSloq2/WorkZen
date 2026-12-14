@@ -20,3 +20,13 @@ export function timezoneOptions(): string[] {
     typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
   return zones.includes('UTC') ? zones : ['UTC', ...zones];
 }
+
+/** A calendar date such as "2026-12-14". It has no time zone, so it is shown as that same day everywhere. */
+export const formatDateOnly = (date: string) =>
+  new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
+
+/** "40" or "37.5": no trailing zeros. */
+export const formatHours = (hours: number) =>
+  new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(hours);

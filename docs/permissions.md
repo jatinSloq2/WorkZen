@@ -27,6 +27,11 @@ Six fixed roles first; custom roles come later (Phase 14).
 | `ownership.transfer` | all   | -     | -       | -         | -        | -      |
 | `audit.read`         | all   | all   | -       | -         | -        | -      |
 | `teams.manage`       | all   | all   | -       | team      | -        | -      |
+| `teams.administer`   | all   | all   | -       | -         | -        | -      |
+| `departments.manage` | all   | all   | -       | -         | -        | -      |
+| `people.manage`      | all   | all   | -       | -         | -        | -      |
+| `capacity.view`      | all   | all   | all     | team      | self     | -      |
+| `capacity.manage`    | all   | all   | -       | team      | -        | -      |
 | `projects.create`    | all   | all   | all     | -         | -        | -      |
 | `projects.archive`   | all   | all   | own     | -         | -        | -      |
 | `issues.create`      | all   | all   | all     | all       | all      | -      |
@@ -36,7 +41,7 @@ Six fixed roles first; custom roles come later (Phase 14).
 | `workflows.manage`   | all   | all   | -       | -         | -        | -      |
 | `billing.manage`     | all   | -     | -       | -         | -        | -      |
 
-`members.view`, `ownership.transfer` and `audit.read` are additions to the plan's table.
+`members.view`, `ownership.transfer` and `audit.read` are additions to the plan's table. In Phase 3 the plan's single "Manage teams: team lead, own team" row is split in two: `teams.manage` (what a team lead may do in a team they lead) and `teams.administer` (what only owners and admins may). The `departments.manage`, `people.manage`, `capacity.view` and `capacity.manage` rows are additions.
 
 ## Member and invitation rules
 
@@ -50,6 +55,14 @@ Six fixed roles first; custom roles come later (Phase 14).
 - **Activity log** is read by owners and admins only.
 
 Rules that depend on the target (above) are enforced in the services. Rules that only depend on the role are enforced by `requirePermission`.
+
+## Team and people rules (Phase 3)
+
+- **A team lead runs only the teams they lead.** Being a "Team lead" by role is not enough; they must also be a lead of that team. They may edit its description and add or remove ordinary members. They may not create, rename, move or delete teams, appoint or remove leads, or touch other teams.
+- **Only people who can lead may lead.** `canLeadTeam(role)` is true for owner, admin and team lead. Changing someone's role to anything else turns their lead rows into ordinary memberships in the same transaction, and the check also reads the current role, so a stale row never grants authority.
+- **Capacity.** Owners and admins set anyone's. A team lead sets it for people in teams they lead, never their own. Managers and the person themselves can see it but not change it. Peers and viewers cannot see it.
+- **Profiles.** A person edits their own designation and skills. Department and reporting manager are owner and admin only.
+- **Visibility.** Every member of the workspace sees teams, departments and the people directory (`members.view`). Emails stay hidden from people who cannot manage members.
 
 ## Adding a permission
 

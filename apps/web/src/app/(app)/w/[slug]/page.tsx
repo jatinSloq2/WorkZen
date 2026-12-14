@@ -51,7 +51,7 @@ export default function OverviewPage() {
     <PageContainer>
       <PageHeader
         title={first ? `Hello, ${first}` : 'Hello'}
-        description={`${organization.name} · ${today}`}
+        description={`${organization.name} · ${today} · ${organization.timezone.replace(/_/g, ' ')}`}
         actions={
           can('members.manage') && (
             <Button
@@ -96,11 +96,19 @@ export default function OverviewPage() {
           />
         </BentoCard>
         <BentoCard span={3}>
-          <Stat
-            value={organization.timezone.split('/').pop()!.replace(/_/g, ' ')}
-            label="Time zone"
-            hint="Used for deadlines and dates"
-          />
+          {data ? (
+            <Stat
+              value={data.teamCount}
+              label="Teams"
+              hint={
+                data.myTeamCount > 0
+                  ? `You are in ${data.myTeamCount}`
+                  : 'You are not in a team yet'
+              }
+            />
+          ) : (
+            <Skeleton className="h-20" />
+          )}
         </BentoCard>
 
         <BentoCard span={8} title="My work" description="Issues assigned to you">

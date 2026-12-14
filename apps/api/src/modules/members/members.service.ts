@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { MemberDto, MemberListQuery, Role } from '@work/shared';
-import { assignableRoles, can, canManageRole } from '@work/shared';
+import { assignableRoles, can, canLeadTeam, canManageRole } from '@work/shared';
 import { AppError } from '../../lib/errors';
 import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
@@ -82,6 +82,8 @@ export async function changeRole(ctx: OrgContext, memberId: string, role: Role) 
     if ((await repo.compareAndSetRole(organization.id, target.id, target.role, role, tx)) !== 1) {
       throw changedByOther();
     }
+    // Someone who can no longer run a team stops leading the ones they led.
+    if (!canLeadTeam(role)) await repo.demoteTeamLeads(organization.id, target.id, tx);
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,

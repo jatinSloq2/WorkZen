@@ -91,3 +91,48 @@ Invitations are random, single use and expire after 7 days. Only a SHA-256 hash 
 | `GET /organizations/:orgId/activity` | `audit.read` | `action` filter. Newest first |
 
 Actions: `organization.created`, `organization.updated`, `member.invited`, `invitation.resent`, `invitation.revoked`, `invitation.accepted`, `member.role_changed`, `member.removed`, `member.left`, `ownership.transferred`.
+
+## Departments (Phase 3)
+
+Mounted under `/organizations/:orgId/departments`. A workspace has at most 100.
+
+| Method and path                     | Permission           | Notes                                                                   |
+| ----------------------------------- | -------------------- | ----------------------------------------------------------------------- |
+| `GET /departments`                  | `members.view`       | `q`, paging. Each has `teamCount` and `peopleCount`                     |
+| `POST /departments`                 | `departments.manage` | `{ name, description? }`. Names are unique per workspace, any case      |
+| `PATCH /departments/:departmentId`  | `departments.manage` | `{ name?, description? }`. Send `null` or `""` to clear the description |
+| `DELETE /departments/:departmentId` | `departments.manage` | Teams and people keep existing; they just lose the department           |
+
+## Teams (Phase 3)
+
+`:memberId` below is the membership id, as in the Members API.
+
+| Method and path                           | Permission         | Notes                                                                                      |
+| ----------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `GET /teams`                              | `members.view`     | `q`, `departmentId`, `mine=1`, `sort` (`name`, `members`, `created`), `order`, paging      |
+| `POST /teams`                             | `teams.administer` | `{ name, description?, departmentId?, leadMemberIds? }`. Leads must be able to lead        |
+| `GET /teams/:teamId`                      | `members.view`     | Team plus its members. `canManage` and `canAdminister` say what the caller may do          |
+| `PATCH /teams/:teamId`                    | `teams.manage`     | `{ name?, description?, departmentId? }`. A team lead may only change `description`        |
+| `DELETE /teams/:teamId`                   | `teams.administer` | Members stay in the workspace                                                              |
+| `POST /teams/:teamId/members`             | `teams.manage`     | `{ memberId, role? }`. A team lead may add ordinary members to a team they lead, not leads |
+| `PATCH /teams/:teamId/members/:memberId`  | `teams.administer` | `{ role: "lead" \| "member" }`. Leads must be owner, admin or team lead; at most 5 leads   |
+| `DELETE /teams/:teamId/members/:memberId` | `teams.manage`     | A team lead may remove ordinary members, not leads                                         |
+
+`teams.manage` at route level only means "may be a team lead". The service then checks the caller leads **this** team. Extra error codes: `TEAM_EXISTS` (409), `LEAD_NOT_ELIGIBLE` (422), `LEAD_LIMIT` (409), `ALREADY_IN_TEAM` (409), `TEAM_LEAD_LIMIT` (403), `TEAM_NOT_FOUND`, `TEAM_MEMBER_NOT_FOUND`, `DEPARTMENT_EXISTS`, `DEPARTMENT_LIMIT`, `DEPARTMENT_NOT_FOUND`.
+
+## People (Phase 3)
+
+| Method and path                                 | Permission                 | Notes                                                                                                   |
+| ----------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GET /people`                                   | `members.view`             | `q` (name, designation, skill, and email for admins), `departmentId`, `teamId`, `skill`, `sort`, paging |
+| `GET /people/:memberId`                         | `members.view`             | Person plus `access`: `editProfile` (`full`, `own`, null), `viewCapacity`, `manageCapacity`             |
+| `PATCH /people/:memberId`                       | see below                  | `{ designation?, skills?, departmentId?, reportingManagerId? }`                                         |
+| `GET /people/:memberId/capacity`                | `capacity.view` in scope   | `{ current, next, entries, canManage }`                                                                 |
+| `PUT /people/:memberId/capacity`                | `capacity.manage` in scope | `{ hoursPerWeek, effectiveFrom }`. Same date replaces that entry                                        |
+| `DELETE /people/:memberId/capacity/:capacityId` | `capacity.manage` in scope | Returns the new capacity                                                                                |
+
+Profile edits: owners and admins change everything for anyone. A person changes their own `designation` and `skills` only (viewers cannot edit). Sending `departmentId` or `reportingManagerId` for yourself without `people.manage` is `FIELD_NOT_ALLOWED` (403). A reporting manager must be in the workspace, cannot be the person, and cannot create a loop (`REPORTING_CYCLE`, 422). Skills are trimmed, de-duplicated ignoring case, at most 20, 40 characters each.
+
+Capacity: `hoursPerWeek` is 0 to 168 with at most two decimals; `effectiveFrom` is a calendar date `YYYY-MM-DD`. `current` is the latest entry on or before today **in the workspace time zone**; `next` is the soonest later one.
+
+Activity actions added: `department.created|updated|deleted`, `team.created|updated|deleted`, `team.member_added|member_removed|member_role_changed`, `profile.updated`, `capacity.set|removed`.

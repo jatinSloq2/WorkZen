@@ -110,11 +110,15 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
   const { organization, membership } = ctx;
   const role: Role = membership.role;
 
-  const [memberCount, grouped, pending, recent] = await Promise.all([
+  const [memberCount, grouped, pending, recent, teamCount, myTeams] = await Promise.all([
     repo.countMembers(organization.id),
     repo.countMembersByRole(organization.id),
     can(role, 'members.manage') ? countOpenInvitations(organization.id, new Date()) : null,
     can(role, 'audit.read') ? audit.list(organization.id, { page: 1, pageSize: 8 }) : null,
+    prisma.team.count({ where: { organizationId: organization.id } }),
+    prisma.teamMember.count({
+      where: { organizationId: organization.id, memberId: membership.id },
+    }),
   ]);
 
   return {
@@ -124,5 +128,7 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
     roleCounts: Object.fromEntries(grouped.map((g) => [g.role, g._count._all])),
     pendingInvitations: pending,
     recentActivity: recent?.items ?? null,
+    teamCount,
+    myTeamCount: myTeams,
   };
 }

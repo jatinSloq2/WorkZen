@@ -1,5 +1,16 @@
 # Changelog
 
+## Phase 3: teams and people
+
+- Departments, teams and team membership. A person can be in several teams; a team can have several leads (at most 5).
+- A team lead runs only the teams they lead: description and ordinary members, nothing else. Owners and admins do the rest. Losing the lead-capable role ends leadership at once.
+- Employee profiles: designation, skills, department and reporting manager (loops refused). People edit their own designation and skills.
+- Weekly capacity with effective dates and scheduled changes, set by owners, admins and a team's lead.
+- People directory with search and filters by team, department and skill; person pages; Teams page with Departments tab.
+- Tenant integrity enforced by composite foreign keys, with tests that go around the API to prove it.
+- Permission matrix extended and tested; activity log covers every new action; overview shows team counts.
+- Docs updated.
+
 ## Phase 2: organizations and permissions
 
 - Workspaces: create, switch, settings (name, time zone), overview.

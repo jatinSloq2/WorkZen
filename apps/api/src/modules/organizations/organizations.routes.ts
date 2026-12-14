@@ -13,6 +13,9 @@ import type { Limiters } from '../../middleware/rate-limit';
 import { requireAuth } from '../../middleware/require-auth';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as audit from '../audit/audit.controller';
+import { createDepartmentsRouter } from '../departments/departments.routes';
+import { createPeopleRouter } from '../people/people.routes';
+import { createTeamsRouter } from '../teams/teams.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
@@ -85,6 +88,10 @@ export function createOrganizationsRouter(limit: Limiters) {
     validateQuery(activityListQuerySchema),
     audit.list,
   );
+
+  org.use('/departments', createDepartmentsRouter());
+  org.use('/teams', createTeamsRouter());
+  org.use('/people', createPeopleRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

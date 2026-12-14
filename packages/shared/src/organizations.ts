@@ -160,6 +160,18 @@ export const ACTIVITY_ACTIONS = {
   'member.removed': 'Removed a member',
   'member.left': 'Left the workspace',
   'ownership.transferred': 'Transferred ownership',
+  'department.created': 'Created a department',
+  'department.updated': 'Changed a department',
+  'department.deleted': 'Deleted a department',
+  'team.created': 'Created a team',
+  'team.updated': 'Changed a team',
+  'team.deleted': 'Deleted a team',
+  'team.member_added': 'Added someone to a team',
+  'team.member_removed': 'Removed someone from a team',
+  'team.member_role_changed': 'Changed a team role',
+  'profile.updated': 'Updated a profile',
+  'capacity.set': 'Set weekly capacity',
+  'capacity.removed': 'Removed a capacity entry',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 
@@ -182,4 +194,7 @@ export type OverviewDto = {
   pendingInvitations: number | null;
   /** Null unless the viewer can read the activity log. */
   recentActivity: ActivityDto[] | null;
+  teamCount: number;
+  /** How many teams the viewer belongs to. */
+  myTeamCount: number;
 };

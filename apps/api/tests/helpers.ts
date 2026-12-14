@@ -30,6 +30,11 @@ export function client(testApp = app) {
         .post(`/api/v1${path}`)
         .set(origin)
         .send(body ?? {}),
+    put: (path: string, body?: object) =>
+      agent
+        .put(`/api/v1${path}`)
+        .set(origin)
+        .send(body ?? {}),
     patch: (path: string, body?: object) =>
       agent
         .patch(`/api/v1${path}`)

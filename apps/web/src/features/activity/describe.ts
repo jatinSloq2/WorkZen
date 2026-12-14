@@ -27,6 +27,30 @@ export function describeActivity(a: ActivityDto): string {
       return 'left the workspace';
     case 'ownership.transferred':
       return `transferred ownership to ${str(m.to?.name)}`;
+    case 'department.created':
+      return `created the department ${str(m.name)}`;
+    case 'department.updated':
+      return `changed the department ${str(m.name)}`;
+    case 'department.deleted':
+      return `deleted the department ${str(m.name)}`;
+    case 'team.created':
+      return `created the team ${str(m.name)}`;
+    case 'team.updated':
+      return `changed the team ${str(m.name)}`;
+    case 'team.deleted':
+      return `deleted the team ${str(m.name)}`;
+    case 'team.member_added':
+      return `added ${str(m.name)} to ${str(m.team)}${m.role === 'lead' ? ' as lead' : ''}`;
+    case 'team.member_removed':
+      return `removed ${str(m.name)} from ${str(m.team)}`;
+    case 'team.member_role_changed':
+      return `made ${str(m.name)} ${(m.to as unknown) === 'lead' ? 'a lead of' : 'a regular member of'} ${str(m.team)}`;
+    case 'profile.updated':
+      return `updated the profile of ${str(m.name)}${Array.isArray(m.fields) ? ` (${m.fields.join(', ')})` : ''}`;
+    case 'capacity.set':
+      return `set ${str(m.name)}’s capacity to ${String(m.hoursPerWeek)} h/week from ${str(m.effectiveFrom)}`;
+    case 'capacity.removed':
+      return `removed a capacity entry for ${str(m.name)}`;
     default:
       return a.action in ACTIVITY_ACTIONS
         ? ACTIVITY_ACTIONS[a.action as keyof typeof ACTIVITY_ACTIONS].toLowerCase()

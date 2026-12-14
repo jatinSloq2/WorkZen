@@ -45,3 +45,10 @@ export const deleteMember = async (
   role: OrganizationRole,
   db: Db = prisma,
 ) => (await db.organizationMember.deleteMany({ where: { id, organizationId, role } })).count;
+
+/** Turns every team-lead row of a member into a plain team membership. */
+export const demoteTeamLeads = (organizationId: string, memberId: string, db: Db = prisma) =>
+  db.teamMember.updateMany({
+    where: { organizationId, memberId, role: 'lead' },
+    data: { role: 'member' },
+  });

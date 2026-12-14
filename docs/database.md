@@ -23,18 +23,34 @@ erDiagram
   organizations ||--o{ activity_logs : has
   users ||--o{ invitations : "invites / accepts"
   users ||--o{ activity_logs : "acts"
+  organizations ||--o{ departments : has
+  organizations ||--o{ teams : has
+  departments ||--o{ teams : groups
+  teams ||--o{ team_members : has
+  organization_members ||--o{ team_members : "joins via"
+  organization_members ||--o| employee_profiles : has
+  organization_members ||--o{ employee_skills : has
+  organization_members ||--o{ employee_capacity : has
+  departments ||--o{ employee_profiles : groups
+  organization_members ||--o{ employee_profiles : "manages"
 ```
 
-| Table                  | Phase | Notes                                                          |
-| ---------------------- | ----- | -------------------------------------------------------------- |
-| `users`                | 1     | Unique email                                                   |
-| `sessions`             | 1     | Hashed token, revocable, 30 days                               |
-| `email_verifications`  | 1     | Single use                                                     |
-| `password_resets`      | 1     | Single use                                                     |
-| `organizations`        | 2     | Unique `slug`, IANA `timezone`                                 |
-| `organization_members` | 2     | `role` enum. Unique `(organization_id, user_id)`               |
-| `invitations`          | 2     | Unique `token_hash`. `accepted_at`, `revoked_at`, `expires_at` |
-| `activity_logs`        | 2     | Append-only. `metadata` JSON                                   |
+| Table                  | Phase | Notes                                                                    |
+| ---------------------- | ----- | ------------------------------------------------------------------------ |
+| `users`                | 1     | Unique email                                                             |
+| `sessions`             | 1     | Hashed token, revocable, 30 days                                         |
+| `email_verifications`  | 1     | Single use                                                               |
+| `password_resets`      | 1     | Single use                                                               |
+| `organizations`        | 2     | Unique `slug`, IANA `timezone`                                           |
+| `organization_members` | 2     | `role` enum. Unique `(organization_id, user_id)`                         |
+| `invitations`          | 2     | Unique `token_hash`. `accepted_at`, `revoked_at`, `expires_at`           |
+| `activity_logs`        | 2     | Append-only. `metadata` JSON                                             |
+| `departments`          | 3     | Unique `(organization_id, name)`                                         |
+| `teams`                | 3     | Optional department. Unique `(organization_id, name)`                    |
+| `team_members`         | 3     | `role` `lead` or `member`. Unique `(team_id, member_id)`                 |
+| `employee_profiles`    | 3     | One per member: designation, department, reporting manager               |
+| `employee_skills`      | 3     | One row per skill. Unique `(member_id, name)`, case-insensitive          |
+| `employee_capacity`    | 3     | Weekly hours with `effective_from`. Unique `(member_id, effective_from)` |
 
 ## Phase 2 details
 
@@ -50,10 +66,22 @@ Indexes worth knowing:
 - `invitations (token_hash)` unique, `(organization_id, email)`, `(organization_id, accepted_at, revoked_at)`, `(expires_at)`
 - `activity_logs (organization_id, resource_type, resource_id, created_at)` named `activity_logs_org_resource_idx`, and `(organization_id, created_at)`
 
+## Phase 3 details
+
+**Tenant integrity in the database.** `organization_members` and `teams` have a unique `(organization_id, id)`. `team_members`, `employee_profiles`, `employee_skills` and `employee_capacity` reference them with a composite foreign key that includes `organization_id`, so a row naming one workspace's team and another's member is refused by MySQL itself. A test proves it.
+
+**Optional references are single-column, ON DELETE SET NULL**: `teams.department_id`, `employee_profiles.department_id` and `employee_profiles.reporting_manager_id`. MySQL cannot null half of a composite key that includes the NOT NULL `organization_id`. Deleting a department or a manager therefore detaches things automatically, and the services check the tenant when these are set.
+
+**Capacity.** `hours_per_week` is `DECIMAL(5,2)`. `effective_from` is a `DATE` with no time zone. The hours in force on a day are those of the row with the latest `effective_from` on or before that day, and "today" is computed in the workspace time zone. Rows are history: only a row with the same date is overwritten.
+
+**Skills** are a table, not a JSON column, so the directory can filter and search on them with an index. The column collation (`utf8mb4_unicode_ci`) makes "React" and "react" the same skill.
+
+**Profiles** are created lazily on the first edit; a member without a row has an empty profile.
+
 ## Deleting
 
-Deleting an organization cascades to members, invitations and the activity log. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
+Deleting an organization cascades to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
 
 ## Planned (from project.md)
 
-Departments and teams (3), projects (4), issues and workflows (5 and 6), collaboration (7), accountability (8), billing (12).
+Projects (4), issues and workflows (5 and 6), collaboration (7), accountability (8), billing (12).

@@ -10,7 +10,8 @@ export type ActivityInput = {
   /** Null for system actions. */
   actorId: string | null;
   action: ActivityAction;
-  resourceType: 'organization' | 'member' | 'invitation';
+  resourceType:
+    'organization' | 'member' | 'invitation' | 'department' | 'team' | 'profile' | 'capacity';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

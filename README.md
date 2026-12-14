@@ -2,7 +2,7 @@
 
 Multi-tenant work management: projects, issues, review, workload. See `project.md` (the plan) for scope and phases and `DESIGN.md` for the look.
 
-**Status:** Phases 0 to 2 are built (setup, accounts, organizations and permissions). Next: Phase 3, teams and people. Docs are in [`docs/`](docs/README.md).
+**Status:** Phases 0 to 3 are built (setup, accounts, organizations and permissions, teams and people). Next: Phase 4, projects. Docs are in [`docs/`](docs/README.md).
 
 ## Run it
 
@@ -63,13 +63,17 @@ How it works:
 
 Workspaces with members, roles, invitations and an activity log. Every organization route is `/api/v1/organizations/:orgId/...` and refuses non-members with 404. See [docs/api.md](docs/api.md), [docs/permissions.md](docs/permissions.md) and [docs/architecture.md](docs/architecture.md).
 
+## Phase 3: teams and people
+
+Departments, teams (several leads, people in several teams), employee profiles with skills and a reporting manager, and weekly capacity with effective dates. A team lead runs only the teams they lead. See [docs/api.md](docs/api.md) and [docs/permissions.md](docs/permissions.md).
+
 ## Docs
 
 [docs/README.md](docs/README.md) lists everything: development, architecture, API, permissions, database, design system, decisions.
 
 ## Things to know
 
-- **The Phase 0 to 2 migrations were written by hand.** My build environment could not download Prisma's engines. Run `pnpm db:migrate` once: if it reports the database is in sync, nothing to do. If it offers a new migration, accept it and commit it.
+- **The Phase 0 to 3 migrations were written by hand.** My build environment could not download Prisma's engines. Run `pnpm db:migrate` once: if it reports the database is in sync, nothing to do. If it offers a new migration, accept it and commit it.
 - **Prisma runs without its native engine** (`engineType = "client"` with the MariaDB driver adapter, which also works for MySQL). To go back to the standard engine, remove that line from `schema.prisma` and the adapter from `src/lib/prisma.ts`.
 - Docker Compose and the MySQL 8.4 connection were not run in my environment. The tests ran against MariaDB 10.11 and Redis.
 - Rate limits and queue retries use Redis, so Redis must be up in every environment except tests.

@@ -4,6 +4,7 @@ import {
   ROLES,
   assignableRoles,
   can,
+  canLeadTeam,
   canManageRole,
   scopeFor,
   type Permission,
@@ -35,6 +36,47 @@ const table: Record<string, Record<Role, string>> = {
     viewer: '-',
   },
   'teams.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: 'team',
+    employee: '-',
+    viewer: '-',
+  },
+  // Phase 3 splits "Manage teams" into what a team lead may and may not do.
+  'teams.administer': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'departments.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'people.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'capacity.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'team',
+    employee: 'self',
+    viewer: '-',
+  },
+  'capacity.manage': {
     owner: 'all',
     admin: 'all',
     manager: '-',
@@ -129,6 +171,12 @@ describe('permission matrix', () => {
 
   it('has an entry for every permission in the test table', () => {
     for (const key of Object.keys(table)) expect(key in PERMISSIONS).toBe(true);
+  });
+});
+
+describe('team leadership', () => {
+  it('lets only roles that can run a team be appointed to lead one', () => {
+    expect(ROLES.filter(canLeadTeam)).toEqual(['owner', 'admin', 'team_lead']);
   });
 });
 

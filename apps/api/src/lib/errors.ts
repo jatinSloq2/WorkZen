@@ -29,3 +29,7 @@ export function validationError(error: ZodError): AppError {
 /** A unique index rejected the write (Prisma code P2002). */
 export const isUniqueViolation = (err: unknown): boolean =>
   (err as { code?: string } | null)?.code === 'P2002';
+
+/** A failure tied to one form field, so the screen can show it under that field. */
+export const fieldError = (status: number, code: string, field: string, message: string) =>
+  new AppError(status, code, message, { [field]: [message] });

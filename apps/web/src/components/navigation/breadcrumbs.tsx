@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 
 const SEGMENTS: Record<string, string> = {
   members: 'Members',
+  teams: 'Teams',
+  people: 'People',
   settings: 'Settings',
   activity: 'Activity log',
 };
@@ -20,8 +22,10 @@ export function Breadcrumbs({ workspace }: { workspace?: { name: string; slug: s
     const base = `/w/${workspace.slug}`;
     const rest = pathname.slice(base.length).split('/').filter(Boolean);
     const label = rest[0] ? SEGMENTS[rest[0]] : undefined;
+    const nested = rest.length > 1;
     crumbs.push({ label: workspace.name, href: label ? base : undefined });
-    if (label) crumbs.push({ label });
+    if (label) crumbs.push({ label, href: nested ? `${base}/${rest[0]}` : undefined });
+    if (label && nested) crumbs.push({ label: 'Details' });
     else if (rest.length === 0) crumbs.push({ label: 'Overview' });
   } else if (pathname === '/profile') crumbs.push({ label: 'Profile' });
   else if (pathname === '/new-workspace') crumbs.push({ label: 'New workspace' });

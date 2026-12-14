@@ -105,6 +105,8 @@ model Organization {
   members      OrganizationMember[]
   invitations  Invitation[]
   activityLogs ActivityLog[]
+  departments  Department[]
+  teams        Team[]
 
   @@map("organizations")
 }
@@ -120,7 +122,16 @@ model OrganizationMember {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Phase 3
+  profile         EmployeeProfile?
+  managedProfiles EmployeeProfile[]  @relation("ReportingManager")
+  skills          EmployeeSkill[]
+  capacities      EmployeeCapacity[]
+  teamMemberships TeamMember[]
+
   @@unique([organizationId, userId])
+  // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
+  @@unique([organizationId, id])
   @@index([userId])
   @@index([organizationId, role])
   @@map("organization_members")
@@ -168,4 +179,125 @@ model ActivityLog {
   @@index([organizationId, createdAt])
   @@index([actorId])
   @@map("activity_logs")
+}
+
+// Phase 3: departments, teams and people.
+//
+// Mandatory references to a member or team use a composite foreign key that includes
+// organization_id, so the database itself refuses a cross-tenant link. Optional references
+// (a team's department, a person's reporting manager) are single-column and ON DELETE SET NULL,
+// because MySQL cannot null one half of a composite key that includes organization_id.
+// The services check the tenant for those.
+
+model Department {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  name           String   @db.VarChar(80)
+  description    String?  @db.VarChar(280)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teams        Team[]
+  profiles     EmployeeProfile[]
+
+  @@unique([organizationId, name])
+  @@map("departments")
+}
+
+model Team {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  departmentId   String?  @map("department_id") @db.Char(36)
+  name           String   @db.VarChar(80)
+  description    String?  @db.VarChar(280)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  members      TeamMember[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@index([departmentId])
+  @@map("teams")
+}
+
+enum TeamMemberRole {
+  lead
+  member
+}
+
+// A person can belong to several teams. A team can have several leads.
+model TeamMember {
+  id             String         @id @default(uuid()) @db.Char(36)
+  organizationId String         @map("organization_id") @db.Char(36)
+  teamId         String         @map("team_id") @db.Char(36)
+  memberId       String         @map("member_id") @db.Char(36)
+  role           TeamMemberRole @default(member)
+  addedAt        DateTime       @default(now()) @map("added_at")
+
+  team   Team               @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Cascade)
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([teamId, memberId])
+  @@index([organizationId, memberId])
+  @@index([teamId, role])
+  @@map("team_members")
+}
+
+// One optional row per member. A member without a row simply has an empty profile.
+model EmployeeProfile {
+  id                 String   @id @default(uuid()) @db.Char(36)
+  organizationId     String   @map("organization_id") @db.Char(36)
+  memberId           String   @map("member_id") @db.Char(36)
+  designation        String?  @db.VarChar(80)
+  departmentId       String?  @map("department_id") @db.Char(36)
+  reportingManagerId String?  @map("reporting_manager_id") @db.Char(36)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  member           OrganizationMember  @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  department       Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  reportingManager OrganizationMember? @relation("ReportingManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, memberId])
+  @@index([organizationId, departmentId])
+  @@index([reportingManagerId])
+  @@map("employee_profiles")
+}
+
+// One row per skill. The collation is case-insensitive, so "React" and "react" are the same skill.
+model EmployeeSkill {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  name           String   @db.VarChar(40)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([memberId, name])
+  @@index([organizationId, name])
+  @@map("employee_skills")
+}
+
+// Weekly hours with an effective date. The hours that apply on a day are those of the
+// latest row whose effective_from is on or before that day. Rows are history; none is overwritten
+// except one with the same effective date.
+model EmployeeCapacity {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  hoursPerWeek   Decimal  @map("hours_per_week") @db.Decimal(5, 2)
+  effectiveFrom  DateTime @map("effective_from") @db.Date
+  createdById    String?  @map("created_by_id") @db.Char(36)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([memberId, effectiveFrom])
+  @@index([organizationId, memberId, effectiveFrom])
+  @@map("employee_capacity")
 }

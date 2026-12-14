@@ -39,6 +39,14 @@ pnpm dev          # MySQL, Redis, Mailpit, MinIO, then API + worker + web
 4. Open the link in a private window, register with the invited address, confirm, then open the link again to accept.
 5. As owner: change the new member's role, transfer ownership, check the Activity log.
 
+## Try Phase 3 by hand
+
+1. Invite two people as Team lead and Employee (see above) and accept both invitations.
+2. As owner: Teams, Departments tab, create a department. Create a team in it, then Add people and make the team lead a lead.
+3. As the team lead: open that team, add the employee, try to rename it (refused), try another team (refused).
+4. People: open the employee, Edit profile, add a designation and skills. As admin set the department and reporting manager.
+5. As the team lead set the employee's weekly capacity; add a future-dated entry and see it as Scheduled.
+
 ## Tests
 
 - **API** (`apps/api/tests`): run against a real database with the email queue replaced by an in-memory mailbox (`fake-queues.ts`), so tests read tokens out of "sent" emails. Files share one database and run one at a time.

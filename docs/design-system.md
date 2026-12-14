@@ -55,11 +55,15 @@ components/ui          Button, Input, Select, Label, Card, Alert, Badge, Avatar,
                        SearchInput, Pagination, DataTable, Toaster
 components/layout      PageContainer, PageHeader, SectionHeader, BentoGrid, BentoCard, Stat,
                        EmptyState, LoadingState
+features/teams         TeamCard, TeamFormDialog, AddTeamMemberDialog, MemberPicker, DepartmentsTab
+features/people        SkillsInput, EditProfileDialog, CapacityCard
 components/navigation  AppShell, SidebarContent, WorkspaceSwitcher, Topbar, Breadcrumbs, CommandPalette
 components/logo.tsx    LogoMark, Logo
 ```
 
 Not built yet because their features do not exist: IssueCard, IssueRow, IssueStatus, IssuePriority, IssueDetailPanel, IssueCreateDialog, AssigneeSelector, ProjectCard, ProjectProgress, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `Select` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
+
+Phase 3 screens use the bento grid for people-shaped content: teams are cards (the whole card is one link and one tab stop; "Your team" is a badge plus a tinted border, never colour alone), and a person's page is a bento of role, position, skills, teams and capacity. Lists that need sorting and paging (people, members, departments) stay tables.
 
 ### Building a screen
 

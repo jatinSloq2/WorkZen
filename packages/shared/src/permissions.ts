@@ -47,7 +47,20 @@ export const PERMISSIONS = {
   'members.manage': { owner: 'all', admin: 'all' }, // invite, change roles, remove
   'ownership.transfer': { owner: 'all' },
   'audit.read': { owner: 'all', admin: 'all' },
+  // Phase 3. `teams.manage` is the plan's "Manage teams" row: owner and admin everywhere,
+  // a team lead only in teams they lead. The rows below it split out what a team lead may not do.
   'teams.manage': { owner: 'all', admin: 'all', team_lead: 'team' },
+  'teams.administer': { owner: 'all', admin: 'all' }, // create, delete, rename, move, appoint leads
+  'departments.manage': { owner: 'all', admin: 'all' },
+  'people.manage': { owner: 'all', admin: 'all' }, // department and reporting manager of anyone
+  'capacity.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'team',
+    employee: 'self',
+  },
+  'capacity.manage': { owner: 'all', admin: 'all', team_lead: 'team' },
   'projects.create': { owner: 'all', admin: 'all', manager: 'all' },
   'projects.archive': { owner: 'all', admin: 'all', manager: 'own' },
   'issues.create': {
@@ -111,4 +124,9 @@ export function canManageRole(actor: Role, target: Role): boolean {
   if (actor === 'owner') return target !== 'owner';
   if (actor === 'admin') return target !== 'owner' && target !== 'admin';
   return false;
+}
+
+/** Only roles that can run a team may be appointed as its lead. */
+export function canLeadTeam(role: Role): boolean {
+  return can(role, 'teams.manage');
 }
