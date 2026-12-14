@@ -9,14 +9,15 @@ Node 22, pnpm 9, Docker.
 ```bash
 pnpm install
 pnpm db:migrate   # first time only, see "Migrations" below
-pnpm dev          # MySQL, Redis, Mailpit, MinIO, then API + worker + web
+pnpm dev          # MySQL, Redis, Mailpit, then API + worker + web
 ```
 
-| Service | URL                                          |
-| ------- | -------------------------------------------- |
-| Web     | http://localhost:3000                        |
-| API     | http://localhost:4000/api/v1/health          |
-| Mailpit | http://localhost:8025 (all emails land here) |
+| Service | URL                                            |
+| ------- | ---------------------------------------------- |
+| Web     | http://localhost:3000                          |
+| API     | http://localhost:4000/api/v1/health            |
+| MySQL   | localhost:3307 (not 3306, see Troubleshooting) |
+| Mailpit | http://localhost:8025 (all emails land here)   |
 
 `pnpm dev` creates `.env` and `apps/web/.env.local` from the examples on first run.
 
@@ -91,6 +92,11 @@ Long index names: MySQL limits identifiers to 64 characters. Give long indexes a
 - [ ] It is documented, deployed and checked
 
 ## Troubleshooting
+
+- **`Docker ... pipe/dockerDesktopLinuxEngine: cannot find the file`:** Docker Desktop is not running. Start it and wait for "Engine running". Check with `docker version` (it must show a Server section).
+- **Port 3306 already in use / `Unknown authentication plugin sha256_password`:** another MySQL is installed on your PC. That is why the Docker database is published on **3307**. Make sure `DATABASE_URL` in `.env` says 3307. The app reads `.env`, not `.env.example`: if `.env` is missing, run `Copy-Item .env.example .env`.
+- **`You cannot have two parallel pages that resolve to the same path`:** an old `src/app/(dashboard)` folder is left over from Phase 1. Delete it and `apps/web/.next`, or unzip into a fresh folder.
+- **MinIO image not found:** MinIO is off by default (compose profile `storage`) until file attachments arrive in Phase 7.
 
 - **Prisma cannot download engines:** this project uses the engine-free client (`engineType = "client"`) with the MariaDB adapter. `prisma generate` still wants to fetch engines on some networks; allow `binaries.prisma.sh`.
 - **Rate limited while testing:** set `RATE_LIMIT_ENABLED=false` in `.env`.

@@ -11,7 +11,7 @@ Needs Node 22, pnpm 9 and Docker.
 ```bash
 pnpm install
 pnpm db:migrate   # first time only: confirms the schema and migration agree (see note below)
-pnpm dev          # starts MySQL, Redis, Mailpit, MinIO, applies migrations, then API + worker + web
+pnpm dev          # starts MySQL, Redis, Mailpit, applies migrations, then API + worker + web
 ```
 
 - Web: http://localhost:3000

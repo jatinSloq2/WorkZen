@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 const testDatabaseUrl =
-  process.env.TEST_DATABASE_URL ?? 'mysql://work:work@localhost:3306/work_platform_test';
+  process.env.TEST_DATABASE_URL ?? 'mysql://work:work@localhost:3307/work_platform_test';
 
 export default defineConfig({
   test: {
