@@ -1,0 +1,85 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import './themes.css';
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-hover: var(--hover);
+  --color-muted: var(--hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-divider: var(--divider);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--text-secondary);
+  --color-subtle: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-link: var(--link);
+  --color-ring: var(--ring);
+
+  /* Radii by component, DESIGN.md section 6 */
+  --radius-button: 7px;
+  --radius-input: 8px;
+  --radius-card: 10px;
+  --radius-dialog: 12px;
+  --radius-panel: 14px;
+
+  /* Hard shadows. Use on important cards, dialogs and buttons, not on everything. */
+  --shadow-neo: 4px 4px 0 var(--shadow-color);
+  --shadow-neo-sm: 2px 2px 0 var(--shadow-color);
+  --shadow-neo-hover: 6px 6px 0 var(--shadow-color);
+
+  --animate-fade-in: wz-fade-in var(--duration-base) var(--ease-out);
+  --animate-fade-out: wz-fade-out var(--duration-base) var(--ease-out);
+  --animate-pop-in: wz-pop-in var(--duration-dialog) var(--ease-out);
+  --animate-pop-out: wz-pop-out var(--duration-base) var(--ease-out);
+  --animate-slide-in-right: wz-slide-in-right var(--duration-dialog) var(--ease-out);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

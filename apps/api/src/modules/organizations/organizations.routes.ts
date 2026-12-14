@@ -1,0 +1,91 @@
+import { Router } from 'express';
+import {
+  activityListQuerySchema,
+  changeRoleSchema,
+  createOrganizationSchema,
+  invitationListQuerySchema,
+  inviteMemberSchema,
+  memberListQuerySchema,
+  updateOrganizationSchema,
+} from '@work/shared';
+import { requireOrgMember, requirePermission } from '../../middleware/organization';
+import type { Limiters } from '../../middleware/rate-limit';
+import { requireAuth } from '../../middleware/require-auth';
+import { validateBody, validateQuery } from '../../middleware/validate';
+import * as audit from '../audit/audit.controller';
+import * as invitations from '../invitations/invitations.controller';
+import * as members from '../members/members.controller';
+import * as c from './organizations.controller';
+
+/**
+ * Request path for everything under /organizations/:orgId:
+ * authentication, organization membership, validation, permission, controller.
+ */
+export function createOrganizationsRouter(limit: Limiters) {
+  const r = Router();
+  r.use(requireAuth);
+
+  r.get('/', c.list);
+  r.post('/', limit.createOrganization, validateBody(createOrganizationSchema), c.create);
+
+  const org = Router({ mergeParams: true });
+  org.get('/', c.get);
+  org.patch(
+    '/',
+    validateBody(updateOrganizationSchema),
+    requirePermission('org.settings'),
+    c.update,
+  );
+  org.get('/overview', c.overview);
+
+  org.get(
+    '/members',
+    requirePermission('members.view'),
+    validateQuery(memberListQuerySchema),
+    members.list,
+  );
+  org.patch(
+    '/members/:memberId',
+    validateBody(changeRoleSchema),
+    requirePermission('members.manage'),
+    members.changeRole,
+  );
+  // No route-level permission: anyone may remove themselves. The service checks the rest.
+  org.delete('/members/:memberId', members.remove);
+  org.post(
+    '/members/:memberId/transfer-ownership',
+    requirePermission('ownership.transfer'),
+    members.transferOwnership,
+  );
+
+  org.get(
+    '/invitations',
+    requirePermission('members.manage'),
+    validateQuery(invitationListQuerySchema),
+    invitations.list,
+  );
+  org.post(
+    '/invitations',
+    limit.invite,
+    validateBody(inviteMemberSchema),
+    requirePermission('members.manage'),
+    invitations.invite,
+  );
+  org.post(
+    '/invitations/:invitationId/resend',
+    limit.invite,
+    requirePermission('members.manage'),
+    invitations.resend,
+  );
+  org.delete('/invitations/:invitationId', requirePermission('members.manage'), invitations.revoke);
+
+  org.get(
+    '/activity',
+    requirePermission('audit.read'),
+    validateQuery(activityListQuerySchema),
+    audit.list,
+  );
+
+  r.use('/:orgId', requireOrgMember, org);
+  return r;
+}

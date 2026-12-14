@@ -29,12 +29,12 @@ export const TextField = React.forwardRef<HTMLInputElement, TextFieldProps>(
           {...props}
         />
         {hint && !error && (
-          <p id={`${inputId}-hint`} className="text-sm text-muted-foreground">
+          <p id={`${inputId}-hint`} className="text-[13px] text-muted-foreground">
             {hint}
           </p>
         )}
         {error && (
-          <p id={`${inputId}-error`} className="text-sm text-destructive">
+          <p id={`${inputId}-error`} className="text-[13px] text-danger">
             {error}
           </p>
         )}
@@ -55,7 +55,7 @@ export const PasswordField = React.forwardRef<HTMLInputElement, Omit<TextFieldPr
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'Hide password' : 'Show password'}
           aria-pressed={visible}
-          className="absolute right-1 top-[1.625rem] grid size-8 place-items-center rounded-control text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="absolute right-1 top-[1.7rem] grid size-8 place-items-center rounded-button text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           {visible ? (
             <EyeOff className="size-4" aria-hidden />

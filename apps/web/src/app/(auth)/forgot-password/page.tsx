@@ -34,8 +34,8 @@ export default function ForgotPasswordPage() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
+          <p className="text-[13px] text-muted-foreground">
             If an account exists for <span className="font-medium text-foreground">{sentTo}</span>,
             we sent a link to reset the password. It works once and expires in 1 hour.
           </p>
@@ -50,8 +50,8 @@ export default function ForgotPasswordPage() {
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-2xl font-bold tracking-tight">Reset your password</h1>
+        <p className="text-[13px] text-muted-foreground">
           Enter your email and we’ll send you a link to choose a new password.
         </p>
       </div>
@@ -69,8 +69,8 @@ export default function ForgotPasswordPage() {
           Send reset link
         </Button>
       </form>
-      <p className="text-sm text-muted-foreground">
-        <Link href="/login" className="text-primary underline-offset-4 hover:underline">
+      <p className="text-[13px] text-muted-foreground">
+        <Link href="/login" className="text-link underline-offset-4 hover:underline">
           Back to sign in
         </Link>
       </p>

@@ -25,3 +25,7 @@ export function validationError(error: ZodError): AppError {
     errors,
   );
 }
+
+/** A unique index rejected the write (Prisma code P2002). */
+export const isUniqueViolation = (err: unknown): boolean =>
+  (err as { code?: string } | null)?.code === 'P2002';

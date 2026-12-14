@@ -1,31 +1,6 @@
 import { env } from '../../config/env';
 import type { EmailJob } from '../../jobs/queues';
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-function layout(
-  heading: string,
-  intro: string,
-  action?: { label: string; url: string },
-  outro?: string,
-) {
-  const text = [
-    heading,
-    '',
-    intro,
-    action ? `\n${action.label}: ${action.url}` : '',
-    outro ? `\n${outro}` : '',
-  ]
-    .join('\n')
-    .trim();
-  const html = `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#16201e">
-<h1 style="font-size:20px;margin:0 0 16px">${esc(heading)}</h1>
-<p style="line-height:1.5">${esc(intro)}</p>
-${action ? `<p><a href="${esc(action.url)}" style="display:inline-block;background:#0e6b63;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">${esc(action.label)}</a></p><p style="font-size:13px;color:#5b6b67;word-break:break-all">${esc(action.url)}</p>` : ''}
-${outro ? `<p style="font-size:13px;color:#5b6b67;line-height:1.5">${esc(outro)}</p>` : ''}
-</div>`;
-  return { text, html };
-}
+import { layout } from '../../lib/email-template';
 
 export function verificationEmail(to: string, name: string, token: string): EmailJob {
   const url = `${env.WEB_ORIGIN}/verify-email?token=${encodeURIComponent(token)}`;

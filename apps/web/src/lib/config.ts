@@ -1,2 +1,2 @@
-// The product name is not decided yet. Change it here and everywhere updates.
-export const APP_NAME = 'Work Platform';
+export const APP_NAME = 'Workzen';
+export const APP_TAGLINE = 'Plan clearly. Execute boldly.';

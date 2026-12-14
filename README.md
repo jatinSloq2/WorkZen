@@ -1,8 +1,8 @@
-# Work Platform
+# Workzen
 
-Multi-tenant work management: projects, issues, review, workload. See `project.md` (the plan) for scope and phases.
+Multi-tenant work management: projects, issues, review, workload. See `project.md` (the plan) for scope and phases and `DESIGN.md` for the look.
 
-**Status:** Phase 0 (setup) and Phase 1 (accounts) are built. Next: Phase 2, organizations and permissions.
+**Status:** Phases 0 to 2 are built (setup, accounts, organizations and permissions). Next: Phase 3, teams and people. Docs are in [`docs/`](docs/README.md).
 
 ## Run it
 
@@ -30,9 +30,9 @@ pnpm dev          # starts MySQL, Redis, Mailpit, MinIO, applies migrations, the
 ## Layout
 
 ```
-apps/web         Next.js app (auth screens, dashboard shell, profile)
+apps/web         Next.js app (auth screens, workspace shell, members, settings, activity)
 apps/api         Express API + BullMQ worker (src/jobs), Prisma schema in prisma/
-packages/shared  Zod schemas and types used by both
+packages/shared  Zod schemas, types, roles and the permission matrix, used by both
 ```
 
 The browser talks only to the web origin. Next proxies `/api/*` to the API, so the session cookie is first-party.
@@ -59,9 +59,17 @@ How it works:
 - **Email:** sent by the worker through a BullMQ queue, 5 attempts with exponential backoff.
 - **Cleanup:** the worker deletes sessions and tokens that have been dead for a week.
 
+## Phase 2: organizations and permissions
+
+Workspaces with members, roles, invitations and an activity log. Every organization route is `/api/v1/organizations/:orgId/...` and refuses non-members with 404. See [docs/api.md](docs/api.md), [docs/permissions.md](docs/permissions.md) and [docs/architecture.md](docs/architecture.md).
+
+## Docs
+
+[docs/README.md](docs/README.md) lists everything: development, architecture, API, permissions, database, design system, decisions.
+
 ## Things to know
 
-- **The initial migration was written by hand.** My build environment could not download Prisma's engines. Run `pnpm db:migrate` once: if it reports the database is in sync, nothing to do. If it offers a new migration, accept it and commit it.
+- **The Phase 0 to 2 migrations were written by hand.** My build environment could not download Prisma's engines. Run `pnpm db:migrate` once: if it reports the database is in sync, nothing to do. If it offers a new migration, accept it and commit it.
 - **Prisma runs without its native engine** (`engineType = "client"` with the MariaDB driver adapter, which also works for MySQL). To go back to the standard engine, remove that line from `schema.prisma` and the adapter from `src/lib/prisma.ts`.
 - Docker Compose and the MySQL 8.4 connection were not run in my environment. The tests ran against MariaDB 10.11 and Redis.
 - Rate limits and queue retries use Redis, so Redis must be up in every environment except tests.

@@ -1,0 +1,185 @@
+import { z } from 'zod';
+import { emailSchema } from './auth';
+import { ROLES, type Role } from './permissions';
+
+// ---------- Fields ----------
+
+/** An IANA time zone such as Asia/Kolkata. Offsets like +05:30 are not accepted. */
+export function isValidTimezone(value: string): boolean {
+  if (value === 'UTC') return true;
+  if (!/^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const organizationNameSchema = z
+  .string({ required_error: 'Enter a workspace name' })
+  .trim()
+  .min(2, 'Use at least 2 characters')
+  .max(80, 'Use 80 characters or fewer');
+
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Use at least 3 characters')
+  .max(40, 'Use 40 characters or fewer')
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens');
+
+export const timezoneSchema = z
+  .string({ required_error: 'Choose a time zone' })
+  .trim()
+  .refine(isValidTimezone, 'Choose a valid time zone, for example Asia/Kolkata');
+
+const nonOwnerRoles = ROLES.filter((r) => r !== 'owner') as [Role, ...Role[]];
+export const grantableRoleSchema = z.enum(nonOwnerRoles, {
+  errorMap: () => ({ message: 'Choose a role' }),
+});
+
+// ---------- Requests ----------
+
+export const createOrganizationSchema = z.object({
+  name: organizationNameSchema,
+  slug: slugSchema.optional(),
+  timezone: timezoneSchema.default('UTC'),
+});
+
+export const updateOrganizationSchema = z
+  .object({ name: organizationNameSchema.optional(), timezone: timezoneSchema.optional() })
+  .refine((v) => v.name !== undefined || v.timezone !== undefined, {
+    message: 'Change at least one setting',
+  });
+
+export const inviteMemberSchema = z.object({ email: emailSchema, role: grantableRoleSchema });
+export const changeRoleSchema = z.object({ role: grantableRoleSchema });
+export const invitationTokenSchema = z.object({
+  token: z
+    .string({ required_error: 'This link is missing its token' })
+    .min(20, 'This link is invalid')
+    .max(200, 'This link is invalid'),
+});
+
+const pageSchema = z.coerce.number().int().min(1).max(100_000).default(1);
+const pageSizeSchema = z.coerce.number().int().min(1).max(100).default(25);
+const searchSchema = z.string().trim().max(100).optional();
+
+export const MEMBER_SORTS = ['name', 'role', 'joined'] as const;
+export const memberListQuerySchema = z.object({
+  page: pageSchema,
+  pageSize: pageSizeSchema,
+  q: searchSchema,
+  role: z.enum(ROLES).optional(),
+  sort: z.enum(MEMBER_SORTS).default('name'),
+  order: z.enum(['asc', 'desc']).default('asc'),
+});
+
+export const invitationListQuerySchema = z.object({ page: pageSchema, pageSize: pageSizeSchema });
+
+export const activityListQuerySchema = z.object({
+  page: pageSchema,
+  pageSize: pageSizeSchema,
+  action: z.string().trim().max(64).optional(),
+});
+
+export type CreateOrganizationInput = z.infer<typeof createOrganizationSchema>;
+/** What a form holds before defaults are applied. */
+export type CreateOrganizationForm = z.input<typeof createOrganizationSchema>;
+export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
+export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
+export type ChangeRoleInput = z.infer<typeof changeRoleSchema>;
+export type InvitationTokenInput = z.infer<typeof invitationTokenSchema>;
+export type MemberListQuery = z.infer<typeof memberListQuerySchema>;
+export type InvitationListQuery = z.infer<typeof invitationListQuerySchema>;
+export type ActivityListQuery = z.infer<typeof activityListQuerySchema>;
+
+// ---------- Responses ----------
+
+export type Paginated<T> = { items: T[]; page: number; pageSize: number; total: number };
+
+export type OrganizationDto = {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  createdAt: string;
+};
+
+/** An organization as it appears in the switcher: with the viewer's role in it. */
+export type OrganizationSummaryDto = OrganizationDto & {
+  /** The viewer's own membership id, for leaving the workspace. */
+  memberId: string;
+  role: Role;
+  joinedAt: string;
+};
+
+export type MemberDto = {
+  /** The membership id. Use this in /members/:id routes. */
+  id: string;
+  userId: string;
+  name: string;
+  /** Hidden from people who cannot manage members. */
+  email: string | null;
+  role: Role;
+  joinedAt: string;
+};
+
+export type InvitationStatus = 'pending' | 'expired';
+
+export type InvitationDto = {
+  id: string;
+  email: string;
+  role: Role;
+  status: InvitationStatus;
+  invitedBy: { id: string; name: string } | null;
+  expiresAt: string;
+  createdAt: string;
+};
+
+export type InvitationPreviewDto = {
+  organizationName: string;
+  email: string;
+  role: Role;
+  inviterName: string | null;
+  expiresAt: string;
+};
+
+// ---------- Activity log ----------
+
+export const ACTIVITY_ACTIONS = {
+  'organization.created': 'Created the workspace',
+  'organization.updated': 'Changed workspace settings',
+  'member.invited': 'Invited a member',
+  'invitation.resent': 'Resent an invitation',
+  'invitation.revoked': 'Revoked an invitation',
+  'invitation.accepted': 'Accepted an invitation',
+  'member.role_changed': 'Changed a role',
+  'member.removed': 'Removed a member',
+  'member.left': 'Left the workspace',
+  'ownership.transferred': 'Transferred ownership',
+} as const;
+export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
+
+export type ActivityDto = {
+  id: string;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  actor: { id: string; name: string } | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+};
+
+export type OverviewDto = {
+  organization: OrganizationDto;
+  role: Role;
+  memberCount: number;
+  roleCounts: Partial<Record<Role, number>>;
+  /** Null unless the viewer can manage members. */
+  pendingInvitations: number | null;
+  /** Null unless the viewer can read the activity log. */
+  recentActivity: ActivityDto[] | null;
+};

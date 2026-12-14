@@ -1,0 +1,90 @@
+# Development
+
+## Requirements
+
+Node 22, pnpm 9, Docker.
+
+## First run
+
+```bash
+pnpm install
+pnpm db:migrate   # first time only, see "Migrations" below
+pnpm dev          # MySQL, Redis, Mailpit, MinIO, then API + worker + web
+```
+
+| Service | URL                                          |
+| ------- | -------------------------------------------- |
+| Web     | http://localhost:3000                        |
+| API     | http://localhost:4000/api/v1/health          |
+| Mailpit | http://localhost:8025 (all emails land here) |
+
+`pnpm dev` creates `.env` and `apps/web/.env.local` from the examples on first run.
+
+## Commands
+
+| Command                        | What it does                                                  |
+| ------------------------------ | ------------------------------------------------------------- |
+| `pnpm test`                    | API, shared and web tests. API tests use `work_platform_test` |
+| `pnpm lint` / `typecheck`      | The checks CI runs                                            |
+| `pnpm format` / `format:check` | Prettier                                                      |
+| `pnpm db:migrate`              | Create and apply a migration after editing `schema.prisma`    |
+| `pnpm db:deploy`               | Apply existing migrations                                     |
+| `pnpm services:up` / `down`    | Start or stop the Docker services                             |
+
+## Try Phase 2 by hand
+
+1. Register at `/register`, open the confirmation email in Mailpit, confirm, sign in.
+2. Create a workspace. You are its owner.
+3. Members, Invite a member. The invitation email is in Mailpit.
+4. Open the link in a private window, register with the invited address, confirm, then open the link again to accept.
+5. As owner: change the new member's role, transfer ownership, check the Activity log.
+
+## Tests
+
+- **API** (`apps/api/tests`): run against a real database with the email queue replaced by an in-memory mailbox (`fake-queues.ts`), so tests read tokens out of "sent" emails. Files share one database and run one at a time.
+  - `auth.test.ts`: Phase 1.
+  - `organizations.test.ts`, `members.test.ts`, `invitations.test.ts`: Phase 2 rules.
+  - `isolation.test.ts`: the Phase 2 "done when". Two tenants; every organization route called by the other tenant must answer 404 and change nothing.
+- **Shared** (`packages/shared`): the permission matrix is tested row by row against `project.md` section 3.
+- **Web**: unit tests for the API client. There are no component or browser tests yet.
+
+Add a test for every permission you add, including the refusal.
+
+## Migrations
+
+Edit `apps/api/prisma/schema.prisma`, then `pnpm db:migrate`. Commit the generated folder.
+
+Phase 0 to 2 migrations were written by hand because the authoring environment could not download Prisma's engines. After the first `pnpm db:migrate`:
+
+- "Already in sync": nothing to do.
+- It offers a new migration: the hand-written SQL differs slightly from what Prisma would generate (index or constraint names, mostly). Accept it and commit it.
+
+Long index names: MySQL limits identifiers to 64 characters. Give long indexes an explicit `map:` name, as `activity_logs_org_resource_idx` does.
+
+## Adding a feature
+
+1. Table(s) in `schema.prisma` with `organization_id`, and a migration.
+2. Permission(s) in `packages/shared/src/permissions.ts` and a row in its test.
+3. Zod schemas and DTO types in `packages/shared`.
+4. Module in `apps/api/src/modules/<name>`: `routes`, `controller`, `service`, `repository`.
+5. Mount under `/organizations/:orgId` in `organizations.routes.ts`, so it inherits authentication and the tenant gate.
+6. Write an activity-log entry for important actions, inside the same transaction.
+7. Add the routes to the table in `isolation.test.ts`.
+8. Screens: use the components in `docs/design-system.md`. Include loading, empty and error states.
+9. Flip `enabled: true` for its item in `features/navigation/nav.ts`.
+10. Update `api.md`, `permissions.md` and `database.md`.
+
+## A feature is done when
+
+- [ ] Migration, validation and permission checks exist
+- [ ] API and screens work, including loading, empty and error states
+- [ ] Important actions are logged and notified
+- [ ] Tests pass, including cross-organization access
+- [ ] It is documented, deployed and checked
+
+## Troubleshooting
+
+- **Prisma cannot download engines:** this project uses the engine-free client (`engineType = "client"`) with the MariaDB adapter. `prisma generate` still wants to fetch engines on some networks; allow `binaries.prisma.sh`.
+- **Rate limited while testing:** set `RATE_LIMIT_ENABLED=false` in `.env`.
+- **Emails not arriving:** check the worker is running (`pnpm dev` starts it) and look in Mailpit, not your inbox.
+- **Theme flashes on load:** `next-themes` sets `data-theme` before paint. If you see a flash, check nothing else writes to `<html>`.

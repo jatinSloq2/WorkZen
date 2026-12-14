@@ -1,0 +1,68 @@
+import type { Prisma } from '@prisma/client';
+import type { ActivityAction, ActivityDto, ActivityListQuery } from '@work/shared';
+import { pageOf, skipTake } from '../../lib/pagination';
+import * as repo from './audit.repository';
+
+type Db = Prisma.TransactionClient;
+
+export type ActivityInput = {
+  organizationId: string;
+  /** Null for system actions. */
+  actorId: string | null;
+  action: ActivityAction;
+  resourceType: 'organization' | 'member' | 'invitation';
+  resourceId?: string | null;
+  metadata?: Record<string, unknown>;
+};
+
+/**
+ * Call this with the same transaction client as the change it records,
+ * so a change and its log entry either both happen or neither does.
+ */
+export function record(db: Db, input: ActivityInput) {
+  return repo.createActivity(
+    {
+      organizationId: input.organizationId,
+      actorId: input.actorId,
+      action: input.action,
+      resourceType: input.resourceType,
+      resourceId: input.resourceId ?? null,
+      metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+    },
+    db,
+  );
+}
+
+type Row = Awaited<ReturnType<typeof repo.listActivity>>['rows'][number];
+
+/** Some MariaDB setups hand JSON back as text, so accept both. */
+function readMetadata(value: unknown): Record<string, unknown> | null {
+  if (value == null) return null;
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+  return value as Record<string, unknown>;
+}
+
+export const toActivityDto = (row: Row): ActivityDto => ({
+  id: row.id,
+  action: row.action,
+  resourceType: row.resourceType,
+  resourceId: row.resourceId,
+  actor: row.actor,
+  metadata: readMetadata(row.metadata),
+  createdAt: row.createdAt.toISOString(),
+});
+
+export async function list(organizationId: string, query: ActivityListQuery) {
+  const { rows, total } = await repo.listActivity(
+    organizationId,
+    { action: query.action },
+    skipTake(query.page, query.pageSize),
+  );
+  return pageOf(rows.map(toActivityDto), total, query.page, query.pageSize);
+}

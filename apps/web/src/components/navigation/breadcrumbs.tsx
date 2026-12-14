@@ -1,0 +1,59 @@
+'use client';
+
+import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+const SEGMENTS: Record<string, string> = {
+  members: 'Members',
+  settings: 'Settings',
+  activity: 'Activity log',
+};
+
+type Crumb = { label: string; href?: string };
+
+export function Breadcrumbs({ workspace }: { workspace?: { name: string; slug: string } }) {
+  const pathname = usePathname();
+  const crumbs: Crumb[] = [];
+
+  if (workspace) {
+    const base = `/w/${workspace.slug}`;
+    const rest = pathname.slice(base.length).split('/').filter(Boolean);
+    const label = rest[0] ? SEGMENTS[rest[0]] : undefined;
+    crumbs.push({ label: workspace.name, href: label ? base : undefined });
+    if (label) crumbs.push({ label });
+    else if (rest.length === 0) crumbs.push({ label: 'Overview' });
+  } else if (pathname === '/profile') crumbs.push({ label: 'Profile' });
+  else if (pathname === '/new-workspace') crumbs.push({ label: 'New workspace' });
+
+  if (crumbs.length === 0) return null;
+  return (
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="flex items-center gap-1.5 text-[13px]">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={c.label} className="flex min-w-0 items-center gap-1.5">
+              {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-subtle" aria-hidden />}
+              {c.href && !last ? (
+                <Link
+                  href={c.href}
+                  className="truncate text-muted-foreground hover:text-foreground"
+                >
+                  {c.label}
+                </Link>
+              ) : (
+                <span
+                  aria-current={last ? 'page' : undefined}
+                  className={last ? 'truncate font-semibold' : 'truncate text-muted-foreground'}
+                >
+                  {c.label}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}

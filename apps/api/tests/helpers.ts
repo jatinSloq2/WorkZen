@@ -9,6 +9,8 @@ export const PASSWORD = 'correct horse battery';
 export const app = createApp({ rateLimit: { enabled: false, store: 'memory' } });
 
 export async function resetDatabase() {
+  // Deleting organizations cascades to members, invitations and the activity log.
+  await prisma.organization.deleteMany();
   await prisma.session.deleteMany();
   await prisma.emailVerification.deleteMany();
   await prisma.passwordReset.deleteMany();
@@ -33,6 +35,7 @@ export function client(testApp = app) {
         .patch(`/api/v1${path}`)
         .set(origin)
         .send(body ?? {}),
+    delete: (path: string) => agent.delete(`/api/v1${path}`).set(origin),
   };
 }
 
@@ -53,9 +56,51 @@ export async function registerAndVerify(email = 'ada@example.com', name = 'Ada L
   return { email, name };
 }
 
-export async function signedInClient(email = 'ada@example.com') {
-  await registerAndVerify(email);
+export async function signedInClient(email = 'ada@example.com', name = 'Ada Lovelace') {
+  await registerAndVerify(email, name);
   const c = client();
   await c.post('/auth/login', { email, password: PASSWORD }).expect(200);
   return c;
+}
+
+type Client = ReturnType<typeof client>;
+
+/** Creates a workspace and returns its summary. The caller becomes the owner. */
+export async function createOrg(c: Client, name = 'Acme Studio', extra: object = {}) {
+  const res = await c.post('/organizations', { name, ...extra }).expect(201);
+  return res.body.data.organization as {
+    id: string;
+    name: string;
+    slug: string;
+    timezone: string;
+    role: string;
+  };
+}
+
+/** Invites someone as `role`, signs them up if needed, and has them accept. Returns their client. */
+export async function addMember(
+  owner: Client,
+  orgId: string,
+  email: string,
+  role: string,
+  name = email.split('@')[0]!,
+  /** Pass a client that is already signed in as `email` when the account exists. */
+  existing?: Client,
+) {
+  await owner.post(`/organizations/${orgId}/invitations`, { email, role }).expect(201);
+  const token = tokenFrom(lastEmailTo(email));
+  const c = existing ?? (await signedInClient(email, name));
+  await c.post('/invitations/accept', { token }).expect(200);
+  const membership = await prisma.organizationMember.findFirstOrThrow({
+    where: { organizationId: orgId, user: { email } },
+  });
+  return { client: c, membershipId: membership.id, userId: membership.userId };
+}
+
+export async function activityActions(orgId: string) {
+  const rows = await prisma.activityLog.findMany({
+    where: { organizationId: orgId },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return rows.map((r) => r.action);
 }

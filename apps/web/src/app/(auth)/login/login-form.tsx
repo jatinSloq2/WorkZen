@@ -58,8 +58,8 @@ export function LoginForm() {
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-2xl font-bold tracking-tight">Sign in</h1>
+        <p className="text-[13px] text-muted-foreground">
           Welcome back. Enter your details to continue.
         </p>
       </div>
@@ -75,7 +75,7 @@ export function LoginForm() {
                 Confirm your email address before signing in. We sent you a link when you
                 registered.
               </p>
-              <Button type="button" variant="outline" size="sm" onClick={resend}>
+              <Button type="button" variant="secondary" size="sm" onClick={resend}>
                 Send a new link
               </Button>
             </>
@@ -99,7 +99,7 @@ export function LoginForm() {
           {...register('password')}
         />
         <div className="text-right text-sm">
-          <Link href="/forgot-password" className="text-primary underline-offset-4 hover:underline">
+          <Link href="/forgot-password" className="text-link underline-offset-4 hover:underline">
             Forgot your password?
           </Link>
         </div>
@@ -108,9 +108,9 @@ export function LoginForm() {
         </Button>
       </form>
 
-      <p className="text-sm text-muted-foreground">
+      <p className="text-[13px] text-muted-foreground">
         New here?{' '}
-        <Link href="/register" className="text-primary underline-offset-4 hover:underline">
+        <Link href="/register" className="text-link underline-offset-4 hover:underline">
           Create an account
         </Link>
       </p>

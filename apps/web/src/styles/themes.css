@@ -1,0 +1,58 @@
+/*
+ * Colour tokens from DESIGN.md section 4. Dark is the flagship and the default.
+ * Four values differ from the spec so normal text holds WCAG AA (see docs/design-system.md):
+ * dark text-muted, light text-muted, light warning, and the added --divider.
+ */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #0b0d12;
+  --surface: #12151d;
+  --elevated: #191e29;
+  --hover: #222938;
+  --border: #303847;
+  --border-strong: #596579;
+  --divider: #232a38;
+  --foreground: #f4f6fa;
+  --text-secondary: #a4adbc;
+  --text-muted: #7e889a;
+  --primary: #b6ff3b;
+  --primary-foreground: #0b0d12;
+  --accent: #a78bfa;
+  --accent-foreground: #0b0d12;
+  --success: #35d39a;
+  --warning: #ffbe55;
+  --danger: #ff5f70;
+  --info: #55b9ff;
+  /* Lime text on near-black is fine; this is what links and active labels use. */
+  --link: #b6ff3b;
+  --ring: #b6ff3b;
+  /* A black shadow would vanish on near-black, so dark mode offsets in the border colour. */
+  --shadow-color: #303847;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --background: #f5f6f2;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --hover: #eceee8;
+  --border: #20251d;
+  --border-strong: #11150f;
+  --divider: #d5d9cf;
+  --foreground: #171b15;
+  --text-secondary: #535b50;
+  --text-muted: #666e63;
+  --primary: #79d900;
+  --primary-foreground: #11150f;
+  --accent: #7957e8;
+  --accent-foreground: #ffffff;
+  --success: #13865c;
+  --warning: #9f6200;
+  --danger: #d9364e;
+  --info: #087dbb;
+  /* The lime fill fails as text on white, so links use a darker green. */
+  --link: #2f6b00;
+  --ring: #7957e8;
+  --shadow-color: #11150f;
+}

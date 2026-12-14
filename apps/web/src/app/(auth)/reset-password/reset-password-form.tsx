@@ -48,8 +48,8 @@ export function ResetPasswordForm() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">Password updated</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-bold tracking-tight">Password updated</h1>
+          <p className="text-[13px] text-muted-foreground">
             You were signed out everywhere. Sign in with your new password.
           </p>
         </div>
@@ -64,8 +64,8 @@ export function ResetPasswordForm() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">This link can’t be used</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-bold tracking-tight">This link can’t be used</h1>
+          <p className="text-[13px] text-muted-foreground">
             Reset links work once and expire after an hour. Request a new one to continue.
           </p>
         </div>
@@ -79,8 +79,8 @@ export function ResetPasswordForm() {
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-2xl font-bold tracking-tight">Choose a new password</h1>
+        <p className="text-[13px] text-muted-foreground">
           You’ll be signed out of all devices once it’s saved.
         </p>
       </div>

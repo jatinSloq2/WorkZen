@@ -3,7 +3,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema, type RegisterInput } from '@work/shared';
 import Link from 'next/link';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,14 +13,15 @@ import { authApi } from '@/features/auth/api';
 import { applyApiError } from '@/features/auth/form-errors';
 import { ApiError } from '@/lib/api-client';
 
-export default function RegisterPage() {
+function RegisterForm() {
+  const emailHint = useSearchParams().get('email') ?? '';
   const [formError, setFormError] = useState<string>();
   const [sentTo, setSentTo] = useState<string>();
   const [resent, setResent] = useState(false);
 
   const { register, handleSubmit, setError, formState } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: '', email: '', password: '' },
+    defaultValues: { name: '', email: emailHint, password: '' },
   });
 
   const onSubmit = handleSubmit(async (values) => {
@@ -46,8 +48,8 @@ export default function RegisterPage() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
+          <p className="text-[13px] text-muted-foreground">
             We sent a confirmation link to{' '}
             <span className="font-medium text-foreground">{sentTo}</span>. It works once and expires
             in 24 hours.
@@ -56,7 +58,7 @@ export default function RegisterPage() {
         {formError && <Alert variant="error">{formError}</Alert>}
         {resent && <Alert variant="success">We sent a new link.</Alert>}
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" onClick={resend}>
+          <Button variant="secondary" onClick={resend}>
             Send a new link
           </Button>
           <Button variant="ghost" asChild>
@@ -70,8 +72,8 @@ export default function RegisterPage() {
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
+        <p className="text-[13px] text-muted-foreground">
           Start with your details. You can set up your organization next.
         </p>
       </div>
@@ -102,12 +104,20 @@ export default function RegisterPage() {
           Create account
         </Button>
       </form>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-[13px] text-muted-foreground">
         Already have an account?{' '}
-        <Link href="/login" className="text-primary underline-offset-4 hover:underline">
+        <Link href="/login" className="text-link underline-offset-4 hover:underline">
           Sign in
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
   );
 }

@@ -1,0 +1,83 @@
+import {
+  BarChart3,
+  CreditCard,
+  FolderKanban,
+  Gauge,
+  Home,
+  Inbox,
+  ListChecks,
+  Plug,
+  ScrollText,
+  Settings,
+  UserPlus,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { Permission } from '@work/shared';
+
+export type NavItem = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  /** Path under /w/<slug>. Empty for the overview. */
+  path: string;
+  /** False until the feature ships. Flip it when its phase lands. */
+  enabled: boolean;
+  /** Hidden from roles without this permission. */
+  permission?: Permission;
+};
+
+export type NavSection = { id: string; label: string; items: NavItem[] };
+
+/** Show the not-yet-built items greyed out, so the target structure is visible while building. */
+export const SHOW_UPCOMING_NAV = true;
+
+/** DESIGN.md section 7. */
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    items: [
+      { id: 'overview', label: 'Overview', icon: Home, path: '', enabled: true },
+      { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: false },
+      { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: false },
+      { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects', enabled: false },
+      { id: 'teams', label: 'Teams', icon: Users, path: '/teams', enabled: false },
+      { id: 'workload', label: 'Workload', icon: Gauge, path: '/workload', enabled: false },
+      { id: 'reports', label: 'Reports', icon: BarChart3, path: '/reports', enabled: false },
+    ],
+  },
+  {
+    id: 'management',
+    label: 'Workspace management',
+    items: [
+      { id: 'members', label: 'Members', icon: UserPlus, path: '/members', enabled: true },
+      {
+        id: 'activity',
+        label: 'Activity log',
+        icon: ScrollText,
+        path: '/activity',
+        enabled: true,
+        permission: 'audit.read',
+      },
+      { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', enabled: true },
+      {
+        id: 'integrations',
+        label: 'Integrations',
+        icon: Plug,
+        path: '/integrations',
+        enabled: false,
+      },
+      {
+        id: 'billing',
+        label: 'Billing',
+        icon: CreditCard,
+        path: '/billing',
+        enabled: false,
+        permission: 'billing.manage',
+      },
+    ],
+  },
+];
+
+export const workspacePath = (slug: string, path = '') => `/w/${slug}${path}`;

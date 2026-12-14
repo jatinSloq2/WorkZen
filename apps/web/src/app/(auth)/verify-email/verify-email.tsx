@@ -25,8 +25,8 @@ export function VerifyEmail() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">Email confirmed</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-bold tracking-tight">Email confirmed</h1>
+          <p className="text-[13px] text-muted-foreground">
             Your account is ready. Sign in to get started.
           </p>
         </div>
@@ -41,8 +41,8 @@ export function VerifyEmail() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">This link can’t be used</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-2xl font-bold tracking-tight">This link can’t be used</h1>
+          <p className="text-[13px] text-muted-foreground">
             Confirmation links work once and expire after 24 hours. If you already confirmed, sign
             in. Otherwise sign in to get a new link.
           </p>
@@ -55,7 +55,7 @@ export function VerifyEmail() {
   }
 
   return (
-    <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status">
+    <div className="flex items-center gap-3 text-[13px] text-muted-foreground" role="status">
       <Loader2 className="size-4 animate-spin" aria-hidden /> Confirming your email…
     </div>
   );

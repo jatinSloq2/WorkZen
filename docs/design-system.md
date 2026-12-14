@@ -1,0 +1,102 @@
+# Design system
+
+The spec is `DESIGN.md` (Neo-brutalism x Bento Grid x Dark Cyberpunk x Spatial UI). This page is how it is built, and where the build differs.
+
+Tokens: `apps/web/src/styles/` (`tokens.css` motion, `themes.css` colours, `globals.css` Tailwind mapping). Never hardcode colours in components; use the token utilities.
+
+## Themes
+
+Dark is the default and the flagship. Light is equally complete. `next-themes` sets `data-theme` on `<html>` before paint; users choose Dark, Light or System from the account menu. A subtree can force a theme with `data-theme="dark"` (the sign-in brand panel does).
+
+## Tokens and utilities
+
+| Token (DESIGN.md)              | Utility                                                    |
+| ------------------------------ | ---------------------------------------------------------- |
+| Background                     | `bg-background`                                            |
+| Surface / Elevated             | `bg-surface` / `bg-elevated`                               |
+| Surface hover                  | `bg-hover` (also `bg-muted`)                               |
+| Border / Strong                | `border-border` / `border-border-strong`                   |
+| Text primary                   | `text-foreground`                                          |
+| Text secondary                 | `text-muted-foreground`                                    |
+| Text muted                     | `text-subtle`                                              |
+| Primary accent                 | `bg-primary`, `text-primary-foreground`                    |
+| Secondary accent               | `bg-accent`                                                |
+| Success, Warning, Danger, Info | `text-success`, `text-warning`, `text-danger`, `text-info` |
+| Link and active text           | `text-link`                                                |
+| Focus ring                     | `--ring` (global `:focus-visible`)                         |
+
+Radii: `rounded-button` 7, `rounded-input` 8, `rounded-card` 10, `rounded-dialog` 12, `rounded-panel` 14.
+Hard shadows: `shadow-neo`, `shadow-neo-sm`, `shadow-neo-hover`.
+Fonts: Inter (variable) and JetBrains Mono. Use `tabular-nums` for counts, dates and metrics.
+
+## Differences from DESIGN.md
+
+All to meet its own AA contrast rule or to keep it usable:
+
+| Change                                  | Why                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Dark text-muted `#717C8D` to `#7E889A`  | Spec colour is 4.3:1 on Surface, below AA for body text                                    |
+| Light text-muted `#737B70` to `#666E63` | 4.0 to 4.4:1 in the spec; AA now                                                           |
+| Light warning `#A96A00` to `#9F6200`    | 4.43:1 in the spec; AA now                                                                 |
+| Added `--divider`                       | Light-theme borders are near-black; rows and table lines need a lighter hairline           |
+| Added `--link` (light `#2F6B00`)        | Lime fails as text on white; links and active labels use this                              |
+| Light focus ring is violet              | Lime has no contrast on white                                                              |
+| Dark hard shadow uses the border colour | A black shadow vanishes on near-black. DESIGN.md asks for a contrasting surface or outline |
+
+## Where to use the neubrutalist treatment
+
+Strong outline plus hard shadow is for important things only: primary and secondary buttons, dialogs, the sheet, toasts and menus (small shadow), and the one or two emphasised cards on a screen (`variant="neo"`). Everything else is a 1px border. Do not add it to every card.
+
+## Components
+
+```
+components/ui          Button, Input, Select, Label, Card, Alert, Badge, Avatar, Skeleton, Kbd,
+                       Tooltip, Popover, DropdownMenu, Dialog + ConfirmationDialog, Sheet, Tabs,
+                       SearchInput, Pagination, DataTable, Toaster
+components/layout      PageContainer, PageHeader, SectionHeader, BentoGrid, BentoCard, Stat,
+                       EmptyState, LoadingState
+components/navigation  AppShell, SidebarContent, WorkspaceSwitcher, Topbar, Breadcrumbs, CommandPalette
+components/logo.tsx    LogoMark, Logo
+```
+
+Not built yet because their features do not exist: IssueCard, IssueRow, IssueStatus, IssuePriority, IssueDetailPanel, IssueCreateDialog, AssigneeSelector, ProjectCard, ProjectProgress, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `Select` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
+
+### Building a screen
+
+```tsx
+<PageContainer>
+  <PageHeader title="Members" description="..." actions={<Button>Invite</Button>} />
+  <BentoGrid>
+    <BentoCard span={8} title="..." variant="neo">
+      ...
+    </BentoCard>
+    <BentoCard span={4}>...</BentoCard>
+  </BentoGrid>
+</PageContainer>
+```
+
+- `BentoCard` spans are out of 12 columns (3, 4, 6, 8, 12). Mix sizes; never make every card the same.
+- Tables: `DataTable` with `caption`, server-side `sort`, a `loading` flag and an `empty` slot. Hide secondary columns with `hideBelow`.
+- Every screen needs loading (`Skeleton`, `LoadingState`), empty (`EmptyState`) and error (message plus a retry button) states.
+- Destructive or access-changing actions go through `ConfirmationDialog` with a specific confirm label ("Remove member").
+
+### Navigation
+
+`features/navigation/nav.ts` is the single list. Items for later phases show greyed out with a "coming soon" tooltip while `SHOW_UPCOMING_NAV` is true. Turn a feature on by setting `enabled: true`. Items with a `permission` are hidden from roles without it.
+
+### Command palette
+
+`Ctrl K` or `Cmd K`. Pages, actions (invite, create workspace, theme, sign out) and workspace switching today. Issue, project and member search are added with those features.
+
+## Accessibility
+
+- Visible focus ring on everything (global rule). Skip link to `#main`.
+- State is never colour alone: badges carry text, alerts carry icons, allowed and not allowed carry different icons with labels.
+- Tables have captions, sortable headers use `aria-sort`.
+- Dialogs, menus, popovers and tooltips are Radix primitives (focus trap, Escape, ARIA).
+- `prefers-reduced-motion` shortens all animation and transitions.
+- Touch targets grow to 44px on small screens for buttons and inputs.
+
+## Not verified yet
+
+The screens were built and type-checked but not looked at in a browser, and contrast was checked by calculation. Walk through dark and light on desktop and a phone-width window, then fix spacing and any low-contrast pairings you spot.

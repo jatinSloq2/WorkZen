@@ -28,7 +28,7 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   SMTP_SECURE: bool.default('false'),
-  EMAIL_FROM: z.string().min(3).default('Work Platform <no-reply@localhost>'),
+  EMAIL_FROM: z.string().min(3).default('Workzen <no-reply@localhost>'),
 });
 
 function load() {

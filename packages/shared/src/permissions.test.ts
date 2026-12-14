@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PERMISSIONS,
+  ROLES,
+  assignableRoles,
+  can,
+  canManageRole,
+  scopeFor,
+  type Permission,
+  type Role,
+} from './permissions';
+import {
+  createOrganizationSchema,
+  inviteMemberSchema,
+  isValidTimezone,
+  updateOrganizationSchema,
+} from './organizations';
+
+/** project.md section 3, row by row. "-" means no access. */
+const table: Record<string, Record<Role, string>> = {
+  'org.settings': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'members.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'teams.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: 'team',
+    employee: '-',
+    viewer: '-',
+  },
+  'projects.create': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'projects.archive': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'own',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'issues.create': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+    viewer: '-',
+  },
+  'issues.assign': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'self',
+    viewer: '-',
+  },
+  'work.approve': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'reviewer',
+    viewer: '-',
+  },
+  'reports.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'own',
+    viewer: 'shared',
+  },
+  'workflows.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'billing.manage': {
+    owner: 'all',
+    admin: '-',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+};
+
+describe('permission matrix', () => {
+  for (const [permission, row] of Object.entries(table)) {
+    it(`${permission} matches the plan`, () => {
+      for (const role of ROLES) {
+        expect(scopeFor(role, permission as Permission) ?? '-').toBe(row[role]);
+      }
+    });
+  }
+
+  it('lets every role see the member directory but only owner and admin manage it', () => {
+    for (const role of ROLES) expect(can(role, 'members.view')).toBe(true);
+    expect(ROLES.filter((r) => can(r, 'members.manage'))).toEqual(['owner', 'admin']);
+  });
+
+  it('keeps ownership transfer and billing with the owner alone', () => {
+    expect(ROLES.filter((r) => can(r, 'ownership.transfer'))).toEqual(['owner']);
+    expect(ROLES.filter((r) => can(r, 'billing.manage'))).toEqual(['owner']);
+  });
+
+  it('has an entry for every permission in the test table', () => {
+    for (const key of Object.keys(table)) expect(key in PERMISSIONS).toBe(true);
+  });
+});
+
+describe('role management', () => {
+  it('lets only the owner grant admin, and nobody grant owner', () => {
+    expect(assignableRoles('owner')).toContain('admin');
+    expect(assignableRoles('admin')).not.toContain('admin');
+    for (const role of ROLES) expect(assignableRoles(role)).not.toContain('owner');
+    for (const role of ['manager', 'team_lead', 'employee', 'viewer'] as const) {
+      expect(assignableRoles(role)).toEqual([]);
+    }
+  });
+
+  it('stops admins from managing admins or the owner', () => {
+    expect(canManageRole('owner', 'admin')).toBe(true);
+    expect(canManageRole('owner', 'owner')).toBe(false);
+    expect(canManageRole('admin', 'manager')).toBe(true);
+    expect(canManageRole('admin', 'admin')).toBe(false);
+    expect(canManageRole('admin', 'owner')).toBe(false);
+    expect(canManageRole('manager', 'employee')).toBe(false);
+  });
+});
+
+describe('organization schemas', () => {
+  it('accepts IANA time zones and rejects offsets and nonsense', () => {
+    expect(isValidTimezone('Asia/Kolkata')).toBe(true);
+    expect(isValidTimezone('America/Argentina/Buenos_Aires')).toBe(true);
+    expect(isValidTimezone('UTC')).toBe(true);
+    expect(isValidTimezone('+05:30')).toBe(false);
+    expect(isValidTimezone('Mars/Olympus')).toBe(false);
+    expect(isValidTimezone('')).toBe(false);
+  });
+
+  it('defaults the time zone to UTC and validates the slug', () => {
+    expect(createOrganizationSchema.parse({ name: 'Acme' }).timezone).toBe('UTC');
+    expect(createOrganizationSchema.safeParse({ name: 'Acme', slug: 'Bad Slug' }).success).toBe(
+      false,
+    );
+    expect(createOrganizationSchema.parse({ name: 'Acme', slug: ' Acme-Co ' }).slug).toBe(
+      'acme-co',
+    );
+  });
+
+  it('refuses an empty settings update and an owner invitation', () => {
+    expect(updateOrganizationSchema.safeParse({}).success).toBe(false);
+    expect(inviteMemberSchema.safeParse({ email: 'a@b.co', role: 'owner' }).success).toBe(false);
+    expect(inviteMemberSchema.safeParse({ email: 'a@b.co', role: 'viewer' }).success).toBe(true);
+  });
+});

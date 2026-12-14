@@ -1,0 +1,114 @@
+/**
+ * The single source of truth for roles and permissions.
+ * The API enforces it; the web app only uses it to decide what to show.
+ */
+export const ROLES = ['owner', 'admin', 'manager', 'team_lead', 'employee', 'viewer'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  manager: 'Manager',
+  team_lead: 'Team lead',
+  employee: 'Employee',
+  viewer: 'Viewer',
+};
+
+export const ROLE_SUMMARIES: Record<Role, string> = {
+  owner: 'Full control, including billing and ownership.',
+  admin: 'Manages members, settings and workflows.',
+  manager: 'Creates projects and approves work in them.',
+  team_lead: 'Leads a team and assigns its work.',
+  employee: 'Creates issues and does the work.',
+  viewer: 'Read-only access to shared reports.',
+};
+
+/**
+ * How far a permission reaches for a role. Phase 2 only needs `all`;
+ * the narrower scopes are applied by the project, team and issue modules.
+ */
+export type Scope = 'all' | 'project' | 'team' | 'own' | 'self' | 'reviewer' | 'shared';
+
+type Grants = Partial<Record<Role, Scope>>;
+
+const everyone: Grants = {
+  owner: 'all',
+  admin: 'all',
+  manager: 'all',
+  team_lead: 'all',
+  employee: 'all',
+  viewer: 'all',
+};
+
+/** Mirrors the permission table in project.md section 3. */
+export const PERMISSIONS = {
+  'org.settings': { owner: 'all', admin: 'all' },
+  'members.view': everyone,
+  'members.manage': { owner: 'all', admin: 'all' }, // invite, change roles, remove
+  'ownership.transfer': { owner: 'all' },
+  'audit.read': { owner: 'all', admin: 'all' },
+  'teams.manage': { owner: 'all', admin: 'all', team_lead: 'team' },
+  'projects.create': { owner: 'all', admin: 'all', manager: 'all' },
+  'projects.archive': { owner: 'all', admin: 'all', manager: 'own' },
+  'issues.create': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+  },
+  'issues.assign': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'self',
+  },
+  'work.approve': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'reviewer',
+  },
+  'reports.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'own',
+    viewer: 'shared',
+  },
+  'workflows.manage': { owner: 'all', admin: 'all' },
+  'billing.manage': { owner: 'all' },
+} as const satisfies Record<string, Grants>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+export function scopeFor(role: Role, permission: Permission): Scope | null {
+  return (PERMISSIONS[permission] as Grants)[role] ?? null;
+}
+
+export function can(role: Role, permission: Permission): boolean {
+  return scopeFor(role, permission) !== null;
+}
+
+/**
+ * Roles the actor may hand out, by invitation or by changing a member's role.
+ * Only the owner grants admin. Nobody becomes owner this way: ownership is transferred.
+ */
+export function assignableRoles(actor: Role): Role[] {
+  if (actor === 'owner') return ['admin', 'manager', 'team_lead', 'employee', 'viewer'];
+  if (actor === 'admin') return ['manager', 'team_lead', 'employee', 'viewer'];
+  return [];
+}
+
+/**
+ * Whether the actor may change or remove someone who currently holds `target`.
+ * The owner manages everyone else. Admins manage everyone below admin.
+ */
+export function canManageRole(actor: Role, target: Role): boolean {
+  if (actor === 'owner') return target !== 'owner';
+  if (actor === 'admin') return target !== 'owner' && target !== 'admin';
+  return false;
+}

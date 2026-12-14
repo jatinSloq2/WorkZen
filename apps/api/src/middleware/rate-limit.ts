@@ -55,6 +55,20 @@ export function createLimiters(settings: RateLimitSettings) {
     resetPassword: make({ name: 'reset', windowMs: HOUR, limit: 10 }),
     verifyEmail: make({ name: 'verify', windowMs: HOUR, limit: 20 }),
     changePassword: make({ name: 'change-password', windowMs: HOUR, limit: 10 }),
+    createOrganization: make({
+      name: 'create-org',
+      windowMs: HOUR,
+      limit: 10,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
+    invite: make({
+      name: 'invite',
+      windowMs: HOUR,
+      limit: 60,
+      keyBy: (req) => String(req.params.orgId ?? ''),
+    }),
+    previewInvitation: make({ name: 'invite-preview', windowMs: HOUR, limit: 30 }),
+    acceptInvitation: make({ name: 'invite-accept', windowMs: HOUR, limit: 20 }),
   };
 }
 

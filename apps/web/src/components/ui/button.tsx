@@ -4,21 +4,38 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-60',
+/**
+ * DESIGN.md section 14. Primary and secondary carry the hard shadow and move on hover and press.
+ * Every state exists: hover, active, focus (global ring), disabled and loading.
+ */
+export const buttonVariants = cva(
+  [
+    'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-semibold',
+    'transition-[transform,box-shadow,background-color,color] duration-[120ms] ease-out',
+    'disabled:pointer-events-none disabled:opacity-50 aria-busy:pointer-events-none',
+  ],
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        secondary: 'bg-muted text-foreground hover:bg-muted/70',
-        outline: 'border border-border bg-surface hover:bg-muted',
-        ghost: 'hover:bg-muted',
-        link: 'text-primary underline-offset-4 hover:underline',
-        destructive: 'bg-destructive text-primary-foreground hover:bg-destructive/90',
+        primary:
+          'rounded-button border-2 border-border-strong bg-primary text-primary-foreground shadow-[3px_3px_0_var(--shadow-color)] hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0_var(--shadow-color)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_var(--shadow-color)] disabled:shadow-none',
+        secondary:
+          'rounded-button border-2 border-border-strong bg-surface text-foreground shadow-[3px_3px_0_var(--shadow-color)] hover:-translate-x-px hover:-translate-y-px hover:bg-hover hover:shadow-[4px_4px_0_var(--shadow-color)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_var(--shadow-color)] disabled:shadow-none',
+        ghost: 'rounded-button text-foreground hover:bg-hover active:bg-hover/70',
+        link: 'rounded-button text-link underline-offset-4 hover:underline',
+        destructive:
+          'rounded-button border-2 border-danger bg-danger text-background shadow-[3px_3px_0_var(--shadow-color)] hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0_var(--shadow-color)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_var(--shadow-color)] disabled:shadow-none',
+        'destructive-ghost': 'rounded-button text-danger hover:bg-danger/10 active:bg-danger/15',
       },
-      size: { default: 'h-10 px-4', sm: 'h-8 px-3', lg: 'h-11 px-6' },
+      size: {
+        sm: 'h-8 px-3 text-[13px]',
+        md: 'h-10 px-4 text-[13px] max-md:h-11',
+        lg: 'h-11 px-5 text-sm',
+        icon: 'size-10 max-md:size-11',
+        'icon-sm': 'size-8',
+      },
     },
-    defaultVariants: { variant: 'default', size: 'default' },
+    defaultVariants: { variant: 'primary', size: 'md' },
   },
 );
 
@@ -28,32 +45,29 @@ export interface ButtonProps
   loading?: boolean;
 }
 
-export function Button({
-  className,
-  variant,
-  size,
-  asChild,
-  loading,
-  children,
-  disabled,
-  ...props
-}: ButtonProps) {
-  const classes = cn(buttonVariants({ variant, size }), className);
-  if (asChild)
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ className, variant, size, asChild, loading, children, disabled, type, ...props }, ref) => {
+    const classes = cn(buttonVariants({ variant, size }), className);
+    if (asChild) {
+      return (
+        <Slot ref={ref} className={classes} {...props}>
+          {children}
+        </Slot>
+      );
+    }
     return (
-      <Slot className={classes} {...props}>
+      <button
+        ref={ref}
+        type={type ?? 'button'}
+        className={classes}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        {...props}
+      >
+        {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
         {children}
-      </Slot>
+      </button>
     );
-  return (
-    <button
-      className={classes}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      {...props}
-    >
-      {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
-      {children}
-    </button>
-  );
-}
+  },
+);
+Button.displayName = 'Button';
