@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 
 const SEGMENTS: Record<string, string> = {
   members: 'Members',
+  projects: 'Projects',
   teams: 'Teams',
   people: 'People',
   settings: 'Settings',

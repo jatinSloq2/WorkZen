@@ -14,6 +14,7 @@ import { slugCandidates, slugify } from '../../lib/slug';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
 import { countOpenInvitations } from '../invitations/invitations.repository';
+import { visibleProjects } from '../projects/projects.repository';
 import * as repo from './organizations.repository';
 
 export const toOrganizationDto = (o: Organization): OrganizationDto => ({
@@ -110,16 +111,30 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
   const { organization, membership } = ctx;
   const role: Role = membership.role;
 
-  const [memberCount, grouped, pending, recent, teamCount, myTeams] = await Promise.all([
-    repo.countMembers(organization.id),
-    repo.countMembersByRole(organization.id),
-    can(role, 'members.manage') ? countOpenInvitations(organization.id, new Date()) : null,
-    can(role, 'audit.read') ? audit.list(organization.id, { page: 1, pageSize: 8 }) : null,
-    prisma.team.count({ where: { organizationId: organization.id } }),
-    prisma.teamMember.count({
-      where: { organizationId: organization.id, memberId: membership.id },
-    }),
-  ]);
+  const liveVisible = {
+    AND: [
+      { organizationId: organization.id, archivedAt: null },
+      visibleProjects(role, membership.id),
+    ],
+  };
+  const [memberCount, grouped, pending, recent, teamCount, myTeams, projectCount, recentProjects] =
+    await Promise.all([
+      repo.countMembers(organization.id),
+      repo.countMembersByRole(organization.id),
+      can(role, 'members.manage') ? countOpenInvitations(organization.id, new Date()) : null,
+      can(role, 'audit.read') ? audit.list(organization.id, { page: 1, pageSize: 8 }) : null,
+      prisma.team.count({ where: { organizationId: organization.id } }),
+      prisma.teamMember.count({
+        where: { organizationId: organization.id, memberId: membership.id },
+      }),
+      prisma.project.count({ where: liveVisible }),
+      prisma.project.findMany({
+        where: liveVisible,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        take: 4,
+        select: { id: true, key: true, name: true, status: true },
+      }),
+    ]);
 
   return {
     organization: toOrganizationDto(organization),
@@ -130,5 +145,7 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
     recentActivity: recent?.items ?? null,
     teamCount,
     myTeamCount: myTeams,
+    projectCount,
+    recentProjects,
   };
 }

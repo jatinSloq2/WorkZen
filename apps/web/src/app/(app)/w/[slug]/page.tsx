@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Check,
@@ -177,12 +178,46 @@ export default function OverviewPage() {
             </ul>
           )}
         </BentoCard>
-        <BentoCard span={4} title="Projects">
-          <EmptyState
-            icon={FolderKanban}
-            title="No projects yet"
-            description="Projects group issues, people and deadlines."
-          />
+        <BentoCard
+          span={4}
+          title="Projects"
+          action={
+            <Button variant="ghost" size="sm" asChild>
+              <Link href={workspacePath(organization.slug, '/projects')}>View all</Link>
+            </Button>
+          }
+        >
+          {!data ? (
+            <Skeleton className="h-24" />
+          ) : data.recentProjects.length === 0 ? (
+            <EmptyState
+              icon={FolderKanban}
+              title="No projects yet"
+              description="Projects group issues, people and deadlines."
+              className="py-4"
+            />
+          ) : (
+            <>
+              <p className="mb-3 text-[13px] text-muted-foreground tabular-nums">
+                {data.projectCount} active {data.projectCount === 1 ? 'project' : 'projects'}
+              </p>
+              <ul className="space-y-2">
+                {data.recentProjects.map((p) => (
+                  <li key={p.id}>
+                    <Link
+                      href={workspacePath(organization.slug, `/projects/${p.id}`)}
+                      className="flex items-center gap-2 rounded-input px-2 py-1.5 text-[13px] hover:bg-hover"
+                    >
+                      <span className="font-mono text-xs font-semibold text-muted-foreground">
+                        {p.key}
+                      </span>
+                      <span className="truncate font-semibold">{p.name}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </BentoCard>
 
         <BentoCard span={12} title="Upcoming deadlines">

@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 4: projects
+
+- Projects with a unique, permanent key, owner, optional manager, status, priority, dates and description. Created by owners, admins and managers; a manager edits and archives only projects they run.
+- Public or private visibility. Private projects are visible to their owner, manager, members, assigned teams, and workspace owners and admins; everyone else gets 404. One shared rule (`visibleProjects`) for every present and future query.
+- Direct members and assigned teams. Team membership follows the team as it changes.
+- Milestones with due dates, completion and overdue flags, shown with a progress bar.
+- Archive and restore; archived projects are read-only and leave the default list.
+- Nobody who owns or manages a live project can be removed or moved to a role that cannot run projects.
+- Projects list and project pages (Overview, Members, Settings); the workspace overview shows project counts and recent projects, respecting visibility.
+- Tenant integrity enforced by composite foreign keys, with tests that write straight to the database. 22 new API tests.
+- Docs updated.
+
 ## UI pass: shadcn/ui components and scrollbars
 
 - Native `<select>` replaced by the shadcn/ui `Select` (Radix) in every screen, through `SelectField`. Time zones use a searchable `Combobox`.

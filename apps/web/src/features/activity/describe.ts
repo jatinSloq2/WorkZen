@@ -51,6 +51,32 @@ export function describeActivity(a: ActivityDto): string {
       return `set ${str(m.name)}’s capacity to ${String(m.hoursPerWeek)} h/week from ${str(m.effectiveFrom)}`;
     case 'capacity.removed':
       return `removed a capacity entry for ${str(m.name)}`;
+    case 'project.created':
+      return `created the project ${str(m.name)} (${str(m.key)})`;
+    case 'project.updated':
+      return `changed the project ${str(m.name)}${Array.isArray(m.fields) ? ` (${m.fields.join(', ')})` : ''}`;
+    case 'project.archived':
+      return `archived the project ${str(m.name)}`;
+    case 'project.unarchived':
+      return `restored the project ${str(m.name)}`;
+    case 'project.member_added':
+      return `added ${str(m.name)} to ${str(m.project)}`;
+    case 'project.member_removed':
+      return `removed ${str(m.name)} from ${str(m.project)}`;
+    case 'project.team_added':
+      return `added the team ${str(m.team)} to ${str(m.project)}`;
+    case 'project.team_removed':
+      return `removed the team ${str(m.team)} from ${str(m.project)}`;
+    case 'milestone.created':
+      return `added the milestone ${str(m.name)} to ${str(m.project)}`;
+    case 'milestone.updated':
+      return `changed the milestone ${str(m.name)} in ${str(m.project)}`;
+    case 'milestone.completed':
+      return `completed the milestone ${str(m.name)} in ${str(m.project)}`;
+    case 'milestone.reopened':
+      return `reopened the milestone ${str(m.name)} in ${str(m.project)}`;
+    case 'milestone.deleted':
+      return `deleted the milestone ${str(m.name)} from ${str(m.project)}`;
     default:
       return a.action in ACTIVITY_ACTIONS
         ? ACTIVITY_ACTIONS[a.action as keyof typeof ACTIVITY_ACTIONS].toLowerCase()

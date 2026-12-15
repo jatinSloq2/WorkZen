@@ -107,6 +107,7 @@ model Organization {
   activityLogs ActivityLog[]
   departments  Department[]
   teams        Team[]
+  projects     Project[]
 
   @@map("organizations")
 }
@@ -128,6 +129,11 @@ model OrganizationMember {
   skills          EmployeeSkill[]
   capacities      EmployeeCapacity[]
   teamMemberships TeamMember[]
+
+  // Phase 4
+  ownedProjects      Project[]       @relation("ProjectOwner")
+  managedProjects    Project[]       @relation("ProjectManager")
+  projectMemberships ProjectMember[]
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -214,9 +220,10 @@ model Team {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   members      TeamMember[]
+  projects     ProjectTeam[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -300,4 +307,108 @@ model EmployeeCapacity {
   @@unique([memberId, effectiveFrom])
   @@index([organizationId, memberId, effectiveFrom])
   @@map("employee_capacity")
+}
+
+// Phase 4: projects.
+//
+// The same rules as Phase 3: a required link to a member, team or project is a composite key
+// that includes organization_id; an optional link (owner, manager) is single-column, SET NULL.
+
+enum ProjectStatus {
+  planning
+  active
+  on_hold
+  completed
+}
+
+enum ProjectPriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum ProjectVisibility {
+  public
+  private
+}
+
+model Project {
+  id             String            @id @default(uuid()) @db.Char(36)
+  organizationId String            @map("organization_id") @db.Char(36)
+  /// Upper case, immutable. Prefixes issue numbers from Phase 5.
+  key            String            @map("project_key") @db.VarChar(10)
+  name           String            @db.VarChar(80)
+  description    String?           @db.Text
+  status         ProjectStatus     @default(active)
+  priority       ProjectPriority   @default(medium)
+  visibility     ProjectVisibility @default(public)
+  ownerId        String?           @map("owner_id") @db.Char(36)
+  managerId      String?           @map("manager_id") @db.Char(36)
+  startDate      DateTime?         @map("start_date") @db.Date
+  targetDate     DateTime?         @map("target_date") @db.Date
+  archivedAt     DateTime?         @map("archived_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner        OrganizationMember? @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  manager      OrganizationMember? @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+  members      ProjectMember[]
+  teams        ProjectTeam[]
+  milestones   Milestone[]
+
+  @@unique([organizationId, key])
+  @@unique([organizationId, id])
+  @@index([organizationId, archivedAt, visibility])
+  @@index([ownerId])
+  @@index([managerId])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  projectId      String   @map("project_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  addedAt        DateTime @default(now()) @map("added_at")
+
+  project Project            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  member  OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([projectId, memberId])
+  @@index([organizationId, memberId])
+  @@map("project_members")
+}
+
+model ProjectTeam {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  projectId      String   @map("project_id") @db.Char(36)
+  teamId         String   @map("team_id") @db.Char(36)
+  addedAt        DateTime @default(now()) @map("added_at")
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  team    Team    @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([projectId, teamId])
+  @@index([organizationId, teamId])
+  @@map("project_teams")
+}
+
+model Milestone {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  projectId      String    @map("project_id") @db.Char(36)
+  name           String    @db.VarChar(80)
+  description    String?   @db.VarChar(280)
+  dueDate        DateTime? @map("due_date") @db.Date
+  completedAt    DateTime? @map("completed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([projectId, dueDate])
+  @@map("milestones")
 }

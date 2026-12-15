@@ -2,7 +2,7 @@
 
 Multi-tenant work management: projects, issues, review, workload. See `project.md` (the plan) for scope and phases and `DESIGN.md` for the look.
 
-**Status:** Phases 0 to 3 are built (setup, accounts, organizations and permissions, teams and people). Next: Phase 4, projects. Docs are in [`docs/`](docs/README.md).
+**Status:** Phases 0 to 4 are built (setup, accounts, organizations and permissions, teams and people, projects). Next: Phase 5, issues. Docs are in [`docs/`](docs/README.md).
 
 ## Run it
 
@@ -66,6 +66,10 @@ Workspaces with members, roles, invitations and an activity log. Every organizat
 ## Phase 3: teams and people
 
 Departments, teams (several leads, people in several teams), employee profiles with skills and a reporting manager, and weekly capacity with effective dates. A team lead runs only the teams they lead. See [docs/api.md](docs/api.md) and [docs/permissions.md](docs/permissions.md).
+
+## Phase 4: projects
+
+Projects with unique keys, an owner and manager, public or private visibility, direct members and assigned teams, milestones, an overview, and archiving. Private projects are hidden from everyone who is not in them, with one shared visibility rule. See [docs/permissions.md](docs/permissions.md).
 
 ## Docs
 

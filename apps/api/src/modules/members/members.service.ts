@@ -1,11 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import type { MemberDto, MemberListQuery, Role } from '@work/shared';
-import { assignableRoles, can, canLeadTeam, canManageRole } from '@work/shared';
+import { assignableRoles, can, canLeadTeam, canManageRole, canOwnProject } from '@work/shared';
 import { AppError } from '../../lib/errors';
 import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import { countLiveProjectsRunBy } from '../projects/projects.repository';
 import * as repo from './members.repository';
 
 type Row = NonNullable<Awaited<ReturnType<typeof repo.findMember>>>;
@@ -62,6 +63,21 @@ export async function list(ctx: OrgContext, query: MemberListQuery) {
   );
 }
 
+/**
+ * Every project has an accountable owner. Someone who owns or manages a live project cannot be
+ * removed, or moved to a role that cannot run projects, until it has been handed over.
+ */
+async function assertRunsNoProjects(organizationId: string, memberId: string, name: string) {
+  const count = await countLiveProjectsRunBy(organizationId, memberId);
+  if (count > 0) {
+    throw new AppError(
+      409,
+      'MEMBER_RUNS_PROJECTS',
+      `${name} owns or manages ${count} active project${count === 1 ? '' : 's'}. Hand them over first`,
+    );
+  }
+}
+
 export async function changeRole(ctx: OrgContext, memberId: string, role: Role) {
   const { organization, membership, user } = ctx;
   const target = await repo.findMember(organization.id, memberId);
@@ -77,6 +93,8 @@ export async function changeRole(ctx: OrgContext, memberId: string, role: Role) 
     throw forbidden('ROLE_NOT_ASSIGNABLE', 'You cannot give someone that role');
   }
   if (target.role === role) return toMemberDto(target, true);
+  if (!canOwnProject(role))
+    await assertRunsNoProjects(organization.id, target.id, target.user.name);
 
   await prisma.$transaction(async (tx) => {
     if ((await repo.compareAndSetRole(organization.id, target.id, target.role, role, tx)) !== 1) {
@@ -119,6 +137,8 @@ export async function remove(ctx: OrgContext, memberId: string) {
       throw forbidden('FORBIDDEN', 'You do not have permission to remove this member');
     }
   }
+
+  await assertRunsNoProjects(organization.id, target.id, target.user.name);
 
   await prisma.$transaction(async (tx) => {
     if ((await repo.deleteMember(organization.id, target.id, target.role, tx)) !== 1) {

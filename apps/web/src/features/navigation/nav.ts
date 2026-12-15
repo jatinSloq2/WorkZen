@@ -42,7 +42,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'overview', label: 'Overview', icon: Home, path: '', enabled: true },
       { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: false },
       { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: false },
-      { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects', enabled: false },
+      { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects', enabled: true },
       { id: 'teams', label: 'Teams', icon: Users, path: '/teams', enabled: true },
       { id: 'people', label: 'People', icon: Contact, path: '/people', enabled: true },
       { id: 'workload', label: 'Workload', icon: Gauge, path: '/workload', enabled: false },

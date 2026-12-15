@@ -50,7 +50,7 @@ Strong outline plus hard shadow is for important things only: primary and second
 ## Components
 
 ```
-components/ui          Button, Input, Textarea, Label, Card, Alert, Badge, Skeleton, Kbd, Avatar,
+components/ui          Progress, Button, Input, Textarea, Label, Card, Alert, Badge, Skeleton, Kbd, Avatar,
                        Select (+ SelectField), Combobox, Calendar, DatePicker, ScrollArea, Table,
                        Tooltip, Popover, DropdownMenu, Dialog, AlertDialog (ConfirmationDialog),
                        Sheet, Tabs, SearchInput, Pagination, DataTable, Toaster
@@ -92,6 +92,8 @@ Phase 3 screens use the bento grid for people-shaped content: teams are cards (t
 ### Command palette
 
 `Ctrl K` or `Cmd K`. Pages, actions (invite, create workspace, theme, sign out) and workspace switching today. Issue, project and member search are added with those features.
+
+Phase 4 adds `ProjectCard` (progress bar, badges, one link), the project badges (status, priority and visibility always carry words, never colour alone), and `Progress` (a plain bar with `role=progressbar`; the number sits beside it). The project page is a bento: progress, people, milestones, about.
 
 ## shadcn/ui components
 

@@ -38,6 +38,18 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Viewers cannot edit even their own profile**, matching their read-only role.
 - **Hand-written migration** (`20261214000000_teams_and_people`), same reason as Phase 0. Applied to a fresh MariaDB 10.11 database in the tests.
 
+## Phase 4
+
+- **Owner and manager are separate.** The plan lists both. The owner is accountable and the manager runs it day to day. Both are optional to fill in after creation (the creator owns it by default). A manager's "own" scope covers both roles.
+- **Private means 404, not 403.** A forbidden answer would confirm the project exists. Roles that can never edit still get 403 on writes for every id, so nothing leaks.
+- **Team membership grants visibility.** Assigning a team to a project makes its members part of the project, including for a private one, and the access follows the team as it changes.
+- **Nobody can orphan a project.** Removing a person, or moving them to a role that cannot run projects, is refused while they own or manage a live project. The alternative (silently leaving it ownerless) breaks the plan's rule that all work has an owner.
+- **No separate project roles.** Project members are just members. Review and approval duties arrive with issues and are per issue.
+- **Archive instead of delete.** See `docs/database.md`.
+- **Milestones, not issue progress, for now.** The overview's progress bar counts milestones. Issue counts join it in Phase 5. Tabs for Issues, Board, Timeline and Activity from the plan arrive with their features; this phase has Overview, Members and Settings.
+- **Defaults.** New projects are public and active. Public suits most teams; choose private deliberately.
+- **Hand-written migration** (`20261215000000_projects`), applied to a fresh MariaDB 10.11 database in the tests.
+
 ## Web
 
 - **One shell, many pages.** `(app)/layout.tsx` gates on the session; `AppShell` renders navigation once.

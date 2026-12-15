@@ -6,7 +6,7 @@ import type { Role } from './permissions';
 const uuid = (message = 'Choose an option') => z.string({ required_error: message }).uuid(message);
 
 /** Text that may be cleared: an empty string becomes null, so a form can blank a field. */
-const nullableText = (max: number) =>
+export const nullableText = (max: number) =>
   z
     .string()
     .trim()

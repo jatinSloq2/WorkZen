@@ -136,3 +136,29 @@ Profile edits: owners and admins change everything for anyone. A person changes 
 Capacity: `hoursPerWeek` is 0 to 168 with at most two decimals; `effectiveFrom` is a calendar date `YYYY-MM-DD`. `current` is the latest entry on or before today **in the workspace time zone**; `next` is the soonest later one.
 
 Activity actions added: `department.created|updated|deleted`, `team.created|updated|deleted`, `team.member_added|member_removed|member_role_changed`, `profile.updated`, `capacity.set|removed`.
+
+## Projects (Phase 4)
+
+Mounted under `/organizations/:orgId/projects`. A project the caller cannot see answers **404** (`PROJECT_NOT_FOUND`) on every route below, exactly like one that does not exist. Mutations return the whole fresh project.
+
+| Method and path                                 | Permission         | Notes                                                                                                                                                                |
+| ----------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /projects`                                 | `members.view`     | `q` (name or key), `status`, `priority`, `visibility`, `mine=1`, `archived=1`, `sort` (`name`, `key`, `target`, `updated`, `created`), paging. Only visible projects |
+| `POST /projects`                                | `projects.create`  | `{ key, name, description?, visibility?, priority?, status?, startDate?, targetDate?, ownerId?, managerId? }`                                                        |
+| `GET /projects/:projectId`                      | `members.view`     | Summary plus `members`, `teams`, `milestones` and `access` (`canManage`, `canArchive`, `canChangeOwner`)                                                             |
+| `PATCH /projects/:projectId`                    | `projects.manage`  | Any of the fields above except `key`. Only owners and admins may change `ownerId`                                                                                    |
+| `POST /projects/:projectId/archive`             | `projects.archive` | 409 if already archived                                                                                                                                              |
+| `POST /projects/:projectId/unarchive`           | `projects.archive` | 409 if not archived                                                                                                                                                  |
+| `POST /projects/:projectId/members`             | `projects.manage`  | `{ memberId }`                                                                                                                                                       |
+| `DELETE /projects/:projectId/members/:memberId` | `projects.manage`  |                                                                                                                                                                      |
+| `POST /projects/:projectId/teams`               | `projects.manage`  | `{ teamId }`                                                                                                                                                         |
+| `DELETE /projects/:projectId/teams/:teamId`     | `projects.manage`  |                                                                                                                                                                      |
+| `POST /projects/:projectId/milestones`          | `projects.manage`  | `{ name, description?, dueDate? }`. At most 100 per project                                                                                                          |
+| `PATCH /projects/:projectId/milestones/:id`     | `projects.manage`  | `{ name?, description?, dueDate?, completed? }`                                                                                                                      |
+| `DELETE /projects/:projectId/milestones/:id`    | `projects.manage`  |                                                                                                                                                                      |
+
+Keys are 2 to 10 letters or digits starting with a letter, stored in capitals, unique per workspace and never changed. Writes on an archived project are 409 `PROJECT_ARCHIVED`. Other codes: `PROJECT_KEY_TAKEN` (409), `PROJECT_RUNNER_NOT_ELIGIBLE` (422), `ALREADY_MEMBER`, `ALREADY_ASSIGNED` (409), `MILESTONE_LIMIT` (409), `MILESTONE_NOT_FOUND`, `PROJECT_MEMBER_NOT_FOUND`, `PROJECT_TEAM_NOT_FOUND`. Removing or demoting a person who owns or manages a live project is 409 `MEMBER_RUNS_PROJECTS`.
+
+The workspace overview now also returns `projectCount` and `recentProjects`, both counted through the same visibility rule.
+
+Activity actions added: `project.created|updated|archived|unarchived`, `project.member_added|member_removed|team_added|team_removed`, `milestone.created|updated|completed|reopened|deleted`.

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDateOnly } from '@/lib/format';
 import { Calendar } from './calendar';
@@ -27,6 +27,7 @@ export function DatePicker({
   placeholder = 'Pick a date',
   disabled,
   invalid,
+  clearable,
   className,
   'aria-describedby': describedBy,
 }: {
@@ -36,46 +37,61 @@ export function DatePicker({
   placeholder?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** Shows a button that clears the date, for optional dates. */
+  clearable?: boolean;
   className?: string;
   'aria-describedby'?: string;
 }) {
   const [open, setOpen] = React.useState(false);
   const selected = value ? parse(value) : undefined;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <div className="relative">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            id={id}
+            disabled={disabled}
+            aria-invalid={invalid ? true : undefined}
+            aria-describedby={describedBy}
+            className={cn(
+              inputClasses,
+              'flex items-center justify-between gap-2 text-left',
+              !selected && 'text-subtle',
+              clearable && selected && 'pr-14',
+              className,
+            )}
+          >
+            <span className="truncate tabular-nums">
+              {selected ? formatDateOnly(value) : placeholder}
+            </span>
+            <CalendarDays className="size-4 shrink-0 text-subtle" aria-hidden />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-3">
+          <Calendar
+            mode="single"
+            selected={selected}
+            defaultMonth={selected}
+            onSelect={(d) => {
+              if (d) {
+                onChange(format(d));
+                setOpen(false);
+              }
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      {clearable && selected && !disabled && (
         <button
           type="button"
-          id={id}
-          disabled={disabled}
-          aria-invalid={invalid ? true : undefined}
-          aria-describedby={describedBy}
-          className={cn(
-            inputClasses,
-            'flex items-center justify-between gap-2 text-left',
-            !selected && 'text-subtle',
-            className,
-          )}
+          aria-label="Clear date"
+          onClick={() => onChange('')}
+          className="absolute right-9 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-button text-subtle hover:bg-hover hover:text-foreground"
         >
-          <span className="truncate tabular-nums">
-            {selected ? formatDateOnly(value) : placeholder}
-          </span>
-          <CalendarDays className="size-4 shrink-0 text-subtle" aria-hidden />
+          <X className="size-3.5" aria-hidden />
         </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-3">
-        <Calendar
-          mode="single"
-          selected={selected}
-          defaultMonth={selected}
-          onSelect={(d) => {
-            if (d) {
-              onChange(format(d));
-              setOpen(false);
-            }
-          }}
-        />
-      </PopoverContent>
-    </Popover>
+      )}
+    </div>
   );
 }

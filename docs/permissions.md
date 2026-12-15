@@ -34,6 +34,7 @@ Six fixed roles first; custom roles come later (Phase 14).
 | `capacity.manage`    | all   | all   | -       | team      | -        | -      |
 | `projects.create`    | all   | all   | all     | -         | -        | -      |
 | `projects.archive`   | all   | all   | own     | -         | -        | -      |
+| `projects.manage`    | all   | all   | own     | -         | -        | -      |
 | `issues.create`      | all   | all   | all     | all       | all      | -      |
 | `issues.assign`      | all   | all   | project | team      | self     | -      |
 | `work.approve`       | all   | all   | project | team      | reviewer | -      |
@@ -63,6 +64,15 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 - **Capacity.** Owners and admins set anyone's. A team lead sets it for people in teams they lead, never their own. Managers and the person themselves can see it but not change it. Peers and viewers cannot see it.
 - **Profiles.** A person edits their own designation and skills. Department and reporting manager are owner and admin only.
 - **Visibility.** Every member of the workspace sees teams, departments and the people directory (`members.view`). Emails stay hidden from people who cannot manage members.
+
+## Project rules (Phase 4)
+
+- **Who creates.** Owners, admins and managers. The creator becomes the project owner. Only an owner or admin can name someone else as owner.
+- **Who runs a project.** A project has an owner and an optional manager, and both must be able to create projects (owner, admin or manager role). A manager's scope is `own`: they edit and archive only projects they own or manage. Owners and admins manage every project. `projects.manage` covers the project's details, people, teams and milestones; `projects.archive` covers archiving and restoring.
+- **Handing over.** Only an owner or admin changes the project owner. Someone who owns or manages a live project cannot be removed from the workspace, or moved to a role that cannot run projects, until it has been handed over (409 `MEMBER_RUNS_PROJECTS`). Archived projects do not block this.
+- **Visibility.** A public project is visible to every member, viewers included. A private project is visible only to its owner, its manager, people added to it, members of its assigned teams, and workspace owners and admins. Everyone else gets **404**, the same answer as for a project that does not exist, on every route.
+- **One definition.** `visibleProjects(role, membershipId)` in `projects.repository.ts` is the single source of that rule. Any later module that reads projects (issues, search, reports, notifications) must put it in its query. Do not re-implement it.
+- **Archived projects** are read-only apart from restoring (409 `PROJECT_ARCHIVED`).
 
 ## Adding a permission
 

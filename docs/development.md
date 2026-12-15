@@ -48,6 +48,15 @@ pnpm dev          # MySQL, Redis, Mailpit, then API + worker + web
 4. People: open the employee, Edit profile, add a designation and skills. As admin set the department and reporting manager.
 5. As the team lead set the employee's weekly capacity; add a future-dated entry and see it as Scheduled.
 
+## Try Phase 4 by hand
+
+1. As owner or manager: Projects, New project. Type a name and watch the key follow it.
+2. Open the project. Add two milestones, tick one off, give the other a past date and see Overdue.
+3. Members tab: add a person and a team. Settings tab: make the project private.
+4. Sign in as an Employee who is not in it: the project is gone from the list, and opening its link says it does not exist.
+5. Add that Employee (or their team) to the project: it appears for them. Remove them: it disappears again.
+6. Archive the project: it leaves the list, Archived shows it, and it cannot be edited until restored.
+
 ## Tests
 
 - **API** (`apps/api/tests`): run against a real database with the email queue replaced by an in-memory mailbox (`fake-queues.ts`), so tests read tokens out of "sent" emails. Files share one database and run one at a time.

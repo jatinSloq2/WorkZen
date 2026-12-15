@@ -172,6 +172,19 @@ export const ACTIVITY_ACTIONS = {
   'profile.updated': 'Updated a profile',
   'capacity.set': 'Set weekly capacity',
   'capacity.removed': 'Removed a capacity entry',
+  'project.created': 'Created a project',
+  'project.updated': 'Changed a project',
+  'project.archived': 'Archived a project',
+  'project.unarchived': 'Restored a project',
+  'project.member_added': 'Added someone to a project',
+  'project.member_removed': 'Removed someone from a project',
+  'project.team_added': 'Added a team to a project',
+  'project.team_removed': 'Removed a team from a project',
+  'milestone.created': 'Added a milestone',
+  'milestone.updated': 'Changed a milestone',
+  'milestone.completed': 'Completed a milestone',
+  'milestone.reopened': 'Reopened a milestone',
+  'milestone.deleted': 'Deleted a milestone',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 
@@ -197,4 +210,8 @@ export type OverviewDto = {
   teamCount: number;
   /** How many teams the viewer belongs to. */
   myTeamCount: number;
+  /** Live projects the viewer is allowed to see. Private ones they cannot see are not counted. */
+  projectCount: number;
+  /** The most recently changed visible projects, newest first. */
+  recentProjects: { id: string; key: string; name: string; status: string }[];
 };

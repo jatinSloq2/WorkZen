@@ -5,6 +5,7 @@ import {
   assignableRoles,
   can,
   canLeadTeam,
+  canOwnProject,
   canManageRole,
   scopeFor,
   type Permission,
@@ -81,6 +82,14 @@ const table: Record<string, Record<Role, string>> = {
     admin: 'all',
     manager: '-',
     team_lead: 'team',
+    employee: '-',
+    viewer: '-',
+  },
+  'projects.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'own',
+    team_lead: '-',
     employee: '-',
     viewer: '-',
   },
@@ -177,6 +186,12 @@ describe('permission matrix', () => {
 describe('team leadership', () => {
   it('lets only roles that can run a team be appointed to lead one', () => {
     expect(ROLES.filter(canLeadTeam)).toEqual(['owner', 'admin', 'team_lead']);
+  });
+});
+
+describe('project ownership', () => {
+  it('lets only roles that can create projects own or manage one', () => {
+    expect(ROLES.filter(canOwnProject)).toEqual(['owner', 'admin', 'manager']);
   });
 });
 

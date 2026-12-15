@@ -63,6 +63,9 @@ export const PERMISSIONS = {
   'capacity.manage': { owner: 'all', admin: 'all', team_lead: 'team' },
   'projects.create': { owner: 'all', admin: 'all', manager: 'all' },
   'projects.archive': { owner: 'all', admin: 'all', manager: 'own' },
+  // Phase 4: edit a project, its people and its milestones. A manager's scope is "own":
+  // projects they own or manage.
+  'projects.manage': { owner: 'all', admin: 'all', manager: 'own' },
   'issues.create': {
     owner: 'all',
     admin: 'all',
@@ -129,4 +132,9 @@ export function canManageRole(actor: Role, target: Role): boolean {
 /** Only roles that can run a team may be appointed as its lead. */
 export function canLeadTeam(role: Role): boolean {
   return can(role, 'teams.manage');
+}
+
+/** Only roles that can create projects may own or manage one. */
+export function canOwnProject(role: Role): boolean {
+  return can(role, 'projects.create');
 }

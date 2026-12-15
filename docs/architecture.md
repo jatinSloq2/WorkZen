@@ -34,6 +34,10 @@ The browser only talks to the web origin. Next proxies `/api/*` to the API, so t
 - **Scoped permissions.** Route middleware answers "may this role ever do this" (`teams.manage`). The service then answers "to this object" by looking up whether the caller leads the team, or leads a team the person is in (`teams.service.accessTo`, `people.service.accessTo`). Scopes come from the permission table in `@work/shared`.
 - **Responses carry capabilities.** Teams return `canManage` and `canAdminister`; people return `access`. The web app shows or hides controls from these instead of re-deriving rules, and the API still checks every request.
 
+## Phase 4 module
+
+`projects` follows the same layers. Its one cross-cutting piece is `visibleProjects()`: every query that returns projects adds it, and a project the caller cannot see answers 404 like a missing one. The service builds the project page (`ProjectDetailDto`) in one place, and every mutation returns that fresh page, so the web app writes it straight into its cache.
+
 ## Request path
 
 For everything under `/api/v1/organizations/:orgId`:

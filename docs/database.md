@@ -35,22 +35,26 @@ erDiagram
   organization_members ||--o{ employee_profiles : "manages"
 ```
 
-| Table                  | Phase | Notes                                                                    |
-| ---------------------- | ----- | ------------------------------------------------------------------------ |
-| `users`                | 1     | Unique email                                                             |
-| `sessions`             | 1     | Hashed token, revocable, 30 days                                         |
-| `email_verifications`  | 1     | Single use                                                               |
-| `password_resets`      | 1     | Single use                                                               |
-| `organizations`        | 2     | Unique `slug`, IANA `timezone`                                           |
-| `organization_members` | 2     | `role` enum. Unique `(organization_id, user_id)`                         |
-| `invitations`          | 2     | Unique `token_hash`. `accepted_at`, `revoked_at`, `expires_at`           |
-| `activity_logs`        | 2     | Append-only. `metadata` JSON                                             |
-| `departments`          | 3     | Unique `(organization_id, name)`                                         |
-| `teams`                | 3     | Optional department. Unique `(organization_id, name)`                    |
-| `team_members`         | 3     | `role` `lead` or `member`. Unique `(team_id, member_id)`                 |
-| `employee_profiles`    | 3     | One per member: designation, department, reporting manager               |
-| `employee_skills`      | 3     | One row per skill. Unique `(member_id, name)`, case-insensitive          |
-| `employee_capacity`    | 3     | Weekly hours with `effective_from`. Unique `(member_id, effective_from)` |
+| Table                  | Phase | Notes                                                                                     |
+| ---------------------- | ----- | ----------------------------------------------------------------------------------------- |
+| `users`                | 1     | Unique email                                                                              |
+| `sessions`             | 1     | Hashed token, revocable, 30 days                                                          |
+| `email_verifications`  | 1     | Single use                                                                                |
+| `password_resets`      | 1     | Single use                                                                                |
+| `organizations`        | 2     | Unique `slug`, IANA `timezone`                                                            |
+| `organization_members` | 2     | `role` enum. Unique `(organization_id, user_id)`                                          |
+| `invitations`          | 2     | Unique `token_hash`. `accepted_at`, `revoked_at`, `expires_at`                            |
+| `activity_logs`        | 2     | Append-only. `metadata` JSON                                                              |
+| `departments`          | 3     | Unique `(organization_id, name)`                                                          |
+| `teams`                | 3     | Optional department. Unique `(organization_id, name)`                                     |
+| `team_members`         | 3     | `role` `lead` or `member`. Unique `(team_id, member_id)`                                  |
+| `employee_profiles`    | 3     | One per member: designation, department, reporting manager                                |
+| `employee_skills`      | 3     | One row per skill. Unique `(member_id, name)`, case-insensitive                           |
+| `employee_capacity`    | 3     | Weekly hours with `effective_from`. Unique `(member_id, effective_from)`                  |
+| `projects`             | 4     | Unique `(organization_id, project_key)`. Visibility, owner, manager, dates, `archived_at` |
+| `project_members`      | 4     | People added directly. Unique `(project_id, member_id)`                                   |
+| `project_teams`        | 4     | Teams assigned. Unique `(project_id, team_id)`                                            |
+| `milestones`           | 4     | Name, optional `due_date`, `completed_at`                                                 |
 
 ## Phase 2 details
 
@@ -78,9 +82,21 @@ Indexes worth knowing:
 
 **Profiles** are created lazily on the first edit; a member without a row has an empty profile.
 
+## Phase 4 details
+
+**Same integrity rules as Phase 3.** `project_members`, `project_teams` and `milestones` use composite foreign keys that include `organization_id`, so a row can never join one workspace's project to another's person or team. `projects` has a unique `(organization_id, id)` for this. `owner_id` and `manager_id` are single-column, `ON DELETE SET NULL`, with the service checking the tenant.
+
+**The key is immutable.** `project_key` is stored in capitals, unique per workspace, and never updated. It will prefix issue numbers (`WEB-12`) in Phase 5.
+
+**Archive, not delete.** `archived_at` marks a project archived. The plan also lists soft delete for projects; nothing needs it yet, so there is no `deleted_at` column. Add it with the first feature that deletes a project.
+
+**Dates** (`start_date`, `target_date`, `due_date`) are `DATE` columns with no time zone, like capacity. "Overdue" for a milestone is computed against today in the workspace time zone and never changes any status.
+
+**Visibility is a query, not a column of its own.** See `visibleProjects` in `docs/permissions.md`.
+
 ## Deleting
 
-Deleting an organization cascades to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
+Deleting an organization cascades to projects and everything in them, and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
 
 ## Planned (from project.md)
 

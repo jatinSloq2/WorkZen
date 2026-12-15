@@ -15,6 +15,7 @@ import { validateBody, validateQuery } from '../../middleware/validate';
 import * as audit from '../audit/audit.controller';
 import { createDepartmentsRouter } from '../departments/departments.routes';
 import { createPeopleRouter } from '../people/people.routes';
+import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
@@ -92,6 +93,7 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/departments', createDepartmentsRouter());
   org.use('/teams', createTeamsRouter());
   org.use('/people', createPeopleRouter());
+  org.use('/projects', createProjectsRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

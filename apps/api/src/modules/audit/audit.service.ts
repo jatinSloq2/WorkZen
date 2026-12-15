@@ -11,7 +11,15 @@ export type ActivityInput = {
   actorId: string | null;
   action: ActivityAction;
   resourceType:
-    'organization' | 'member' | 'invitation' | 'department' | 'team' | 'profile' | 'capacity';
+    | 'organization'
+    | 'member'
+    | 'invitation'
+    | 'department'
+    | 'team'
+    | 'profile'
+    | 'capacity'
+    | 'project'
+    | 'milestone';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };
