@@ -185,6 +185,15 @@ export const ACTIVITY_ACTIONS = {
   'milestone.completed': 'Completed a milestone',
   'milestone.reopened': 'Reopened a milestone',
   'milestone.deleted': 'Deleted a milestone',
+  'issue.created': 'Created an issue',
+  'issue.updated': 'Changed an issue',
+  'issue.assigned': 'Assigned an issue',
+  'issue.deleted': 'Deleted an issue',
+  'issue.link_added': 'Linked two issues',
+  'issue.link_removed': 'Removed an issue link',
+  'label.created': 'Created a label',
+  'label.updated': 'Changed a label',
+  'label.deleted': 'Deleted a label',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 
@@ -214,4 +223,6 @@ export type OverviewDto = {
   projectCount: number;
   /** The most recently changed visible projects, newest first. */
   recentProjects: { id: string; key: string; name: string; status: string }[];
+  /** Open issues assigned to the viewer, in projects they can see. */
+  myOpenIssueCount: number;
 };

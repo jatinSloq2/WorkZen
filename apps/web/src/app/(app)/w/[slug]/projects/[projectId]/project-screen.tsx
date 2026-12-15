@@ -16,6 +16,7 @@ import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
+import { IssueList } from '@/features/issues/issue-list';
 import { projectsApi } from '@/features/projects/api';
 import { PriorityBadge, StatusBadge, VisibilityBadge } from '@/features/projects/badges';
 import { projectKey } from '@/features/projects/hooks';
@@ -103,6 +104,7 @@ export function ProjectScreen() {
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="issues">Issues</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
           {showSettings && <TabsTrigger value="settings">Settings</TabsTrigger>}
         </TabsList>
@@ -111,25 +113,36 @@ export function ProjectScreen() {
           <BentoGrid>
             <BentoCard span={8} variant="neo" title="Progress">
               <div className="space-y-5">
-                <div>
-                  <div className="mb-2 flex items-end justify-between gap-3">
-                    <p className="text-[2.25rem] font-bold leading-none tabular-nums">
-                      {p.milestonesDone}
-                      <span className="text-lg font-semibold text-muted-foreground">
-                        {' '}
-                        / {p.milestoneCount}
-                      </span>
-                    </p>
-                    <p className="text-[13px] text-muted-foreground">milestones done</p>
+                <div className="space-y-5">
+                  <div>
+                    <div className="mb-2 flex items-end justify-between gap-3">
+                      <p className="text-[2.25rem] font-bold leading-none tabular-nums">
+                        {p.issuesDone}
+                        <span className="text-lg font-semibold text-muted-foreground">
+                          {' '}
+                          / {p.issueCount}
+                        </span>
+                      </p>
+                      <p className="text-[13px] text-muted-foreground">issues done</p>
+                    </div>
+                    <Progress
+                      value={p.issuesDone}
+                      max={Math.max(p.issueCount, 1)}
+                      label="Issues done"
+                    />
                   </div>
-                  <Progress
-                    value={p.milestonesDone}
-                    max={Math.max(p.milestoneCount, 1)}
-                    label="Milestones done"
-                  />
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Issue progress joins this once issues arrive.
-                  </p>
+                  <div>
+                    <div className="mb-2 flex items-end justify-between gap-3 text-[13px] text-muted-foreground">
+                      <span className="tabular-nums">
+                        {p.milestonesDone} / {p.milestoneCount} milestones done
+                      </span>
+                    </div>
+                    <Progress
+                      value={p.milestonesDone}
+                      max={Math.max(p.milestoneCount, 1)}
+                      label="Milestones done"
+                    />
+                  </div>
                 </div>
                 <dl className="grid gap-4 border-t border-divider pt-4 text-[13px] sm:grid-cols-3">
                   <div>
@@ -228,6 +241,15 @@ export function ProjectScreen() {
               </p>
             </BentoCard>
           </BentoGrid>
+        </TabsContent>
+
+        <TabsContent value="issues" className="pt-5">
+          <IssueList
+            fixed={{ projectId: p.id }}
+            showProject={false}
+            canCreateIn={archived ? undefined : p.id}
+            emptyHint="Create the first issue to start planning the work."
+          />
         </TabsContent>
 
         <TabsContent value="members" className="pt-5">

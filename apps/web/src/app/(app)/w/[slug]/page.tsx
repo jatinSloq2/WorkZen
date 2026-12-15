@@ -1,5 +1,6 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -20,6 +21,9 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { describeActivity } from '@/features/activity/describe';
 import { useMe } from '@/features/auth/hooks';
+import { issuesApi } from '@/features/issues/api';
+import { IssuePriority, IssueStatusBadge } from '@/features/issues/badges';
+import { issuesKey } from '@/features/issues/hooks';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOverview } from '@/features/organizations/hooks';
 import { useOrg } from '@/features/organizations/org-context';
@@ -39,6 +43,17 @@ export default function OverviewPage() {
   const { data: me } = useMe();
   const router = useRouter();
   const overview = useOverview(organization.id);
+  const myQuery = {
+    assignee: 'me' as const,
+    state: 'open' as const,
+    sort: 'due' as const,
+    order: 'asc' as const,
+    pageSize: 5,
+  };
+  const myIssues = useQuery({
+    queryKey: [...issuesKey(organization.id), 'overview', myQuery],
+    queryFn: () => issuesApi.list(organization.id, myQuery),
+  });
   const data = overview.data;
 
   const today = new Intl.DateTimeFormat('en', {
@@ -112,12 +127,45 @@ export default function OverviewPage() {
           )}
         </BentoCard>
 
-        <BentoCard span={8} title="My work" description="Issues assigned to you">
-          <EmptyState
-            icon={ListChecks}
-            title="Nothing assigned to you yet"
-            description="Issues you own will appear here with their priority, project and due date."
-          />
+        <BentoCard
+          span={8}
+          title="My work"
+          description="Open issues assigned to you"
+          action={
+            <Button asChild size="sm" variant="secondary">
+              <Link href={workspacePath(organization.slug, '/my-issues')}>View all</Link>
+            </Button>
+          }
+        >
+          {myIssues.data && myIssues.data.items.length > 0 ? (
+            <ul className="divide-y divide-divider">
+              {myIssues.data.items.map((i) => (
+                <li key={i.id} className="flex items-center gap-3 py-2 text-[13px]">
+                  <span className="font-mono text-xs font-semibold text-muted-foreground">
+                    {i.key}
+                  </span>
+                  <Link
+                    href={workspacePath(organization.slug, `/issues/${i.key}`)}
+                    className="min-w-0 flex-1 truncate font-semibold hover:underline"
+                  >
+                    {i.title}
+                  </Link>
+                  <span className="max-sm:hidden">
+                    <IssuePriority priority={i.priority} />
+                  </span>
+                  <IssueStatusBadge status={i.status} />
+                </li>
+              ))}
+            </ul>
+          ) : myIssues.isPending ? (
+            <Skeleton className="h-24" />
+          ) : (
+            <EmptyState
+              icon={ListChecks}
+              title="Nothing assigned to you"
+              description="Issues assigned to you show here with their priority and status."
+            />
+          )}
         </BentoCard>
         <BentoCard
           span={4}

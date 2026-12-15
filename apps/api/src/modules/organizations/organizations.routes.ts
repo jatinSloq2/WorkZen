@@ -14,6 +14,8 @@ import { requireAuth } from '../../middleware/require-auth';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as audit from '../audit/audit.controller';
 import { createDepartmentsRouter } from '../departments/departments.routes';
+import { createIssuesRouter } from '../issues/issues.routes';
+import { createLabelsRouter } from '../labels/labels.routes';
 import { createPeopleRouter } from '../people/people.routes';
 import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
@@ -94,6 +96,8 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/teams', createTeamsRouter());
   org.use('/people', createPeopleRouter());
   org.use('/projects', createProjectsRouter());
+  org.use('/issues', createIssuesRouter());
+  org.use('/labels', createLabelsRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

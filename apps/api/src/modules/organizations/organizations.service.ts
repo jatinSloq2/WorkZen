@@ -14,6 +14,8 @@ import { slugCandidates, slugify } from '../../lib/slug';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
 import { countOpenInvitations } from '../invitations/invitations.repository';
+import { seedIssueDefaults } from '../issues/issues.defaults';
+import { countOpenAssignedTo, visibleIssues } from '../issues/issues.repository';
 import { visibleProjects } from '../projects/projects.repository';
 import * as repo from './organizations.repository';
 
@@ -60,6 +62,7 @@ export async function create(user: User, input: CreateOrganizationInput) {
           { organizationId: org.id, userId: user.id, role: 'owner' },
           tx,
         );
+        await seedIssueDefaults(tx, org.id);
         await audit.record(tx, {
           organizationId: org.id,
           actorId: user.id,
@@ -117,24 +120,34 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
       visibleProjects(role, membership.id),
     ],
   };
-  const [memberCount, grouped, pending, recent, teamCount, myTeams, projectCount, recentProjects] =
-    await Promise.all([
-      repo.countMembers(organization.id),
-      repo.countMembersByRole(organization.id),
-      can(role, 'members.manage') ? countOpenInvitations(organization.id, new Date()) : null,
-      can(role, 'audit.read') ? audit.list(organization.id, { page: 1, pageSize: 8 }) : null,
-      prisma.team.count({ where: { organizationId: organization.id } }),
-      prisma.teamMember.count({
-        where: { organizationId: organization.id, memberId: membership.id },
-      }),
-      prisma.project.count({ where: liveVisible }),
-      prisma.project.findMany({
-        where: liveVisible,
-        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-        take: 4,
-        select: { id: true, key: true, name: true, status: true },
-      }),
-    ]);
+  const [
+    memberCount,
+    grouped,
+    pending,
+    recent,
+    teamCount,
+    myTeams,
+    projectCount,
+    recentProjects,
+    myOpenIssues,
+  ] = await Promise.all([
+    repo.countMembers(organization.id),
+    repo.countMembersByRole(organization.id),
+    can(role, 'members.manage') ? countOpenInvitations(organization.id, new Date()) : null,
+    can(role, 'audit.read') ? audit.list(organization.id, { page: 1, pageSize: 8 }) : null,
+    prisma.team.count({ where: { organizationId: organization.id } }),
+    prisma.teamMember.count({
+      where: { organizationId: organization.id, memberId: membership.id },
+    }),
+    prisma.project.count({ where: liveVisible }),
+    prisma.project.findMany({
+      where: liveVisible,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: 4,
+      select: { id: true, key: true, name: true, status: true },
+    }),
+    countOpenAssignedTo(organization.id, membership.id, visibleIssues(role, membership.id)),
+  ]);
 
   return {
     organization: toOrganizationDto(organization),
@@ -147,5 +160,6 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
     myTeamCount: myTeams,
     projectCount,
     recentProjects,
+    myOpenIssueCount: myOpenIssues,
   };
 }

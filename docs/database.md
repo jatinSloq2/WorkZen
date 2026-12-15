@@ -56,6 +56,27 @@ erDiagram
 | `project_teams`        | 4     | Teams assigned. Unique `(project_id, team_id)`                                            |
 | `milestones`           | 4     | Name, optional `due_date`, `completed_at`                                                 |
 
+## Phase 5 tables
+
+| Table                    | Notes                                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `issue_types`            | Task, Bug, Feature, Improvement per workspace. Unique `(organization_id, name)`                                         |
+| `workflows`              | One default workflow per workspace for now                                                                              |
+| `issue_statuses`         | Backlog, To Do, In Progress, In Review, Testing, Done, each with a `category` that reports use                          |
+| `labels`                 | Name unique ignoring case, a colour                                                                                     |
+| `issues`                 | `issue_number` unique per project; `parent_id` for subtasks; assignee, reviewer, reporter; `deleted_at` for soft delete |
+| `issue_labels`           | Composite primary key `(issue_id, label_id)`                                                                            |
+| `issue_relationships`    | `blocks` (source blocks target) or `relates` (stored once, smaller id first). Unique `(source, target, type)`           |
+| `projects.issue_counter` | The last number handed out in the project                                                                               |
+
+**Numbering.** `nextIssueNumber` raises `projects.issue_counter` inside the transaction that inserts the issue. The UPDATE holds the project row's lock until commit, so issues created at the same moment queue up and never share a number. A test creates twelve in parallel.
+
+**Tenant integrity.** Same rules as before: every required link (project, type, status, parent, label, link ends) is a composite key including `organization_id`. Assignee, reviewer and reporter are single-column and `ON DELETE SET NULL`, so removing a person leaves their issues unassigned (the activity log keeps the history).
+
+**Protected rows.** An issue's type and status are `ON DELETE RESTRICT`, so a status or type in use cannot be deleted by accident. The cost: deleting a whole workspace must delete its issues first (`prisma.issue.deleteMany({ where: { organizationId } })`, then the organization). The tests' `resetDatabase` does this, and Phase 11's data deletion must too.
+
+**Defaults.** New workspaces get their types and workflow in the creating transaction (`issues.defaults.ts`). The migration backfills the same rows for workspaces that already exist.
+
 ## Phase 2 details
 
 **organization_members.role:** `owner`, `admin`, `manager`, `team_lead`, `employee`, `viewer`. One owner per organization is enforced in the service layer with compare-and-set updates (MySQL has no partial unique index).
@@ -93,6 +114,39 @@ Indexes worth knowing:
 **Dates** (`start_date`, `target_date`, `due_date`) are `DATE` columns with no time zone, like capacity. "Overdue" for a milestone is computed against today in the workspace time zone and never changes any status.
 
 **Visibility is a query, not a column of its own.** See `visibleProjects` in `docs/permissions.md`.
+
+## Phase 5 details
+
+Tables: `issue_types`, `workflows`, `issue_statuses`, `labels`, `issues`, `issue_labels`, `issue_relationships`, and `projects.issue_counter`.
+
+- **Numbering.** `issues.issue_number` is unique per project. It comes from `projects.issue_counter`: the create transaction raises the counter with an UPDATE, which locks the project row until commit, so two issues created at the same moment queue and get different numbers. A test creates 12 in parallel. Deleted issues keep their number.
+- **Types and statuses are data.** Each workspace gets four issue types and one default workflow (Backlog, To Do, In Progress, In Review, Testing, Done) when it is created; the migration backfills existing workspaces. A status has a `category`; reports and "done" checks use the category, not the name.
+- **Protected references.** An issue's type and status use `ON DELETE RESTRICT` with a composite key including `organization_id`. This is the first RESTRICT, so deleting a workspace must delete its issues first (`DELETE FROM issues WHERE organization_id = ...`); the test reset does. Phase 11's data deletion must do the same.
+- **Assignee, reporter, reviewer** are single-column, `ON DELETE SET NULL`. Removing a person leaves their issues unassigned. The current assignee is `issues.assignee_id`; earlier ones are in the activity log (`issue.assigned`, with `from` and `to`).
+- **Subtasks** use `parent_id` (one level, enforced by the service). Deleting a parent soft-deletes its subtasks.
+- **Links.** `issue_relationships` stores `blocks` (source blocks target) and `relates` (stored once, smaller id first). The service refuses self-links, duplicates, the same pair in reverse and blocking loops.
+- **Soft delete** is `issues.deleted_at`; every read filters it through `visibleIssues`.
+
+## Phase 5 details
+
+Tables: `issue_types`, `workflows`, `issue_statuses`, `labels`, `issues`, `issue_labels`, `issue_relationships`, plus `projects.issue_counter`. Every workspace gets four issue types and a default workflow (Backlog, To Do, In Progress, In Review, Testing, Done) on creation; the migration backfills existing workspaces.
+
+- **Numbering.** `issue_counter` is raised in the transaction that inserts the issue; the row lock makes simultaneous creates take different numbers. Unique `(project_id, issue_number)` backs it up. Deleted numbers are not reused.
+- **Soft delete** (`deleted_at`) for issues; every query uses `visibleIssues`.
+- **Protected type and status.** `issues` reference them with ON DELETE RESTRICT, so deleting a workspace must delete its issues first (the test reset does). Data deletion in Phase 11 must do the same.
+- Removing a member leaves their issues unassigned (SET NULL).
+
+## Phase 5 details
+
+| Table                         | Notes                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `issue_types`                 | Per workspace: Task, Bug, Feature, Improvement. `icon` is a key the web app draws                                                                                  |
+| `workflows`, `issue_statuses` | One default workflow per workspace. A status has a `category` (backlog, todo, in_progress, in_review, testing, done) that reports and "done" checks use            |
+| `labels`, `issue_labels`      | Unique name per workspace, ignoring case                                                                                                                           |
+| `issues`                      | Unique `(project_id, issue_number)`; `projects.issue_counter` hands out numbers under a row lock. Soft delete with `deleted_at`. Optional `parent_id` for subtasks |
+| `issue_relationships`         | `blocks` (source blocks target) or `relates` (stored once, smaller id first)                                                                                       |
+
+Required links (project, type, status, parent, labels, relationships) are composite keys including `organization_id`; assignee, reviewer and reporter are single-column `SET NULL`. An issue's type and status are `RESTRICT`, so **delete a workspace's issues before the workspace**.
 
 ## Deleting
 

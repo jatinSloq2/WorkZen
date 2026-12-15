@@ -18,6 +18,7 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as issuesRepo from '../issues/issues.repository';
 import { findMember } from '../members/members.repository';
 import { findTeamPlain } from '../teams/teams.repository';
 import * as repo from './projects.repository';
@@ -66,6 +67,7 @@ function toSummary(
   ctx: OrgContext,
   done: number,
   belongs: boolean,
+  issues: { total: number; done: number },
 ): ProjectSummaryDto {
   return {
     id: row.id,
@@ -83,6 +85,8 @@ function toSummary(
     teamCount: row._count.teams,
     milestoneCount: row._count.milestones,
     milestonesDone: done,
+    issueCount: issues.total,
+    issuesDone: issues.done,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -119,15 +123,22 @@ async function buildDetail(ctx: OrgContext, row: repo.ProjectRow): Promise<Proje
   const { organization, membership } = ctx;
   const showEmail = can(membership.role, 'members.manage');
   const today = todayIn(organization.timezone);
-  const [members, teams, milestones, belonging] = await Promise.all([
+  const [members, teams, milestones, belonging, issueTotals] = await Promise.all([
     repo.listProjectMembers(organization.id, row.id),
     repo.listProjectTeams(organization.id, row.id),
     repo.listMilestones(organization.id, row.id),
     repo.belongingVia(organization.id, membership.id, [row.id]),
+    issuesRepo.issueTotals([row.id]),
   ]);
   const ms = sortMilestones(milestones.map((m) => toMilestone(m, today)));
   return {
-    ...toSummary(row, ctx, ms.filter((m) => m.completedAt).length, belonging.has(row.id)),
+    ...toSummary(
+      row,
+      ctx,
+      ms.filter((m) => m.completedAt).length,
+      belonging.has(row.id),
+      issueTotals.get(row.id) ?? { total: 0, done: 0 },
+    ),
     members: members.map((m) => ({
       memberId: m.member.id,
       userId: m.member.userId,
@@ -180,12 +191,21 @@ export async function list(ctx: OrgContext, query: ProjectListQuery) {
     skipTake(query.page, query.pageSize),
   );
   const ids = rows.map((r) => r.id);
-  const [done, belonging] = await Promise.all([
+  const [done, belonging, issueTotals] = await Promise.all([
     repo.doneMilestones(ids),
     repo.belongingVia(organization.id, membership.id, ids),
+    issuesRepo.issueTotals(ids),
   ]);
   return pageOf(
-    rows.map((r) => toSummary(r, ctx, done.get(r.id) ?? 0, belonging.has(r.id))),
+    rows.map((r) =>
+      toSummary(
+        r,
+        ctx,
+        done.get(r.id) ?? 0,
+        belonging.has(r.id),
+        issueTotals.get(r.id) ?? { total: 0, done: 0 },
+      ),
+    ),
     total,
     query.page,
     query.pageSize,

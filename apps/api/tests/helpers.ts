@@ -9,7 +9,9 @@ export const PASSWORD = 'correct horse battery';
 export const app = createApp({ rateLimit: { enabled: false, store: 'memory' } });
 
 export async function resetDatabase() {
-  // Deleting organizations cascades to members, invitations and the activity log.
+  // An issue's type and status are protected (ON DELETE RESTRICT), so issues go first. After
+  // that, deleting organizations cascades to members, projects, invitations and the activity log.
+  await prisma.issue.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.session.deleteMany();
   await prisma.emailVerification.deleteMany();

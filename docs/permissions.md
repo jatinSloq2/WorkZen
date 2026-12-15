@@ -74,6 +74,41 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 - **One definition.** `visibleProjects(role, membershipId)` in `projects.repository.ts` is the single source of that rule. Any later module that reads projects (issues, search, reports, notifications) must put it in its query. Do not re-implement it.
 - **Archived projects** are read-only apart from restoring (409 `PROJECT_ARCHIVED`).
 
+## Issue rules (Phase 5)
+
+- **Visibility.** An issue is visible when it is not deleted and its project is visible to the viewer (`visibleIssues` in `issues.repository.ts`, built on `visibleProjects`). Everyone else gets **404** on every route. Links to issues the viewer cannot see are left out of the issue they open. Later modules (search, reports, notifications) must use `visibleIssues` too.
+- **Creating and editing.** `issues.create` (everyone but viewers) also covers editing fields, labels, subtasks and links of any issue in a project they can see. The plan only says who creates; this keeps small teams moving. Assigning is stricter.
+- **Assigning** (`issues.assign`): owners and admins anyone; managers anyone, in projects they own, manage or belong to; team leads themselves and people in a team they lead; employees themselves only (and they may unassign only themselves). The assignee must not be a viewer and must be able to see the project, so a private project needs the person added first.
+- **Reviewer** is set with the other fields. It must be someone who can approve work (not a viewer) and can see the project. Approving arrives in Phase 8.
+- **Deleting.** The reporter, the project's owner or manager, owners and admins. It is a soft delete; the number is never reused.
+- **Labels.** Owners, admins, managers and team leads create, rename and delete them (`labels.manage`); everyone who can edit an issue can apply them.
+- **Archived projects** make their issues read-only.
+
+## Issue rules (Phase 5)
+
+- **Visibility.** An issue is visible when it is not deleted and its project is visible: `visibleIssues` in `issues.repository.ts` wraps `visibleProjects`. A hidden issue answers **404** on every route, links to it are left out of other issues, and counts never include it. Later modules (search, reports, notifications) must use `visibleIssues`.
+- **Create and edit.** `issues.create` (everyone but viewers) also covers editing fields, labels, subtasks and links of any issue they can see. Nothing is editable in an archived project (409).
+- **Assign.** The `issues.assign` scope is applied by the service. Owners and admins: anyone. Managers: in projects they own, manage or belong to. Team leads: themselves and people in teams they lead. Employees: themselves only, and they can remove only themselves. The assignee must not be a viewer and must be able to see the project; the same goes for a reviewer, who must also be able to approve work.
+- **Delete.** Soft delete by the reporter, the project's owner or manager, or an owner or admin. Subtasks go with the parent. Numbers are never reused.
+- **Labels.** Everyone can read and apply labels. `labels.manage` (owner, admin, manager, team lead) creates, renames, recolours and deletes them.
+
+## Issue rules (Phase 5)
+
+- **Visibility.** An issue is visible when its project is (`visibleIssues` wraps `visibleProjects`). Everyone else gets 404. A link to a hidden issue is not shown.
+- **Create and edit.** Anyone but a viewer who can see the project. Archived projects are read-only.
+- **Assign** (`issues.assign`): owners and admins anyone; managers inside projects they belong to; team leads themselves and people in teams they lead; employees themselves only. The assignee must not be a viewer and must be able to see the project.
+- **Delete.** The reporter, the project's owner or manager, and admins. Soft delete.
+- **Labels.** Owners, admins, managers and team leads create and change them; everyone applies them.
+
+## Issue rules (Phase 5)
+
+- **Visibility.** An issue is visible when its project is (`visibleIssues` wraps `visibleProjects`). Everything else gets **404**, including links to such issues, which are simply left out.
+- **Create and edit.** `issues.create` (everyone but viewers) also covers editing fields, labels, subtasks and links, in any project the person can see. Archived projects are read-only (409).
+- **Assign** (`issues.assign`): owners and admins anyone; managers within projects they own, manage or belong to; team leads themselves and people in teams they lead; employees themselves only (and they can only unassign themselves). Viewers cannot be assigned work, and the assignee must be able to see the project.
+- **Reviewer.** Anyone who can approve work (`work.approve`, so not a viewer) and can see the project.
+- **Delete.** Owners, admins, the project's owner or manager, and the issue's reporter.
+- **Labels** (`labels.manage`): owner, admin, manager, team lead. Everyone applies them.
+
 ## Adding a permission
 
 1. Add it to `PERMISSIONS` with a scope per role.

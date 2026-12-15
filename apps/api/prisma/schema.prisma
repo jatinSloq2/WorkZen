@@ -109,6 +109,11 @@ model Organization {
   teams        Team[]
   projects     Project[]
 
+  // Phase 5
+  issueTypes  IssueType[]
+  workflows   Workflow[]
+  labels      Label[]
+
   @@map("organizations")
 }
 
@@ -134,6 +139,12 @@ model OrganizationMember {
   ownedProjects      Project[]       @relation("ProjectOwner")
   managedProjects    Project[]       @relation("ProjectManager")
   projectMemberships ProjectMember[]
+
+  // Phase 5. Assignee, reporter and reviewer are optional links on the issue, so removing a
+  // person leaves the issue unassigned rather than deleting it.
+  assignedIssues  Issue[] @relation("IssueAssignee")
+  reportedIssues  Issue[] @relation("IssueReporter")
+  reviewingIssues Issue[] @relation("IssueReviewer")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -347,6 +358,9 @@ model Project {
   managerId      String?           @map("manager_id") @db.Char(36)
   startDate      DateTime?         @map("start_date") @db.Date
   targetDate     DateTime?         @map("target_date") @db.Date
+  /// The last issue number handed out. Raised inside the transaction that creates an issue, so the
+  /// row lock makes two issues created at the same moment take different numbers.
+  issueCounter   Int               @default(0) @map("issue_counter")
   archivedAt     DateTime?         @map("archived_at")
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
@@ -357,6 +371,7 @@ model Project {
   members      ProjectMember[]
   teams        ProjectTeam[]
   milestones   Milestone[]
+  issues       Issue[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -411,4 +426,178 @@ model Milestone {
 
   @@index([projectId, dueDate])
   @@map("milestones")
+}
+
+// Phase 5: issues.
+//
+// Same rules as Phases 3 and 4. Every required link is a composite key that includes
+// organization_id, so the database refuses a cross-tenant row. Optional links to a member
+// (assignee, reporter, reviewer) are single-column and ON DELETE SET NULL.
+
+/// What a status means whatever a workflow calls it. Reports and "done" checks use this.
+enum StatusCategory {
+  backlog
+  todo
+  in_progress
+  in_review
+  testing
+  done
+}
+
+enum IssuePriority {
+  low
+  medium
+  high
+  urgent
+}
+
+/// "blocks": source blocks target. "relates": the pair is stored once, smaller id first.
+enum IssueLinkType {
+  blocks
+  relates
+}
+
+model IssueType {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  name           String   @db.VarChar(40)
+  /// A key the web app turns into an icon: task, bug, feature, improvement.
+  icon           String   @default("task") @db.VarChar(24)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  issues       Issue[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@map("issue_types")
+}
+
+/// Workflows are data, so teams can differ later. For now every workspace has one default.
+model Workflow {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  name           String   @db.VarChar(60)
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  statuses     IssueStatus[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@map("workflows")
+}
+
+model IssueStatus {
+  id             String         @id @default(uuid()) @db.Char(36)
+  organizationId String         @map("organization_id") @db.Char(36)
+  workflowId     String         @map("workflow_id") @db.Char(36)
+  name           String         @db.VarChar(40)
+  category       StatusCategory
+  position       Int
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  workflow Workflow @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
+  issues   Issue[]
+
+  @@unique([workflowId, name])
+  @@unique([organizationId, id])
+  @@index([workflowId, position])
+  @@map("issue_statuses")
+}
+
+model Label {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  /// Case-insensitive: "Bug" and "bug" are the same label.
+  name           String   @db.VarChar(40)
+  color          String   @default("#94A3B8") @db.Char(7)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  issues       IssueLabel[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@map("labels")
+}
+
+model Issue {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String        @map("organization_id") @db.Char(36)
+  projectId      String        @map("project_id") @db.Char(36)
+  /// 1, 2, 3 ... within the project. Shown as KEY-number.
+  number         Int           @map("issue_number")
+  typeId         String        @map("type_id") @db.Char(36)
+  statusId       String        @map("status_id") @db.Char(36)
+  /// Set on a subtask. One level only; the service refuses a subtask of a subtask.
+  parentId       String?       @map("parent_id") @db.Char(36)
+  title          String        @db.VarChar(200)
+  description    String?       @db.Text
+  priority       IssuePriority @default(medium)
+  /// The current assignee. Earlier ones are in the activity log.
+  assigneeId     String?       @map("assignee_id") @db.Char(36)
+  reviewerId     String?       @map("reviewer_id") @db.Char(36)
+  reporterId     String?       @map("reporter_id") @db.Char(36)
+  startDate      DateTime?     @map("start_date") @db.Date
+  dueDate        DateTime?     @map("due_date") @db.Date
+  estimateHours  Decimal?      @map("estimate_hours") @db.Decimal(6, 2)
+  deletedAt      DateTime?     @map("deleted_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  project  Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  type     IssueType           @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Restrict)
+  status   IssueStatus         @relation(fields: [organizationId, statusId], references: [organizationId, id], onDelete: Restrict)
+  parent   Issue?              @relation("IssueSubtasks", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Cascade)
+  subtasks Issue[]             @relation("IssueSubtasks")
+  assignee OrganizationMember? @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reviewer OrganizationMember? @relation("IssueReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reporter OrganizationMember? @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  labels   IssueLabel[]
+  blocking IssueRelationship[] @relation("LinkSource")
+  blockedBy IssueRelationship[] @relation("LinkTarget")
+
+  @@unique([projectId, number])
+  @@unique([organizationId, id])
+  @@index([organizationId, assigneeId, statusId])
+  @@index([organizationId, projectId, statusId])
+  @@index([organizationId, dueDate])
+  @@index([parentId])
+  @@index([reporterId])
+  @@index([reviewerId])
+  @@map("issues")
+}
+
+model IssueLabel {
+  organizationId String @map("organization_id") @db.Char(36)
+  issueId        String @map("issue_id") @db.Char(36)
+  labelId        String @map("label_id") @db.Char(36)
+
+  issue Issue @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  label Label @relation(fields: [organizationId, labelId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([issueId, labelId])
+  @@index([organizationId, labelId])
+  @@map("issue_labels")
+}
+
+model IssueRelationship {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String        @map("organization_id") @db.Char(36)
+  sourceId       String        @map("source_issue_id") @db.Char(36)
+  targetId       String        @map("target_issue_id") @db.Char(36)
+  type           IssueLinkType
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  source Issue @relation("LinkSource", fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Cascade)
+  target Issue @relation("LinkTarget", fields: [organizationId, targetId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([sourceId, targetId, type])
+  @@index([organizationId, targetId])
+  @@map("issue_relationships")
 }

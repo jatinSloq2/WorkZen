@@ -66,6 +66,8 @@ export const PERMISSIONS = {
   // Phase 4: edit a project, its people and its milestones. A manager's scope is "own":
   // projects they own or manage.
   'projects.manage': { owner: 'all', admin: 'all', manager: 'own' },
+  // Phase 5. `issues.create` also covers editing an issue's fields, labels, subtasks and links:
+  // anyone who can see the project and is not a viewer. Assigning has its own narrower scopes.
   'issues.create': {
     owner: 'all',
     admin: 'all',
@@ -73,6 +75,7 @@ export const PERMISSIONS = {
     team_lead: 'all',
     employee: 'all',
   },
+  'labels.manage': { owner: 'all', admin: 'all', manager: 'all', team_lead: 'all' },
   'issues.assign': {
     owner: 'all',
     admin: 'all',

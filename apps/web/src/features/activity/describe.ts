@@ -77,6 +77,29 @@ export function describeActivity(a: ActivityDto): string {
       return `reopened the milestone ${str(m.name)} in ${str(m.project)}`;
     case 'milestone.deleted':
       return `deleted the milestone ${str(m.name)} from ${str(m.project)}`;
+    case 'issue.created':
+      return `created ${str(m.key)}: ${str(m.title)}`;
+    case 'issue.updated':
+      return `changed ${str(m.key)}${Array.isArray(m.fields) ? ` (${m.fields.join(', ')})` : ''}`;
+    case 'issue.assigned': {
+      const to = (m.to as { name?: unknown } | null)?.name;
+      const from = (m.from as { name?: unknown } | null)?.name;
+      return to
+        ? `assigned ${str(m.key)} to ${str(to)}${from ? ` (was ${str(from)})` : ''}`
+        : `unassigned ${str(m.key)}${from ? ` (was ${str(from)})` : ''}`;
+    }
+    case 'issue.deleted':
+      return `deleted ${str(m.key)}: ${str(m.title)}`;
+    case 'issue.link_added':
+      return `linked ${str(m.key)} to ${str((m.other as { key?: unknown } | null)?.key)}`;
+    case 'issue.link_removed':
+      return `removed a link from ${str(m.key)}`;
+    case 'label.created':
+      return `created the label ${str(m.name)}`;
+    case 'label.updated':
+      return `changed the label ${str(m.name)}`;
+    case 'label.deleted':
+      return `deleted the label ${str(m.name)}`;
     default:
       return a.action in ACTIVITY_ACTIONS
         ? ACTIVITY_ACTIONS[a.action as keyof typeof ACTIVITY_ACTIONS].toLowerCase()

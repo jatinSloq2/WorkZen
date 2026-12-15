@@ -19,7 +19,9 @@ export type ActivityInput = {
     | 'profile'
     | 'capacity'
     | 'project'
-    | 'milestone';
+    | 'milestone'
+    | 'issue'
+    | 'label';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

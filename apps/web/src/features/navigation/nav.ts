@@ -6,6 +6,7 @@ import {
   Home,
   Inbox,
   ListChecks,
+  ListTodo,
   Contact,
   Plug,
   ScrollText,
@@ -40,7 +41,8 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Workspace',
     items: [
       { id: 'overview', label: 'Overview', icon: Home, path: '', enabled: true },
-      { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: false },
+      { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: true },
+      { id: 'issues', label: 'Issues', icon: ListTodo, path: '/issues', enabled: true },
       { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: false },
       { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects', enabled: true },
       { id: 'teams', label: 'Teams', icon: Users, path: '/teams', enabled: true },

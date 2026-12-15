@@ -188,6 +188,9 @@ export type ProjectSummaryDto = {
   teamCount: number;
   milestoneCount: number;
   milestonesDone: number;
+  /** Issues in the project that are not deleted, and how many of them are in a done status. */
+  issueCount: number;
+  issuesDone: number;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -57,6 +57,39 @@ pnpm dev          # MySQL, Redis, Mailpit, then API + worker + web
 5. Add that Employee (or their team) to the project: it appears for them. Remove them: it disappears again.
 6. Archive the project: it leaves the list, Archived shows it, and it cannot be edited until restored.
 
+## Try Phase 5 by hand
+
+1. As an owner or manager: open a project, Issues tab, New issue. Create two; they are numbered KEY-1 and KEY-2.
+2. Open one: change the priority, add a due date in the past (it shows Overdue), type an estimate, add labels (create one inline).
+3. Add a subtask, and link the two issues (Blocks). Open the other one and see Blocked by.
+4. As an Employee: assign an issue to yourself with Assign to me; try someone else (the API refuses). My issues lists it.
+5. In a private project, check an Employee who is not in it cannot open its issue links, and cannot be assigned one until added.
+6. Delete an issue; it disappears from every list and its number is not reused.
+
+## Try Phase 5 by hand
+
+1. Open a project, Issues tab, New issue. Give it a type, priority, due date and estimate. It gets the next number, such as `WEB-1`.
+2. Open it: edit the title and description, add labels (type a new name to create one), set a reviewer, assign someone.
+3. Add subtasks and see the progress count on the parent. Link two issues as Blocks and Blocked by; try to make a loop.
+4. Sign in as an Employee: they can assign only themselves. My issues shows their work; the overview lists it.
+5. Make the project private and check the Employee loses the issue, its link and its key URL (404). Archive the project and see it go read-only.
+
+## Try Phase 5 by hand
+
+1. Project, Issues tab, New issue. Open it: the key is `KEY-1`.
+2. Add a subtask, a label, a due date in the past (Overdue) and an estimate.
+3. Link two issues as blocks and try to link them back (refused).
+4. As an Employee, assign yourself only; as an admin assign anyone.
+5. Make the project private: a non-member cannot open its issues.
+
+## Try Phase 5 by hand
+
+1. In a project, open the Issues tab and create an issue: it is numbered `KEY-1`. Create more and watch the numbers climb.
+2. Open an issue: change priority, dates and estimate, add labels, and add a subtask and a link by key.
+3. As an Employee, try to assign someone else (refused) and then yourself.
+4. In a private project, confirm a non-member gets "does not exist" for its issues, and that a link to one is hidden for them.
+5. Issues > Manage labels: rename, recolour and delete a label. Filter the list by label and by Hide subtasks.
+
 ## Tests
 
 - **API** (`apps/api/tests`): run against a real database with the email queue replaced by an in-memory mailbox (`fake-queues.ts`), so tests read tokens out of "sent" emails. Files share one database and run one at a time.

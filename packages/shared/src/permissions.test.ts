@@ -117,6 +117,14 @@ const table: Record<string, Record<Role, string>> = {
     employee: 'all',
     viewer: '-',
   },
+  'labels.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: '-',
+    viewer: '-',
+  },
   'issues.assign': {
     owner: 'all',
     admin: 'all',
