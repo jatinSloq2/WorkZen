@@ -2,36 +2,6 @@
 
 ## Phase 5: issues
 
-- Issues with a per-project number (WEB-12), type, priority, assignee, reviewer, reporter, start and due dates, estimate, labels and description. Numbers come from a locked per-project counter, so two issues created at once never share one (tested with 12 parallel creates).
-- Default issue types (Task, Bug, Feature, Improvement) and the default workflow (Backlog, To Do, In Progress, In Review, Testing, Done) are stored as data, seeded for new workspaces and backfilled by the migration.
-- Subtasks (one level), related and blocking links (loops refused), workspace labels.
-- Assigning follows the plan: owners and admins anyone, managers within projects they belong to, team leads within their teams, employees themselves only. Assignees and reviewers must be able to see the project.
-- Issues take their visibility from `visibleProjects`. Private-project issues return 404 everywhere, including links.
-- Soft delete (issue and subtasks); numbers are never reused. Archived projects make their issues read-only.
-- Screens: Issues, My issues, issue detail, a project Issues tab, issue progress on the project overview, real "My work" on the workspace overview.
-- 43 new API tests (181 total). Docs updated.
-
-## Phase 5: issues
-
-- Issues with per-project numbers (`WEB-12`) that never collide, types, default workflow statuses, priority, assignee, reviewer, reporter, dates, estimate, labels, one-level subtasks and blocks/related links.
-- Assignment follows the permission table; private-project issues are 404 to non-members everywhere.
-- Soft delete, activity log entries, issue lists with filters, My issues, issue detail page, project Issues tab and issue progress.
-- 43 new API tests, including concurrent numbering and tenant isolation.
-
-## Phase 5: issues
-
-- Issues with a safe per-project number (`WEB-12`), type, priority, reporter, optional assignee and reviewer, start and due dates, estimate, labels and a description. Numbers come from a locked counter, so issues created at the same moment never share one; deleted numbers are not reused.
-- Every workspace gets four issue types and the default workflow (Backlog, To Do, In Progress, In Review, Testing, Done) as data; existing workspaces are backfilled by the migration.
-- Assigning follows the plan: owners and admins anyone, managers within their projects, team leads within their teams, employees themselves. Assignees and reviewers must be able to see the project.
-- Subtasks (one level), related and blocking links (loops refused), workspace labels with colours.
-- Soft delete with subtasks; the activity log records creates, edits, every assignment (from and to), links and labels.
-- Issues take their visibility from `visibleProjects`: private-project issues are 404 for non-members everywhere, including links and counts.
-- Screens: Issues and My issues lists with filters and sorting, issue detail with inline editing, project Issues tab, issue progress on the project overview, My work on the workspace overview.
-- Status changes are not in this phase; they arrive with the workflow and board in Phase 6.
-- 43 new API tests including tenant isolation written straight to the database.
-
-## Phase 5: issues
-
 - Issues with a project-scoped number (`WZ-12`) that two simultaneous creations can never share, checked by a parallel test. Types (Task, Bug, Feature, Improvement), priority, assignee, reviewer, start and due dates, hour estimate, description and labels.
 - Default workflow and statuses (Backlog, To Do, In Progress, In Review, Testing, Done) stored as data; new issues start in Backlog or To Do. Existing workspaces are backfilled by the migration.
 - Assignment follows the plan: owners and admins anyone, managers within their projects, team leads within their teams, employees themselves. Assignees and reviewers must be able to see the project.
@@ -40,6 +10,8 @@
 - Labels: create, rename, recolour, delete.
 - Screens: Issues, My issues, issue detail, an Issues tab on each project, real issue progress on the project overview, and My work on the workspace overview.
 - Project cards and detail now report issue counts.
+- The activity log records issue and label changes, including every assignment (from and to).
+- Not in this phase: status changes and the board (Phase 6), comments and attachments (Phase 7), the real blocked flag (Phase 8).
 - 43 new API tests, including database-level tenant checks. Docs updated.
 
 ## Phase 4: projects

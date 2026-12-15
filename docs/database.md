@@ -7,7 +7,7 @@ MySQL 8.4 (tested on MariaDB 10.11), Prisma migrations. Schema: `apps/api/prisma
 - snake_case tables and columns (`@map`). UUIDs as `CHAR(36)`.
 - All timestamps are UTC. Dates are shown in the workspace time zone.
 - `organization_id` on every company-owned table. Queries always filter on it.
-- Soft delete for projects and issues (later phases).
+- Soft delete for issues (`deleted_at`). Projects are archived, not deleted.
 - Emailed tokens are random; only the SHA-256 hash is stored.
 
 ## Tables so far
@@ -127,31 +127,10 @@ Tables: `issue_types`, `workflows`, `issue_statuses`, `labels`, `issues`, `issue
 - **Links.** `issue_relationships` stores `blocks` (source blocks target) and `relates` (stored once, smaller id first). The service refuses self-links, duplicates, the same pair in reverse and blocking loops.
 - **Soft delete** is `issues.deleted_at`; every read filters it through `visibleIssues`.
 
-## Phase 5 details
-
-Tables: `issue_types`, `workflows`, `issue_statuses`, `labels`, `issues`, `issue_labels`, `issue_relationships`, plus `projects.issue_counter`. Every workspace gets four issue types and a default workflow (Backlog, To Do, In Progress, In Review, Testing, Done) on creation; the migration backfills existing workspaces.
-
-- **Numbering.** `issue_counter` is raised in the transaction that inserts the issue; the row lock makes simultaneous creates take different numbers. Unique `(project_id, issue_number)` backs it up. Deleted numbers are not reused.
-- **Soft delete** (`deleted_at`) for issues; every query uses `visibleIssues`.
-- **Protected type and status.** `issues` reference them with ON DELETE RESTRICT, so deleting a workspace must delete its issues first (the test reset does). Data deletion in Phase 11 must do the same.
-- Removing a member leaves their issues unassigned (SET NULL).
-
-## Phase 5 details
-
-| Table                         | Notes                                                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `issue_types`                 | Per workspace: Task, Bug, Feature, Improvement. `icon` is a key the web app draws                                                                                  |
-| `workflows`, `issue_statuses` | One default workflow per workspace. A status has a `category` (backlog, todo, in_progress, in_review, testing, done) that reports and "done" checks use            |
-| `labels`, `issue_labels`      | Unique name per workspace, ignoring case                                                                                                                           |
-| `issues`                      | Unique `(project_id, issue_number)`; `projects.issue_counter` hands out numbers under a row lock. Soft delete with `deleted_at`. Optional `parent_id` for subtasks |
-| `issue_relationships`         | `blocks` (source blocks target) or `relates` (stored once, smaller id first)                                                                                       |
-
-Required links (project, type, status, parent, labels, relationships) are composite keys including `organization_id`; assignee, reviewer and reporter are single-column `SET NULL`. An issue's type and status are `RESTRICT`, so **delete a workspace's issues before the workspace**.
-
 ## Deleting
 
-Deleting an organization cascades to projects and everything in them, and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
+Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
 
 ## Planned (from project.md)
 
-Projects (4), issues and workflows (5 and 6), collaboration (7), accountability (8), billing (12).
+Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).

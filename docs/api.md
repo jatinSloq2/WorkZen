@@ -137,25 +137,6 @@ Capacity: `hoursPerWeek` is 0 to 168 with at most two decimals; `effectiveFrom` 
 
 Activity actions added: `department.created|updated|deleted`, `team.created|updated|deleted`, `team.member_added|member_removed|member_role_changed`, `profile.updated`, `capacity.set|removed`.
 
-## Issues and labels (Phase 5)
-
-Mounted under `/organizations/:orgId`. `:issueRef` is an issue id or a key such as `WEB-12`. An issue in a project the caller cannot see answers **404** (`ISSUE_NOT_FOUND`). Mutations return the whole fresh issue.
-
-| Method and path                          | Permission                                   | Notes                                                                                                                                                                                                                     |
-| ---------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /issues/meta`                       | `members.view`                               | `{ types, statuses, labels }`                                                                                                                                                                                             |
-| `GET /issues`                            | `members.view`                               | `q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee` (`me`, `none`, id), `reporter`, `labelId`, `state` (`open`, `closed`), `overdue=1`, `topLevel=1`, `sort`, `order`, paging. Only visible issues |
-| `POST /issues`                           | `issues.create`                              | `{ projectId or parentId, title, description?, typeId?, statusId?, priority?, assigneeId?, reviewerId?, startDate?, dueDate?, estimateHours?, labelIds? }`. `parentId` makes a subtask                                    |
-| `GET /issues/:issueRef`                  | `members.view`                               | Adds `description`, `parent`, `subtasks`, `links`, `access`                                                                                                                                                               |
-| `PATCH /issues/:issueRef`                | `issues.create`                              | Fields above except project, parent, status, assignee. `labelIds` replaces the set                                                                                                                                        |
-| `POST /issues/:issueRef/assign`          | `issues.create` + assign scope               | `{ assigneeId }`, null unassigns                                                                                                                                                                                          |
-| `DELETE /issues/:issueRef`               | reporter, project owner or manager, admins   | Soft delete, subtasks included                                                                                                                                                                                            |
-| `POST /issues/:issueRef/links`           | `issues.create`                              | `{ issue, type }`, type `blocks`, `blocked_by` or `relates`                                                                                                                                                               |
-| `DELETE /issues/:issueRef/links/:linkId` | `issues.create`                              |                                                                                                                                                                                                                           |
-| `GET/POST/PATCH/DELETE /labels`          | read: `members.view`; write: `labels.manage` | `{ name, color }`                                                                                                                                                                                                         |
-
-Codes: `ISSUE_NOT_FOUND`, `SUBTASK_OF_SUBTASK`, `SUBTASK_LIMIT`, `ASSIGNEE_NOT_ELIGIBLE`, `ASSIGNEE_CANNOT_SEE_PROJECT`, `REVIEWER_NOT_ELIGIBLE`, `LINK_EXISTS`, `LINK_CYCLE`, `LINK_TO_SELF`, `LABEL_NAME_TAKEN`, `PROJECT_ARCHIVED` (409).
-
 ## Projects (Phase 4)
 
 Mounted under `/organizations/:orgId/projects`. A project the caller cannot see answers **404** (`PROJECT_NOT_FOUND`) on every route below, exactly like one that does not exist. Mutations return the whole fresh project.
@@ -184,50 +165,6 @@ Activity actions added: `project.created|updated|archived|unarchived`, `project.
 
 ## Issues (Phase 5)
 
-Mounted under `/organizations/:orgId/issues`. `:issueRef` is an issue id or a key such as `WZ-12` (any case). An issue in a project the caller cannot see answers **404** (`ISSUE_NOT_FOUND`) on every route, exactly like one that does not exist. Mutations return the whole fresh issue.
-
-| Method and path                      | Permission      | Notes                                                                                                                                                                                                           |
-| ------------------------------------ | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /issues/meta`                   | `members.view`  | `{ types, statuses, labels }` for forms and filters                                                                                                                                                             |
-| `GET /issues`                        | `members.view`  | `q` (title or key), `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee` (`me`, `none` or an id), `reporter`, `labelId`, `state` (`open`, `closed`), `overdue=1`, `topLevel=1`, `sort`, paging |
-| `POST /issues`                       | `issues.create` | `{ projectId or parentId, title, description?, typeId?, statusId?, priority?, assigneeId?, reviewerId?, startDate?, dueDate?, estimateHours?, labelIds? }`                                                      |
-| `GET /issues/:issueRef`              | `members.view`  | Summary plus `description`, `parent`, `subtasks`, `links`, `projectArchived` and `access`                                                                                                                       |
-| `PATCH /issues/:issueRef`            | `issues.create` | `title`, `description`, `typeId`, `priority`, `reviewerId`, `startDate`, `dueDate`, `estimateHours`, `labelIds` (replaces the set). Assignee has its own route                                                  |
-| `POST /issues/:issueRef/assign`      | `issues.create` | `{ assigneeId }` or `null`. The scope rule (below) is applied by the service                                                                                                                                    |
-| `DELETE /issues/:issueRef`           | `issues.create` | Soft delete, subtasks included. Reporter, the project's owner or manager, owners and admins only                                                                                                                |
-| `POST /issues/:issueRef/links`       | `issues.create` | `{ issue, type }`: `issue` is an id or key; `type` is `blocks`, `blocked_by` or `relates`                                                                                                                       |
-| `DELETE /issues/:issueRef/links/:id` | `issues.create` | From either end                                                                                                                                                                                                 |
-| `GET /labels`                        | `members.view`  | With `issueCount`                                                                                                                                                                                               |
-| `POST /labels`                       | `labels.manage` | `{ name, color? }`. Names are unique ignoring case                                                                                                                                                              |
-| `PATCH /labels/:labelId`             | `labels.manage` | `{ name?, color? }`                                                                                                                                                                                             |
-| `DELETE /labels/:labelId`            | `labels.manage` | Removes the label from every issue                                                                                                                                                                              |
-
-New issues start in Backlog or To Do (`statusId` may name either). Moving an issue to other statuses is Phase 6. A subtask is created with `parentId`; it lives in its parent's project and cannot have subtasks of its own (`SUBTASK_OF_SUBTASK`, 422), at most 50 per issue (`SUBTASK_LIMIT`). Writes in an archived project are 409 `PROJECT_ARCHIVED`.
-
-Other codes: `ASSIGNEE_NOT_ELIGIBLE`, `ASSIGNEE_CANNOT_SEE_PROJECT`, `REVIEWER_NOT_ELIGIBLE`, `REVIEWER_CANNOT_SEE_PROJECT` (422); `LINK_TO_SELF` (422); `LINK_EXISTS`, `LINK_CYCLE`, `LINK_LIMIT` (409); `LINK_NOT_FOUND`, `LABEL_NOT_FOUND` (404); `LABEL_NAME_TAKEN`, `LABEL_LIMIT` (409).
-
-## Issues (Phase 5)
-
-Mounted under `/organizations/:orgId/issues`. `:issueRef` is an issue id or a key such as `WEB-12` (any case). An issue in a project the caller cannot see answers **404** (`ISSUE_NOT_FOUND`) on every route, exactly like one that does not exist. Mutations return the whole fresh issue.
-
-| Method and path                          | Permission      | Notes                                                                                                                                                                                                                                     |
-| ---------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /issues/meta`                       | `members.view`  | `{ types, statuses, labels }` for forms and filters                                                                                                                                                                                       |
-| `GET /issues`                            | `members.view`  | `q` (title or key), `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee` (`me`, `none` or id), `reporter`, `labelId`, `state` (`open`/`closed`), `overdue=1`, `topLevel=1`, `sort`, `order`, paging. Visible issues only |
-| `POST /issues`                           | `issues.create` | `{ projectId or parentId, title, description?, typeId?, statusId?, priority?, assigneeId?, reviewerId?, startDate?, dueDate?, estimateHours?, labelIds? }`. `parentId` makes a subtask in the parent's project                            |
-| `GET /issues/:issueRef`                  | `members.view`  | Summary plus `description`, `parent`, `subtasks`, `links`, `projectArchived` and `access` (`canEdit`, `canAssign`, `assignSelfOnly`, `canDelete`)                                                                                         |
-| `PATCH /issues/:issueRef`                | `issues.create` | `title`, `description`, `typeId`, `priority`, `reviewerId`, `startDate`, `dueDate`, `estimateHours`, `labelIds` (replaces the set). Not the assignee or status                                                                            |
-| `POST /issues/:issueRef/assign`          | `issues.create` | `{ assigneeId }` or `null` to unassign. The service applies the `issues.assign` scope                                                                                                                                                     |
-| `DELETE /issues/:issueRef`               | `issues.create` | Soft delete, with its subtasks. Reporter, the project's owner or manager, owners and admins                                                                                                                                               |
-| `POST /issues/:issueRef/links`           | `issues.create` | `{ issue, type }`, `type` is `blocks`, `blocked_by` or `relates`; `issue` is an id or key                                                                                                                                                 |
-| `DELETE /issues/:issueRef/links/:linkId` | `issues.create` |                                                                                                                                                                                                                                           |
-
-Labels, under `/organizations/:orgId/labels`: `GET` (`members.view`, with `issueCount`), `POST {name, color?}`, `PATCH /:labelId`, `DELETE /:labelId` (all `labels.manage`).
-
-Codes: `ISSUE_NOT_FOUND` (404), `PROJECT_ARCHIVED` (409), `SUBTASK_OF_SUBTASK` (422), `SUBTASK_LIMIT` (409, 50), `ASSIGNEE_NOT_ELIGIBLE`, `ASSIGNEE_CANNOT_SEE_PROJECT`, `REVIEWER_NOT_ELIGIBLE`, `REVIEWER_CANNOT_SEE_PROJECT` (422), `LINK_TO_SELF` (422), `LINK_EXISTS`, `LINK_CYCLE`, `LINK_LIMIT` (409), `LINK_NOT_FOUND` (404), `LABEL_NAME_TAKEN` (409), `LABEL_NOT_FOUND` (404), `LABEL_LIMIT` (409).
-
-## Issues (Phase 5)
-
 Mounted under `/organizations/:orgId/issues`. `:issueRef` is an issue id or a key such as `WEB-12`. An issue in a project the caller cannot see answers **404** (`ISSUE_NOT_FOUND`) on every route, like one that does not exist. Mutations return the whole fresh issue as `{ issue }`.
 
 | Method and path                               | Permission      | Notes                                                                                                                                                                                                                                                                             |
@@ -245,3 +182,5 @@ Mounted under `/organizations/:orgId/issues`. `:issueRef` is an issue id or a ke
 | `POST /labels`, `PATCH`, `DELETE /labels/:id` | `labels.manage` | `{ name, color (#RRGGBB) }`. Names are unique ignoring case. Deleting removes the label from every issue                                                                                                                                                                          |
 
 Codes: `ISSUE_NOT_FOUND` (404), `PROJECT_ARCHIVED` (409), `SUBTASK_OF_SUBTASK` (422), `SUBTASK_LIMIT` (409), `ASSIGNEE_NOT_ELIGIBLE`, `ASSIGNEE_CANNOT_SEE_PROJECT`, `REVIEWER_NOT_ELIGIBLE`, `REVIEWER_CANNOT_SEE_PROJECT` (422), `LINK_TO_SELF` (422), `LINK_EXISTS`, `LINK_CYCLE`, `LINK_LIMIT` (409), `LINK_NOT_FOUND` (404), `LABEL_NAME_TAKEN`, `LABEL_LIMIT` (409), `LABEL_NOT_FOUND` (404). Projects and the overview now also report issue counts (`issueCount`, `issuesDone`, `myOpenIssueCount`).
+
+Activity actions added: `issue.created|updated|assigned|deleted`, `issue.link_added|link_removed`, `label.created|updated|deleted`. `issue.assigned` records `from` and `to`, so earlier assignees stay in the log.

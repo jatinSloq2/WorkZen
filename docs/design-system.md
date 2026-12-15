@@ -62,7 +62,7 @@ components/navigation  AppShell, SidebarContent, WorkspaceSwitcher, Topbar, Brea
 components/logo.tsx    LogoMark, Logo
 ```
 
-Not built yet because their features do not exist: IssueCard, IssueRow, IssueStatus, IssuePriority, IssueDetailPanel, IssueCreateDialog, AssigneeSelector, ProjectCard, ProjectProgress, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `SelectField` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
+Not built yet because their features do not exist: IssueCard (the board, Phase 6), IssueDetailPanel, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `SelectField` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
 
 Phase 3 screens use the bento grid for people-shaped content: teams are cards (the whole card is one link and one tab stop; "Your team" is a badge plus a tinted border, never colour alone), and a person's page is a bento of role, position, skills, teams and capacity. Lists that need sorting and paging (people, members, departments) stay tables.
 
@@ -94,6 +94,8 @@ Phase 3 screens use the bento grid for people-shaped content: teams are cards (t
 `Ctrl K` or `Cmd K`. Pages, actions (invite, create workspace, theme, sign out) and workspace switching today. Issue, project and member search are added with those features.
 
 Phase 4 adds `ProjectCard` (progress bar, badges, one link), the project badges (status, priority and visibility always carry words, never colour alone), and `Progress` (a plain bar with `role=progressbar`; the number sits beside it). The project page is a bento: progress, people, milestones, about.
+
+Phase 5 adds, in `features/issues`: `IssueStatusBadge`, `TypeIcon`, `IssuePriority` (icon and word), `LabelChip`, `AssigneeField`, `LabelsPicker`, `IssueFormDialog`, `LabelsDialog`, and the list, subtasks and links panels. Status, priority and overdue always carry words, never colour alone.
 
 ## shadcn/ui components
 

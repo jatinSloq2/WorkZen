@@ -38,6 +38,14 @@ The browser only talks to the web origin. Next proxies `/api/*` to the API, so t
 
 `projects` follows the same layers. Its one cross-cutting piece is `visibleProjects()`: every query that returns projects adds it, and a project the caller cannot see answers 404 like a missing one. The service builds the project page (`ProjectDetailDto`) in one place, and every mutation returns that fresh page, so the web app writes it straight into its cache.
 
+## Phase 5 modules
+
+`issues` and `labels` follow the same layers. Three rules matter:
+
+- **Visibility.** `visibleIssues()` wraps `visibleProjects()`. Every query that returns issues uses it, so an issue in a hidden project answers 404 like a missing one. Search, reports and notifications must use it too.
+- **Numbering.** The create transaction raises `projects.issue_counter`, which locks the project row, so numbers never collide.
+- **Scoped assigning.** The route checks `issues.create`; the service then applies the narrower `issues.assign` scope (who may assign whom) and the delete rule. Responses carry `access` so the web app can show the right controls.
+
 ## Request path
 
 For everything under `/api/v1/organizations/:orgId`:

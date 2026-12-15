@@ -62,31 +62,11 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Links.** `blocks`, `blocked_by` (the same row seen from the other end) and `relates`. A blocks-loop is refused. These links are informational in Phase 5: the "blocked" flag that stops an issue moving forward comes with blockers in Phase 8.
 - **Soft delete, numbers never reused.** Matches the plan's conventions for issues.
 - **Labels are workspace-wide**, unique ignoring case, created by owners, admins, managers and team leads.
-- **Removing a person unassigns their issues** (database `SET NULL`); the activity log keeps who had them.
+- **Removing a person unassigns their issues** (database `SET NULL`); the activity log keeps who had them. Moving someone to Viewer leaves their existing assignments; revisit this in Phase 9 (workload).
+- **Issue type and status are `ON DELETE RESTRICT`.** A used type or status cannot be deleted, so deleting a whole workspace must delete its issues first. The test reset does; Phase 11 data deletion must too.
+- **Delete** is limited to owners, admins, the project's owner or manager, and the reporter.
+- **Types and workflows have no endpoints yet.** They are rows so the Phase 14 builder needs no migration.
 - **Hand-written migration** (`20261216000000_issues`) with a backfill for existing workspaces, applied to a fresh MariaDB 10.11 database in the tests.
-
-## Phase 5
-
-- **Status is read-only for now.** The plan puts transitions and status history in Phase 6. A new issue starts in Backlog or To Do; moving it is added with the board, so history is never missing.
-- **Any non-viewer who can see a project may edit its issues' fields.** The plan only restricts assigning and approving. Assignment, reviewer validity and delete have their own rules.
-- **Manager "project" scope** means projects they own, manage or belong to (directly or through a team). Team "team" scope means people in teams they lead.
-- **Assignees and reviewers must see the project**, so a private project cannot hand work to someone who cannot open it.
-- **Reviewer is a field now**, with reviews and approvals in Phase 8. A reviewer must be able to approve work.
-- **Labels** are managed by owners, admins, managers and team leads; everyone can apply them. Names are case-insensitive.
-- **Subtasks are one level deep**, at most 50 per issue.
-- **Issue types and workflows are rows, not enums**, so Phase 14's builder needs no migration. There are no endpoints to change them yet.
-- **Soft delete for issues**, as the plan says; projects stay archive-only. Removing a person unassigns their issues (database `SET NULL`); the member removal entry in the log shows who left.
-- **RESTRICT on type and status** protects used rows but means workspace deletion must remove issues first (see `docs/database.md`).
-- **Hand-written migration** (`20261216000000_issues`), applied with the earlier ones to a fresh MariaDB 10.11 in the tests.
-
-## Phase 5
-
-- **Status is read-only for now.** New issues start in Backlog or To Do; moving between statuses, with history, is Phase 6.
-- **Edit is open, assignment is scoped.** Anyone who can create can edit fields; assigning follows the plan's row.
-- **Reviewer is a field only.** Reviews and approval arrive in Phase 8.
-- **Subtasks are one level deep.** Links are `blocks` and `relates`; loops are refused. Links do not yet stop status changes.
-- **Soft delete for issues**, hard numbers never reused.
-- **Hand-written migration** (`20261216000000_issues`), applied to MariaDB 10.11 in the tests.
 
 ## Web
 
@@ -94,13 +74,3 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Workspace routes live under `/w/<slug>`** so they never collide with `/login`, `/profile` and friends.
 - **Native `<select>`** for roles, time zones and filters: accessible everywhere and keyboard friendly, styled to match inputs.
 - **Not-yet-built navigation is shown greyed out**, not hidden, so the target structure from DESIGN.md is visible while building. One constant turns it off.
-
-## Phase 5
-
-- **Status is read-only for now.** New issues start in Backlog or To Do. Transitions, history and the board are Phase 6, so no half-built status change exists.
-- **Editing is open, assigning is scoped.** Anyone who can create issues and see the project edits fields, labels, subtasks and links. Assignment follows the plan's scopes. Delete: owner, admin, the project's owner or manager, or the reporter.
-- **Labels:** owner, admin, manager and team lead create and edit them; everyone applies them. New permission `labels.manage`.
-- **Subtasks are one level deep**, at most 50 per issue. Deleting a parent deletes its subtasks.
-- **Issue type and status are ON DELETE RESTRICT.** A used type or status cannot be deleted. Consequence: deleting a workspace must delete its issues first (the test reset does; Phase 11 data deletion must too).
-- **Removing a member unassigns their issues** (database SET NULL). Moving someone to Viewer leaves existing assignments; review in Phase 9.
-- **Hand-written migration** `20261216000000_issues`, applied to a fresh MariaDB 10.11 in the tests.

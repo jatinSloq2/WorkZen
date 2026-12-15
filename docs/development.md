@@ -59,31 +59,6 @@ pnpm dev          # MySQL, Redis, Mailpit, then API + worker + web
 
 ## Try Phase 5 by hand
 
-1. As an owner or manager: open a project, Issues tab, New issue. Create two; they are numbered KEY-1 and KEY-2.
-2. Open one: change the priority, add a due date in the past (it shows Overdue), type an estimate, add labels (create one inline).
-3. Add a subtask, and link the two issues (Blocks). Open the other one and see Blocked by.
-4. As an Employee: assign an issue to yourself with Assign to me; try someone else (the API refuses). My issues lists it.
-5. In a private project, check an Employee who is not in it cannot open its issue links, and cannot be assigned one until added.
-6. Delete an issue; it disappears from every list and its number is not reused.
-
-## Try Phase 5 by hand
-
-1. Open a project, Issues tab, New issue. Give it a type, priority, due date and estimate. It gets the next number, such as `WEB-1`.
-2. Open it: edit the title and description, add labels (type a new name to create one), set a reviewer, assign someone.
-3. Add subtasks and see the progress count on the parent. Link two issues as Blocks and Blocked by; try to make a loop.
-4. Sign in as an Employee: they can assign only themselves. My issues shows their work; the overview lists it.
-5. Make the project private and check the Employee loses the issue, its link and its key URL (404). Archive the project and see it go read-only.
-
-## Try Phase 5 by hand
-
-1. Project, Issues tab, New issue. Open it: the key is `KEY-1`.
-2. Add a subtask, a label, a due date in the past (Overdue) and an estimate.
-3. Link two issues as blocks and try to link them back (refused).
-4. As an Employee, assign yourself only; as an admin assign anyone.
-5. Make the project private: a non-member cannot open its issues.
-
-## Try Phase 5 by hand
-
 1. In a project, open the Issues tab and create an issue: it is numbered `KEY-1`. Create more and watch the numbers climb.
 2. Open an issue: change priority, dates and estimate, add labels, and add a subtask and a link by key.
 3. As an Employee, try to assign someone else (refused) and then yourself.
@@ -105,7 +80,7 @@ Add a test for every permission you add, including the refusal.
 
 Edit `apps/api/prisma/schema.prisma`, then `pnpm db:migrate`. Commit the generated folder.
 
-Phase 0 to 2 migrations were written by hand because the authoring environment could not download Prisma's engines. After the first `pnpm db:migrate`:
+Phase 0 to 5 migrations (the latest is `20261216000000_issues`) were written by hand because the authoring environment could not download Prisma's engines. After the first `pnpm db:migrate`:
 
 - "Already in sync": nothing to do.
 - It offers a new migration: the hand-written SQL differs slightly from what Prisma would generate (index or constraint names, mostly). Accept it and commit it.
