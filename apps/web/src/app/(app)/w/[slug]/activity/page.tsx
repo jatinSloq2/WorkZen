@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Pagination } from '@/components/ui/pagination';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { activityApi } from '@/features/activity/api';
 import { describeActivity } from '@/features/activity/describe';
 import { useOrg } from '@/features/organizations/org-context';
@@ -83,22 +83,19 @@ export default function ActivityPage() {
       />
       <Card>
         <div className="p-4">
-          <Select
+          <SelectField
             aria-label="Filter by action"
             value={action}
-            onChange={(e) => {
-              setAction(e.target.value);
+            onValueChange={(v) => {
+              setAction(v);
               setPage(1);
             }}
-            wrapperClassName="w-full sm:w-64"
-          >
-            <option value="">All actions</option>
-            {Object.entries(ACTIVITY_ACTIONS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </Select>
+            className="w-full sm:w-64"
+            options={[
+              { value: '', label: 'All actions' },
+              ...Object.entries(ACTIVITY_ACTIONS).map(([key, label]) => ({ value: key, label })),
+            ]}
+          />
         </div>
         {activity.isError ? (
           <EmptyState

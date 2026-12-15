@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Pagination } from '@/components/ui/pagination';
 import { SearchInput } from '@/components/ui/search-input';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { useMe } from '@/features/auth/hooks';
 import { ORGS_KEY, overviewKey } from '@/features/organizations/hooks';
 import { useOrg } from '@/features/organizations/org-context';
@@ -219,22 +219,19 @@ export function MembersTab() {
           }}
           className="w-full sm:w-72"
         />
-        <Select
+        <SelectField
           aria-label="Filter by role"
           value={role}
-          onChange={(e) => {
-            setRole(e.target.value as Role | '');
+          onValueChange={(v) => {
+            setRole(v as Role | '');
             setPage(1);
           }}
-          wrapperClassName="w-full sm:w-44"
-        >
-          <option value="">All roles</option>
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </Select>
+          className="w-full sm:w-44"
+          options={[
+            { value: '', label: 'All roles' },
+            ...ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
+          ]}
+        />
       </div>
 
       {members.isError ? (

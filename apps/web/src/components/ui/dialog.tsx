@@ -5,6 +5,16 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Alert } from './alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './alert-dialog';
 import { Button } from './button';
 
 export const Dialog = DialogPrimitive.Root;
@@ -94,7 +104,8 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
 }
 
 /**
- * For actions that cannot be undone or that change who has access.
+ * For actions that cannot be undone or that change who has access. Built on AlertDialog, so it
+ * cannot be dismissed by clicking outside and focus starts on Cancel.
  * Keep the confirm label specific: "Remove member", not "OK".
  */
 export function ConfirmationDialog({
@@ -131,7 +142,7 @@ export function ConfirmationDialog({
   }
 
   return (
-    <Dialog
+    <AlertDialog
       open={open}
       onOpenChange={(next) => {
         if (!pending) {
@@ -140,25 +151,33 @@ export function ConfirmationDialog({
         }
       }}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
         {error && <Alert variant="error">{error}</Alert>}
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
-            Cancel
-          </Button>
-          <Button
-            variant={destructive ? 'destructive' : 'primary'}
-            onClick={confirm}
-            loading={pending}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button variant="ghost" disabled={pending}>
+              Cancel
+            </Button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <Button
+              variant={destructive ? 'destructive' : 'primary'}
+              loading={pending}
+              onClick={(e) => {
+                // Keep the dialog open while the request runs, and on failure.
+                e.preventDefault();
+                void confirm();
+              }}
+            >
+              {confirmLabel}
+            </Button>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

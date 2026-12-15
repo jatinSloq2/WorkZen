@@ -14,7 +14,7 @@ import { Card } from '@/components/ui/card';
 import { DataTable, type Column, type SortState } from '@/components/ui/data-table';
 import { Pagination } from '@/components/ui/pagination';
 import { SearchInput } from '@/components/ui/search-input';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { RoleBadge } from '@/features/members/role-badge';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
@@ -139,38 +139,32 @@ export function PeopleScreen() {
             }}
             className="w-full sm:w-72"
           />
-          <Select
+          <SelectField
             aria-label="Filter by team"
             value={teamId}
-            onChange={(e) => {
-              setTeamId(e.target.value);
+            onValueChange={(v) => {
+              setTeamId(v);
               reset();
             }}
-            wrapperClassName="w-full sm:w-44"
-          >
-            <option value="">All teams</option>
-            {teamOptions.data?.items.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </Select>
-          <Select
+            className="w-full sm:w-44"
+            options={[
+              { value: '', label: 'All teams' },
+              ...(teamOptions.data?.items ?? []).map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <SelectField
             aria-label="Filter by department"
             value={departmentId}
-            onChange={(e) => {
-              setDepartmentId(e.target.value);
+            onValueChange={(v) => {
+              setDepartmentId(v);
               reset();
             }}
-            wrapperClassName="w-full sm:w-44"
-          >
-            <option value="">All departments</option>
-            {departments.data?.items.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+            className="w-full sm:w-44"
+            options={[
+              { value: '', label: 'All departments' },
+              ...(departments.data?.items ?? []).map((d) => ({ value: d.id, label: d.name })),
+            ]}
+          />
           <SearchInput
             label="Filter by exact skill"
             placeholder="Exact skill"

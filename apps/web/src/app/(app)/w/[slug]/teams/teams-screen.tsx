@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/layout/states';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { SearchInput } from '@/components/ui/search-input';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { workspacePath } from '@/features/navigation/nav';
@@ -58,22 +58,19 @@ function TeamsTab() {
           }}
           className="w-full sm:w-72"
         />
-        <Select
+        <SelectField
           aria-label="Filter by department"
           value={departmentId}
-          onChange={(e) => {
-            setDepartmentId(e.target.value);
+          onValueChange={(v) => {
+            setDepartmentId(v);
             setPage(1);
           }}
-          wrapperClassName="w-full sm:w-52"
-        >
-          <option value="">All departments</option>
-          {departments.data?.items.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </Select>
+          className="w-full sm:w-52"
+          options={[
+            { value: '', label: 'All departments' },
+            ...(departments.data?.items ?? []).map((d) => ({ value: d.id, label: d.name })),
+          ]}
+        />
         <Button
           variant={mine ? 'primary' : 'secondary'}
           aria-pressed={mine}

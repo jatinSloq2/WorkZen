@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { useOrg } from '@/features/organizations/org-context';
 import { useDepartments, useRefreshTeams } from '@/features/teams/hooks';
 import { MemberPicker } from '@/features/teams/member-picker';
@@ -122,18 +122,15 @@ export function EditProfileDialog({
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="profile-department">Department</Label>
-                <Select
+                <SelectField
                   id="profile-department"
                   value={departmentId}
-                  onChange={(e) => setDepartmentId(e.target.value)}
-                >
-                  <option value="">No department</option>
-                  {departments.data?.items.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </Select>
+                  onValueChange={setDepartmentId}
+                  options={[
+                    { value: '', label: 'No department' },
+                    ...(departments.data?.items ?? []).map((d) => ({ value: d.id, label: d.name })),
+                  ]}
+                />
                 {errors.departmentId && (
                   <p className="text-[13px] text-danger">{errors.departmentId}</p>
                 )}

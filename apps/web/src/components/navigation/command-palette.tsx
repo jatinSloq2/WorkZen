@@ -10,6 +10,7 @@ import { useSignOut } from '@/features/auth/hooks';
 import { NAV_SECTIONS, workspacePath } from '@/features/navigation/nav';
 import { useOrganizations } from '@/features/organizations/hooks';
 import { Kbd } from '@/components/ui/kbd';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 type PaletteContextValue = { open: boolean; setOpen: (open: boolean) => void };
 const PaletteContext = React.createContext<PaletteContextValue | null>(null);
@@ -75,88 +76,91 @@ function CommandPalette() {
         />
         <Kbd>Esc</Kbd>
       </div>
-      <Command.List className="max-h-[min(24rem,60dvh)] overflow-y-auto p-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-subtle">
-        <Command.Empty className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-          Nothing matches that. Try a page name like Members.
-        </Command.Empty>
+      <ScrollArea viewportClassName="max-h-[min(24rem,60dvh)]">
+        <Command.List className="p-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-subtle">
+          <Command.Empty className="px-3 py-8 text-center text-[13px] text-muted-foreground">
+            Nothing matches that. Try a page name like Members.
+          </Command.Empty>
 
-        {current && (
-          <Command.Group heading="Go to">
-            {NAV_SECTIONS.flatMap((s) => s.items)
-              .filter((i) => i.enabled && (!i.permission || can(current.role, i.permission)))
-              .map((item) => (
-                <Command.Item
-                  key={item.id}
-                  value={`go ${item.label}`}
-                  className={itemClasses}
-                  onSelect={run(() => router.push(workspacePath(current.slug, item.path)))}
-                >
-                  <item.icon aria-hidden /> {item.label}
-                </Command.Item>
-              ))}
-          </Command.Group>
-        )}
-
-        <Command.Group heading="Actions">
-          {current && can(current.role, 'members.manage') && (
-            <Command.Item
-              value="invite member"
-              className={itemClasses}
-              onSelect={run(() =>
-                router.push(`${workspacePath(current.slug, '/members')}?invite=1`),
-              )}
-            >
-              <UserPlus aria-hidden /> Invite a member
-            </Command.Item>
+          {current && (
+            <Command.Group heading="Go to">
+              {NAV_SECTIONS.flatMap((s) => s.items)
+                .filter((i) => i.enabled && (!i.permission || can(current.role, i.permission)))
+                .map((item) => (
+                  <Command.Item
+                    key={item.id}
+                    value={`go ${item.label}`}
+                    className={itemClasses}
+                    onSelect={run(() => router.push(workspacePath(current.slug, item.path)))}
+                  >
+                    <item.icon aria-hidden /> {item.label}
+                  </Command.Item>
+                ))}
+            </Command.Group>
           )}
-          <Command.Item
-            value="create workspace"
-            className={itemClasses}
-            onSelect={run(() => router.push('/new-workspace'))}
-          >
-            <Plus aria-hidden /> Create a workspace
-          </Command.Item>
-          <Command.Item
-            value="profile account"
-            className={itemClasses}
-            onSelect={run(() => router.push('/profile'))}
-          >
-            <UserRound aria-hidden /> Your profile
-          </Command.Item>
-          <Command.Item
-            value="toggle theme dark light"
-            className={itemClasses}
-            onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))}
-          >
-            <MoonStar aria-hidden /> Switch to {resolvedTheme === 'light' ? 'dark' : 'light'} theme
-          </Command.Item>
-          <Command.Item
-            value="sign out log out"
-            className={itemClasses}
-            onSelect={run(() => void signOut())}
-          >
-            <LogOut aria-hidden /> Sign out
-          </Command.Item>
-        </Command.Group>
 
-        {orgs && orgs.length > 1 && (
-          <Command.Group heading="Switch workspace">
-            {orgs
-              .filter((o) => o.slug !== slug)
-              .map((o) => (
-                <Command.Item
-                  key={o.id}
-                  value={`switch ${o.name}`}
-                  className={itemClasses}
-                  onSelect={run(() => router.push(workspacePath(o.slug)))}
-                >
-                  <Building2 aria-hidden /> {o.name}
-                  <span className="ml-auto text-xs text-subtle">{ROLE_LABELS[o.role]}</span>
-                </Command.Item>
-              ))}
+          <Command.Group heading="Actions">
+            {current && can(current.role, 'members.manage') && (
+              <Command.Item
+                value="invite member"
+                className={itemClasses}
+                onSelect={run(() =>
+                  router.push(`${workspacePath(current.slug, '/members')}?invite=1`),
+                )}
+              >
+                <UserPlus aria-hidden /> Invite a member
+              </Command.Item>
+            )}
+            <Command.Item
+              value="create workspace"
+              className={itemClasses}
+              onSelect={run(() => router.push('/new-workspace'))}
+            >
+              <Plus aria-hidden /> Create a workspace
+            </Command.Item>
+            <Command.Item
+              value="profile account"
+              className={itemClasses}
+              onSelect={run(() => router.push('/profile'))}
+            >
+              <UserRound aria-hidden /> Your profile
+            </Command.Item>
+            <Command.Item
+              value="toggle theme dark light"
+              className={itemClasses}
+              onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))}
+            >
+              <MoonStar aria-hidden /> Switch to {resolvedTheme === 'light' ? 'dark' : 'light'}{' '}
+              theme
+            </Command.Item>
+            <Command.Item
+              value="sign out log out"
+              className={itemClasses}
+              onSelect={run(() => void signOut())}
+            >
+              <LogOut aria-hidden /> Sign out
+            </Command.Item>
           </Command.Group>
-        )}
-      </Command.List>
+
+          {orgs && orgs.length > 1 && (
+            <Command.Group heading="Switch workspace">
+              {orgs
+                .filter((o) => o.slug !== slug)
+                .map((o) => (
+                  <Command.Item
+                    key={o.id}
+                    value={`switch ${o.name}`}
+                    className={itemClasses}
+                    onSelect={run(() => router.push(workspacePath(o.slug)))}
+                  >
+                    <Building2 aria-hidden /> {o.name}
+                    <span className="ml-auto text-xs text-subtle">{ROLE_LABELS[o.role]}</span>
+                  </Command.Item>
+                ))}
+            </Command.Group>
+          )}
+        </Command.List>
+      </ScrollArea>
     </Command.Dialog>
   );
 }

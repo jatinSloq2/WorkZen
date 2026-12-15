@@ -5,6 +5,7 @@ import type { MemberDto } from '@work/shared';
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { Avatar } from '@/components/ui/avatar';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchInput } from '@/components/ui/search-input';
 import { membersApi } from '@/features/members/api';
 import { RoleBadge } from '@/features/members/role-badge';
@@ -41,47 +42,48 @@ export function MemberPicker({
   return (
     <div className="space-y-2">
       <SearchInput label={label} placeholder="Search by name" value={search} onChange={setSearch} />
-      <ul
-        aria-label="Members"
-        className="max-h-60 divide-y divide-divider overflow-y-auto rounded-input border border-border"
-      >
-        {results.isPending && <li className="p-3 text-[13px] text-muted-foreground">Loading…</li>}
-        {results.isError && <li className="p-3 text-[13px] text-danger">Couldn’t load members.</li>}
-        {!results.isPending && !results.isError && items.length === 0 && (
-          <li className="p-3 text-[13px] text-muted-foreground">
-            {q ? 'No one matches that.' : 'Everyone is already in this team.'}
-          </li>
-        )}
-        {items.map((m) => {
-          const reason = isDisabled?.(m) ?? null;
-          const selected = value === m.id;
-          return (
-            <li key={m.id}>
-              <button
-                type="button"
-                disabled={reason !== null}
-                aria-pressed={selected}
-                onClick={() => onChange(m)}
-                className={cn(
-                  'flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] transition-colors',
-                  'hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
-                  selected && 'bg-primary/10',
-                )}
-              >
-                <Avatar name={m.name} size="sm" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{m.name}</span>
-                  {reason && (
-                    <span className="block truncate text-xs text-muted-foreground">{reason}</span>
-                  )}
-                </span>
-                <RoleBadge role={m.role} />
-                {selected && <Check className="size-4 text-success" aria-label="Selected" />}
-              </button>
+      <ScrollArea className="rounded-input border border-border" viewportClassName="max-h-60">
+        <ul aria-label="Members" className="divide-y divide-divider">
+          {results.isPending && <li className="p-3 text-[13px] text-muted-foreground">Loading…</li>}
+          {results.isError && (
+            <li className="p-3 text-[13px] text-danger">Couldn’t load members.</li>
+          )}
+          {!results.isPending && !results.isError && items.length === 0 && (
+            <li className="p-3 text-[13px] text-muted-foreground">
+              {q ? 'No one matches that.' : 'Everyone is already in this team.'}
             </li>
-          );
-        })}
-      </ul>
+          )}
+          {items.map((m) => {
+            const reason = isDisabled?.(m) ?? null;
+            const selected = value === m.id;
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  disabled={reason !== null}
+                  aria-pressed={selected}
+                  onClick={() => onChange(m)}
+                  className={cn(
+                    'flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] transition-colors',
+                    'hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
+                    selected && 'bg-primary/10',
+                  )}
+                >
+                  <Avatar name={m.name} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{m.name}</span>
+                    {reason && (
+                      <span className="block truncate text-xs text-muted-foreground">{reason}</span>
+                    )}
+                  </span>
+                  <RoleBadge role={m.role} />
+                  {selected && <Check className="size-4 text-success" aria-label="Selected" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </ScrollArea>
     </div>
   );
 }

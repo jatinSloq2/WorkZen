@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { useOrg } from '@/features/organizations/org-context';
 import { ApiError } from '@/lib/api-client';
 import { teamsApi } from './api';
@@ -92,21 +92,19 @@ export function AddTeamMemberDialog({
           {team.canAdminister && (
             <div className="space-y-1.5">
               <Label htmlFor="team-role">Role in the team</Label>
-              <Select
+              <SelectField
                 id="team-role"
                 value={role}
-                onChange={(e) => {
-                  const next = e.target.value as TeamRole;
+                onValueChange={(v) => {
+                  const next = v as TeamRole;
                   setRole(next);
                   if (next === 'lead' && chosen && !canLeadTeam(chosen.role)) setChosen(null);
                 }}
-              >
-                {(['member', 'lead'] as const).map((r) => (
-                  <option key={r} value={r}>
-                    {TEAM_ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </Select>
+                options={(['member', 'lead'] as const).map((r) => ({
+                  value: r,
+                  label: TEAM_ROLE_LABELS[r],
+                }))}
+              />
             </div>
           )}
         </div>

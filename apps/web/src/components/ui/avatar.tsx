@@ -1,3 +1,6 @@
+'use client';
+
+import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import { cn } from '@/lib/utils';
 
 export function initials(name: string): string {
@@ -10,26 +13,34 @@ export function initials(name: string): string {
 
 const sizes = { sm: 'size-6 text-[10px]', md: 'size-8 text-xs', lg: 'size-10 text-sm' };
 
-/** One neutral style on purpose: colour is kept for meaning, not decoration. */
+/**
+ * shadcn/ui Avatar. One neutral style on purpose: colour is kept for meaning, not decoration.
+ * Pass `src` once profile pictures exist; until then the initials are shown.
+ */
 export function Avatar({
   name,
+  src,
   size = 'md',
   className,
 }: {
   name: string;
+  src?: string | null;
   size?: keyof typeof sizes;
   className?: string;
 }) {
   return (
-    <span
+    <AvatarPrimitive.Root
       aria-hidden
       className={cn(
-        'grid shrink-0 place-items-center rounded-full border border-border-strong bg-elevated font-semibold text-foreground',
+        'relative flex shrink-0 overflow-hidden rounded-full border border-border-strong bg-elevated font-semibold text-foreground',
         sizes[size],
         className,
       )}
     >
-      {initials(name)}
-    </span>
+      {src && <AvatarPrimitive.Image src={src} alt="" className="size-full object-cover" />}
+      <AvatarPrimitive.Fallback className="grid size-full place-items-center">
+        {initials(name)}
+      </AvatarPrimitive.Fallback>
+    </AvatarPrimitive.Root>
   );
 }

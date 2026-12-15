@@ -11,6 +11,8 @@ import { TextField } from '@/components/text-field';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOrg } from '@/features/organizations/org-context';
 import { ApiError } from '@/lib/api-client';
@@ -136,13 +138,18 @@ export function CapacityCard({ memberId, name }: { memberId: string; name: strin
                     onChange={(e) => setHours(e.target.value)}
                     error={errors.hoursPerWeek}
                   />
-                  <TextField
-                    label="Effective from"
-                    type="date"
-                    value={from}
-                    onChange={(e) => setFrom(e.target.value)}
-                    error={errors.effectiveFrom}
-                  />
+                  <div className="space-y-1.5">
+                    <Label htmlFor="capacity-from">Effective from</Label>
+                    <DatePicker
+                      id="capacity-from"
+                      value={from}
+                      onChange={setFrom}
+                      invalid={Boolean(errors.effectiveFrom)}
+                    />
+                    {errors.effectiveFrom && (
+                      <p className="text-[13px] text-danger">{errors.effectiveFrom}</p>
+                    )}
+                  </div>
                 </div>
                 <p className="text-[13px] text-muted-foreground">
                   An entry with the same date replaces the old one.

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { can, type OrganizationSummaryDto } from '@work/shared';
 import { Logo } from '@/components/logo';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip } from '@/components/ui/tooltip';
 import {
   NAV_SECTIONS,
@@ -107,71 +108,73 @@ export function SidebarContent({
         onNavigate={onNavigate}
       />
 
-      <nav aria-label="Main" className="min-h-0 flex-1 space-y-5 overflow-y-auto">
-        {current ? (
-          NAV_SECTIONS.map((section) => {
-            const items = section.items.filter(
-              (i) =>
-                (i.enabled || SHOW_UPCOMING_NAV) &&
-                (!i.permission || can(current.role, i.permission)),
-            );
-            if (items.length === 0) return null;
-            return (
-              <div key={section.id} className="space-y-1">
-                <p
-                  className={cn(
-                    'px-2.5 pb-1 text-[11px] font-semibold text-subtle',
-                    collapsed && 'sr-only',
-                  )}
-                >
-                  {section.label}
-                </p>
-                {items.map((item) => {
-                  const href = workspacePath(current.slug, item.path);
-                  const active = item.path === '' ? pathname === href : pathname.startsWith(href);
-                  return (
-                    <NavRow
-                      key={item.id}
-                      item={item}
-                      slug={current.slug}
-                      collapsed={collapsed}
-                      active={active}
-                      onNavigate={onNavigate}
-                    />
-                  );
-                })}
-              </div>
-            );
-          })
-        ) : (
-          <div className="space-y-1">
-            <p
-              className={cn(
-                'px-2.5 pb-1 text-[11px] font-semibold text-subtle',
-                collapsed && 'sr-only',
-              )}
-            >
-              Workspaces
-            </p>
-            {organizations.map((o) => (
-              <Tooltip key={o.id} content={o.name} side="right" disabled={!collapsed}>
-                <Link
-                  href={workspacePath(o.slug)}
-                  onClick={onNavigate}
-                  className={cn(
-                    rowClasses,
-                    'text-muted-foreground hover:bg-hover hover:text-foreground',
-                    collapsed && 'justify-center',
-                  )}
-                >
-                  <Building2 className="size-4 shrink-0" aria-hidden />
-                  <span className={cn('truncate', collapsed && 'sr-only')}>{o.name}</span>
-                </Link>
-              </Tooltip>
-            ))}
-          </div>
-        )}
-      </nav>
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="pr-1">
+        <nav aria-label="Main" className="space-y-5">
+          {current ? (
+            NAV_SECTIONS.map((section) => {
+              const items = section.items.filter(
+                (i) =>
+                  (i.enabled || SHOW_UPCOMING_NAV) &&
+                  (!i.permission || can(current.role, i.permission)),
+              );
+              if (items.length === 0) return null;
+              return (
+                <div key={section.id} className="space-y-1">
+                  <p
+                    className={cn(
+                      'px-2.5 pb-1 text-[11px] font-semibold text-subtle',
+                      collapsed && 'sr-only',
+                    )}
+                  >
+                    {section.label}
+                  </p>
+                  {items.map((item) => {
+                    const href = workspacePath(current.slug, item.path);
+                    const active = item.path === '' ? pathname === href : pathname.startsWith(href);
+                    return (
+                      <NavRow
+                        key={item.id}
+                        item={item}
+                        slug={current.slug}
+                        collapsed={collapsed}
+                        active={active}
+                        onNavigate={onNavigate}
+                      />
+                    );
+                  })}
+                </div>
+              );
+            })
+          ) : (
+            <div className="space-y-1">
+              <p
+                className={cn(
+                  'px-2.5 pb-1 text-[11px] font-semibold text-subtle',
+                  collapsed && 'sr-only',
+                )}
+              >
+                Workspaces
+              </p>
+              {organizations.map((o) => (
+                <Tooltip key={o.id} content={o.name} side="right" disabled={!collapsed}>
+                  <Link
+                    href={workspacePath(o.slug)}
+                    onClick={onNavigate}
+                    className={cn(
+                      rowClasses,
+                      'text-muted-foreground hover:bg-hover hover:text-foreground',
+                      collapsed && 'justify-center',
+                    )}
+                  >
+                    <Building2 className="size-4 shrink-0" aria-hidden />
+                    <span className={cn('truncate', collapsed && 'sr-only')}>{o.name}</span>
+                  </Link>
+                </Tooltip>
+              ))}
+            </div>
+          )}
+        </nav>
+      </ScrollArea>
 
       <div className="space-y-1 border-t border-divider pt-3">
         <Tooltip content="Profile" side="right" disabled={!collapsed}>

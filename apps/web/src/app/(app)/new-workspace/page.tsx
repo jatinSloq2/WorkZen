@@ -16,7 +16,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
 import { applyApiError } from '@/features/auth/form-errors';
 import { organizationsApi } from '@/features/organizations/api';
 import { ORGS_KEY, rememberWorkspace, useOrganizations } from '@/features/organizations/hooks';
@@ -30,7 +30,7 @@ export default function NewWorkspacePage() {
   const zones = useMemo(() => timezoneOptions(), []);
   const first = (orgs?.length ?? 0) === 0;
 
-  const { register, handleSubmit, setError, formState } = useForm<
+  const { register, handleSubmit, setError, watch, setValue, formState } = useForm<
     CreateOrganizationForm,
     unknown,
     CreateOrganizationInput
@@ -76,13 +76,14 @@ export default function NewWorkspacePage() {
             />
             <div className="space-y-1.5">
               <Label htmlFor="timezone">Time zone</Label>
-              <Select id="timezone" {...register('timezone')}>
-                {zones.map((z) => (
-                  <option key={z} value={z}>
-                    {z.replace(/_/g, ' ')}
-                  </option>
-                ))}
-              </Select>
+              <Combobox
+                id="timezone"
+                value={watch('timezone') ?? ''}
+                onValueChange={(v) => setValue('timezone', v, { shouldDirty: true })}
+                options={zones.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
+                searchPlaceholder="Search time zones"
+                invalid={Boolean(formState.errors.timezone)}
+              />
               <p className="text-[13px] text-muted-foreground">
                 Deadlines and reports use this zone for everyone.
               </p>

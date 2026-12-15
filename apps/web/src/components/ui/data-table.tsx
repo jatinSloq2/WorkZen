@@ -4,6 +4,15 @@ import * as React from 'react';
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Skeleton } from './skeleton';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from './table';
 
 const hideBelow = {
   sm: 'max-sm:hidden',
@@ -49,17 +58,16 @@ export function DataTable<T>({
 }) {
   const showEmpty = !loading && rows.length === 0;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[32rem] border-collapse text-left text-[13px]">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-divider text-[11px] font-semibold text-subtle">
+    <div>
+      <Table>
+        <TableCaption>{caption}</TableCaption>
+        <TableHeader>
+          <TableRow className="text-[11px] font-semibold text-subtle hover:bg-transparent">
             {columns.map((col) => {
               const active = sort?.key === col.sortKey;
               return (
-                <th
+                <TableHead
                   key={col.key}
-                  scope="col"
                   aria-sort={
                     col.sortKey && active
                       ? sort!.order === 'asc'
@@ -68,7 +76,6 @@ export function DataTable<T>({
                       : undefined
                   }
                   className={cn(
-                    'px-4 py-2.5 font-semibold',
                     col.hideBelow && hideBelow[col.hideBelow],
                     col.align === 'right' && 'text-right',
                     col.className,
@@ -99,48 +106,44 @@ export function DataTable<T>({
                   ) : (
                     col.header
                   )}
-                </th>
+                </TableHead>
               );
             })}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {loading &&
             Array.from({ length: skeletonRows }, (_, i) => (
-              <tr key={i} className="border-b border-divider last:border-0">
+              <TableRow key={i} className="hover:bg-transparent">
                 {columns.map((col) => (
-                  <td
+                  <TableCell
                     key={col.key}
-                    className={cn('px-4 py-3', col.hideBelow && hideBelow[col.hideBelow])}
+                    className={cn(col.hideBelow && hideBelow[col.hideBelow])}
                   >
                     <Skeleton className="h-4 w-3/4" />
-                  </td>
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
           {!loading &&
             rows.map((row) => (
-              <tr
-                key={getRowId(row)}
-                className="border-b border-divider transition-colors last:border-0 hover:bg-hover/60"
-              >
+              <TableRow key={getRowId(row)}>
                 {columns.map((col) => (
-                  <td
+                  <TableCell
                     key={col.key}
                     className={cn(
-                      'px-4 py-3 align-middle',
                       col.hideBelow && hideBelow[col.hideBelow],
                       col.align === 'right' && 'text-right',
                       col.className,
                     )}
                   >
                     {col.cell(row)}
-                  </td>
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {showEmpty && empty}
     </div>
   );

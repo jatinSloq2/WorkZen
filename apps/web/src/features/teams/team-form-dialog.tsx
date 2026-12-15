@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { TextField } from '@/components/text-field';
+import { TextareaField, TextField } from '@/components/text-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { applyApiError } from '@/features/auth/form-errors';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
@@ -56,7 +56,7 @@ export function TeamFormDialog({
   const editing = Boolean(team);
   const limited = editing && !team!.canAdminister;
 
-  const { register, handleSubmit, setError, reset, formState } = useForm<Values>({
+  const { register, handleSubmit, setError, reset, watch, setValue, formState } = useForm<Values>({
     defaultValues: {
       name: team?.name ?? '',
       description: team?.description ?? '',
@@ -139,7 +139,7 @@ export function TeamFormDialog({
             error={formState.errors.name?.message}
             {...register('name')}
           />
-          <TextField
+          <TextareaField
             label="Description (optional)"
             hint="What this team is responsible for."
             autoFocus={limited}
@@ -148,14 +148,16 @@ export function TeamFormDialog({
           />
           <div className="space-y-1.5">
             <Label htmlFor="team-department">Department (optional)</Label>
-            <Select id="team-department" disabled={limited} {...register('departmentId')}>
-              <option value="">No department</option>
-              {departments.data?.items.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+            <SelectField
+              id="team-department"
+              disabled={limited}
+              value={watch('departmentId')}
+              onValueChange={(v) => setValue('departmentId', v, { shouldDirty: true })}
+              options={[
+                { value: '', label: 'No department' },
+                ...(departments.data?.items ?? []).map((d) => ({ value: d.id, label: d.name })),
+              ]}
+            />
             {formState.errors.departmentId?.message && (
               <p className="text-[13px] text-danger">{formState.errors.departmentId.message}</p>
             )}

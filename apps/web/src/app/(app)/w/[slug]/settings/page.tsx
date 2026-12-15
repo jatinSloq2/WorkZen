@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { Combobox } from '@/components/ui/combobox';
 import { applyApiError } from '@/features/auth/form-errors';
 import { membersApi } from '@/features/members/api';
 import { RoleBadge } from '@/features/members/role-badge';
@@ -39,10 +39,11 @@ function GeneralCard() {
     return all.includes(organization.timezone) ? all : [organization.timezone, ...all];
   }, [organization.timezone]);
 
-  const { register, handleSubmit, setError, reset, formState } = useForm<UpdateOrganizationInput>({
-    resolver: zodResolver(updateOrganizationSchema),
-    defaultValues: { name: organization.name, timezone: organization.timezone },
-  });
+  const { register, handleSubmit, setError, reset, watch, setValue, formState } =
+    useForm<UpdateOrganizationInput>({
+      resolver: zodResolver(updateOrganizationSchema),
+      defaultValues: { name: organization.name, timezone: organization.timezone },
+    });
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(undefined);
@@ -86,13 +87,15 @@ function GeneralCard() {
           />
           <div className="space-y-1.5">
             <Label htmlFor="timezone">Time zone</Label>
-            <Select id="timezone" disabled={!editable} {...register('timezone')}>
-              {zones.map((z) => (
-                <option key={z} value={z}>
-                  {z.replace(/_/g, ' ')}
-                </option>
-              ))}
-            </Select>
+            <Combobox
+              id="timezone"
+              disabled={!editable}
+              value={watch('timezone') ?? ''}
+              onValueChange={(v) => setValue('timezone', v, { shouldDirty: true })}
+              options={zones.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
+              searchPlaceholder="Search time zones"
+              invalid={Boolean(formState.errors.timezone)}
+            />
             {formState.errors.timezone && (
               <p className="text-[13px] text-danger">{formState.errors.timezone.message}</p>
             )}

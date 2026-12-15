@@ -1,5 +1,13 @@
 # Changelog
 
+## UI pass: shadcn/ui components and scrollbars
+
+- Native `<select>` replaced by the shadcn/ui `Select` (Radix) in every screen, through `SelectField`. Time zones use a searchable `Combobox`.
+- The native date input in the capacity card is now a `DatePicker` (calendar in a popover).
+- Descriptions use `Textarea`. Confirmations use `AlertDialog`. Avatar uses Radix Avatar and can show a picture later. `DataTable` is built on shadcn `Table` primitives.
+- One custom scrollbar for the whole app (global styles plus `ScrollArea` for panels): sidebar, command palette, member picker and wide tables.
+- New dependencies in `apps/web`: `@radix-ui/react-select`, `@radix-ui/react-scroll-area`, `@radix-ui/react-alert-dialog`, `@radix-ui/react-avatar`, `react-day-picker` (v9). Run `pnpm install` after unzipping.
+
 ## Phase 3: teams and people
 
 - Departments, teams and team membership. A person can be in several teams; a team can have several leads (at most 5).

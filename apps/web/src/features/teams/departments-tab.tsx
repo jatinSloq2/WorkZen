@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/layout/states';
-import { TextField } from '@/components/text-field';
+import { TextareaField, TextField } from '@/components/text-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DataTable, type Column } from '@/components/ui/data-table';
@@ -104,7 +104,7 @@ function DepartmentDialog({
             error={formState.errors.name?.message}
             {...register('name')}
           />
-          <TextField
+          <TextareaField
             label="Description (optional)"
             error={formState.errors.description?.message}
             {...register('description')}

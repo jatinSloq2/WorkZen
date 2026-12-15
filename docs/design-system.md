@@ -50,9 +50,10 @@ Strong outline plus hard shadow is for important things only: primary and second
 ## Components
 
 ```
-components/ui          Button, Input, Select, Label, Card, Alert, Badge, Avatar, Skeleton, Kbd,
-                       Tooltip, Popover, DropdownMenu, Dialog + ConfirmationDialog, Sheet, Tabs,
-                       SearchInput, Pagination, DataTable, Toaster
+components/ui          Button, Input, Textarea, Label, Card, Alert, Badge, Skeleton, Kbd, Avatar,
+                       Select (+ SelectField), Combobox, Calendar, DatePicker, ScrollArea, Table,
+                       Tooltip, Popover, DropdownMenu, Dialog, AlertDialog (ConfirmationDialog),
+                       Sheet, Tabs, SearchInput, Pagination, DataTable, Toaster
 components/layout      PageContainer, PageHeader, SectionHeader, BentoGrid, BentoCard, Stat,
                        EmptyState, LoadingState
 features/teams         TeamCard, TeamFormDialog, AddTeamMemberDialog, MemberPicker, DepartmentsTab
@@ -61,7 +62,7 @@ components/navigation  AppShell, SidebarContent, WorkspaceSwitcher, Topbar, Brea
 components/logo.tsx    LogoMark, Logo
 ```
 
-Not built yet because their features do not exist: IssueCard, IssueRow, IssueStatus, IssuePriority, IssueDetailPanel, IssueCreateDialog, AssigneeSelector, ProjectCard, ProjectProgress, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `Select` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
+Not built yet because their features do not exist: IssueCard, IssueRow, IssueStatus, IssuePriority, IssueDetailPanel, IssueCreateDialog, AssigneeSelector, ProjectCard, ProjectProgress, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `SelectField` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
 
 Phase 3 screens use the bento grid for people-shaped content: teams are cards (the whole card is one link and one tab stop; "Your team" is a badge plus a tinted border, never colour alone), and a person's page is a bento of role, position, skills, teams and capacity. Lists that need sorting and paging (people, members, departments) stay tables.
 
@@ -92,12 +93,31 @@ Phase 3 screens use the bento grid for people-shaped content: teams are cards (t
 
 `Ctrl K` or `Cmd K`. Pages, actions (invite, create workspace, theme, sign out) and workspace switching today. Issue, project and member search are added with those features.
 
+## shadcn/ui components
+
+The primitives in `components/ui` follow the shadcn/ui pattern: Radix for behaviour and accessibility, Tailwind classes using our tokens for looks. No native controls are left in the screens.
+
+| Need                       | Use                                                      | Notes                                                                                             |
+| -------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Pick one of a few options  | `SelectField`                                            | `options` array. An option with value `""` means "none", so forms and filters keep using `""`     |
+| Custom layouts in a select | `Select`, `SelectTrigger`, `SelectContent`, `SelectItem` | The compound parts, for groups and labels                                                         |
+| Pick from a long list      | `Combobox`                                               | Popover + Command with search. Used for time zones                                                |
+| Pick a date                | `DatePicker`                                             | Calendar in a popover. The value is a plain `YYYY-MM-DD` string                                   |
+| Multi-line text            | `Textarea`, `TextareaField`                              | Descriptions                                                                                      |
+| Confirm a destructive act  | `ConfirmationDialog`                                     | Built on `AlertDialog`: cannot be dismissed by clicking outside, focus starts on Cancel           |
+| Panel that scrolls         | `ScrollArea`                                             | Sidebar, command palette, member picker, tables. `viewportClassName` sets a max height            |
+| Tables                     | `Table*` or `DataTable`                                  | `DataTable` adds sorting, loading rows and the empty state; it scrolls sideways in a `ScrollArea` |
+
+**Scrollbars.** One look everywhere: a slim 12px track, a thumb with the strong border colour, and the lime accent while it is dragged. The page and plain overflow areas (dialogs, for example) get it from `globals.css` (WebKit pseudo-elements, and `scrollbar-width` and `scrollbar-color` in Firefox). `ScrollArea` draws the same scrollbar for panels. Firefox cannot show the lime drag colour or the outline; that is a browser limit.
+
+**Forms.** `react-hook-form` fields that are not plain inputs (select, combobox) use `watch` and `setValue(..., { shouldDirty: true })`.
+
 ## Accessibility
 
 - Visible focus ring on everything (global rule). Skip link to `#main`.
 - State is never colour alone: badges carry text, alerts carry icons, allowed and not allowed carry different icons with labels.
 - Tables have captions, sortable headers use `aria-sort`.
-- Dialogs, menus, popovers and tooltips are Radix primitives (focus trap, Escape, ARIA).
+- Dialogs, alert dialogs, selects, menus, popovers and tooltips are Radix primitives (focus trap, Escape, arrow-key navigation, ARIA). The select list works with type-ahead.
 - `prefers-reduced-motion` shortens all animation and transitions.
 - Touch targets grow to 44px on small screens for buttons and inputs.
 

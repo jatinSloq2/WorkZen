@@ -24,7 +24,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select';
 import { applyApiError } from '@/features/auth/form-errors';
 import { invitationsApi } from '@/features/invitations/api';
 import { overviewKey } from '@/features/organizations/hooks';
@@ -42,10 +42,11 @@ export function InviteDialog({
   const roles = assignableRoles(organization.role);
   const [formError, setFormError] = useState<string>();
 
-  const { register, handleSubmit, setError, reset, watch, formState } = useForm<InviteMemberInput>({
-    resolver: zodResolver(inviteMemberSchema),
-    defaultValues: { email: '', role: roles.includes('employee') ? 'employee' : roles[0] },
-  });
+  const { register, handleSubmit, setError, reset, watch, setValue, formState } =
+    useForm<InviteMemberInput>({
+      resolver: zodResolver(inviteMemberSchema),
+      defaultValues: { email: '', role: roles.includes('employee') ? 'employee' : roles[0] },
+    });
   const role = watch('role');
 
   const invite = useMutation({
@@ -98,13 +99,14 @@ export function InviteDialog({
           />
           <div className="space-y-1.5">
             <Label htmlFor="invite-role">Role</Label>
-            <Select id="invite-role" {...register('role')}>
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </Select>
+            <SelectField
+              id="invite-role"
+              value={role}
+              onValueChange={(v) =>
+                setValue('role', v as InviteMemberInput['role'], { shouldDirty: true })
+              }
+              options={roles.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+            />
             <p className="text-[13px] text-muted-foreground">{ROLE_SUMMARIES[role]}</p>
           </div>
           <DialogFooter>
