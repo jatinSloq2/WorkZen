@@ -99,6 +99,17 @@ export const PERMISSIONS = {
     viewer: 'shared',
   },
   'workflows.manage': { owner: 'all', admin: 'all' },
+  // Phase 6 (v2 section 3). Bulk actions and restore are narrower than the route check: the
+  // service tests every single issue against the scope, never the batch as a whole.
+  'custom_fields.manage': { owner: 'all', admin: 'all' },
+  'issues.bulk': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'own',
+  },
+  'issues.restore': { owner: 'all', admin: 'all', manager: 'project', employee: 'own' },
   'billing.manage': { owner: 'all' },
 } as const satisfies Record<string, Grants>;
 

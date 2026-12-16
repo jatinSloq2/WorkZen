@@ -4,6 +4,7 @@ import {
   createIssueLinkSchema,
   createIssueSchema,
   issueListQuerySchema,
+  transitionIssueSchema,
   updateIssueSchema,
 } from '@work/shared';
 import { requirePermission } from '../../middleware/organization';
@@ -29,6 +30,8 @@ export function createIssuesRouter() {
   r.patch('/:issueRef', validateBody(updateIssueSchema), edit, c.update);
   // The assign rule depends on the target and the project, so the service applies it.
   r.post('/:issueRef/assign', validateBody(assignIssueSchema), edit, c.assign);
+  // Phase 6 keeps it minimal: any workflow status. Phase 7 adds the transition rules.
+  r.post('/:issueRef/transition', validateBody(transitionIssueSchema), edit, c.transition);
   r.delete('/:issueRef', edit, c.remove);
 
   r.post('/:issueRef/links', validateBody(createIssueLinkSchema), edit, c.addLink);

@@ -4,6 +4,7 @@ import type {
   CreateIssueInput,
   CreateIssueLinkInput,
   IssueListQuery,
+  TransitionIssueInput,
   UpdateIssueInput,
 } from '@work/shared';
 import { ok } from '../../lib/http';
@@ -30,6 +31,10 @@ export async function update(req: Request, res: Response) {
 }
 export async function assign(req: Request, res: Response) {
   ok(res, { issue: await service.assign(orgContext(req), ref(req), req.body as AssignIssueInput) });
+}
+export async function transition(req: Request, res: Response) {
+  const body = req.body as TransitionIssueInput;
+  ok(res, { issue: await service.transition(orgContext(req), ref(req), body) });
 }
 export async function remove(req: Request, res: Response) {
   await service.remove(orgContext(req), ref(req));

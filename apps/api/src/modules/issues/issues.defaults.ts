@@ -9,6 +9,8 @@ export const DEFAULT_ISSUE_TYPES = [
   { name: 'Bug', icon: 'bug' },
   { name: 'Feature', icon: 'feature' },
   { name: 'Improvement', icon: 'improvement' },
+  /** Phase 6. The top of the hierarchy: it holds stories and tasks, which hold subtasks. */
+  { name: 'Epic', icon: 'epic' },
 ] as const;
 
 /** project.md section 8: Backlog → To Do → In Progress → In Review → Testing → Done. */

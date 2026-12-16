@@ -107,6 +107,8 @@ export const updateProjectSchema = z
     targetDate: nullableDate,
     ownerId: z.string().uuid('Choose an option').optional(),
     managerId: nullableId,
+    /** Only owners and admins may change it. See ProjectSummaryDto. */
+    allowDoneWithOpenChildren: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: 'Change at least one field',
@@ -191,6 +193,8 @@ export type ProjectSummaryDto = {
   /** Issues in the project that are not deleted, and how many of them are in a done status. */
   issueCount: number;
   issuesDone: number;
+  /** When false (the default) a parent issue cannot be Done while it has open children. */
+  allowDoneWithOpenChildren: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

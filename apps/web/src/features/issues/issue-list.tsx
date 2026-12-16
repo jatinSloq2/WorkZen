@@ -105,7 +105,7 @@ export function IssueList({
               {showProject && <span className="max-sm:hidden">· {i.project.name}</span>}
               {i.subtaskCount > 0 && (
                 <span className="tabular-nums">
-                  · {i.subtasksDone}/{i.subtaskCount} subtasks
+                  · {i.subtasksDone}/{i.subtaskCount} done
                 </span>
               )}
               {i.labels.slice(0, 2).map((l) => (

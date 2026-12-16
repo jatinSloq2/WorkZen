@@ -13,6 +13,7 @@ import {
   Equal,
   ChevronDown,
   Flame,
+  Layers,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ const typeIcons = {
   bug: Bug,
   feature: Sparkles,
   improvement: TrendingUp,
+  epic: Layers,
 } as const;
 
 export function TypeIcon({ type, className }: { type: IssueTypeDto; className?: string }) {

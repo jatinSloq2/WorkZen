@@ -1,5 +1,14 @@
 # Changelog
 
+## Phase 6, part 1: epics and hierarchy
+
+- Epic issue type (every workspace gets it; the migration backfills existing ones). Issues now nest epic > story or task > subtask, at most three levels, enforced by the server on create and when re-parenting (`parentId` on `PATCH /issues/:id`). Loops, a second epic level and cross-project parents are refused.
+- Progress is the share of an issue's direct children in a Done status. Calculated on read, never stored. Shown on the epic, in lists and on each child row.
+- A parent cannot be Done while it has open children, unless an owner or admin allows it for the project (Settings tab).
+- New minimal `POST /issues/:id/transition` and a status picker on the issue page. Any status can reach any other for now; Phase 7 adds the rules. One service function (`applyTransition`) will serve single and bulk changes.
+- Permissions `custom_fields.manage`, `issues.bulk` and `issues.restore` added to the shared list (routes follow in later parts).
+- Replaced the Phase 5 test that refused a subtask of a subtask: the limit is now three levels.
+
 ## Phase 5: issues
 
 - Issues with a project-scoped number (`WZ-12`) that two simultaneous creations can never share, checked by a parallel test. Types (Task, Bug, Feature, Improvement), priority, assignee, reviewer, start and due dates, hour estimate, description and labels.

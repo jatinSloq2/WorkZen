@@ -87,6 +87,7 @@ function toSummary(
     milestonesDone: done,
     issueCount: issues.total,
     issuesDone: issues.done,
+    allowDoneWithOpenChildren: row.allowDoneWithOpenChildren,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -306,6 +307,15 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
   if (input.ownerId !== undefined && input.ownerId !== row.ownerId && !access.canChangeOwner) {
     throw forbidden('Only owners and admins can change the project owner');
   }
+  if (
+    input.allowDoneWithOpenChildren !== undefined &&
+    input.allowDoneWithOpenChildren !== row.allowDoneWithOpenChildren &&
+    !access.canChangeOwner
+  ) {
+    throw forbidden(
+      'Only owners and admins can change whether parents may be Done with open children',
+    );
+  }
   if (input.ownerId !== undefined && input.ownerId !== row.ownerId) {
     await resolveRunner(organization.id, input.ownerId, 'ownerId');
   }
@@ -369,6 +379,13 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
     toDate(input.targetDate),
     input.targetDate !== undefined && input.targetDate !== dateOnly(row.targetDate),
     'target date',
+  );
+  set(
+    'allowDoneWithOpenChildren',
+    input.allowDoneWithOpenChildren,
+    input.allowDoneWithOpenChildren !== undefined &&
+      input.allowDoneWithOpenChildren !== row.allowDoneWithOpenChildren,
+    'done with open children',
   );
   set(
     'ownerId',

@@ -63,6 +63,7 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
   const [targetDate, setTargetDate] = useState(project.targetDate ?? '');
   const [owner, setOwner] = useState(project.owner);
   const [manager, setManager] = useState(project.manager);
+  const [allowDone, setAllowDone] = useState(project.allowDoneWithOpenChildren ? 'yes' : 'no');
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -86,6 +87,8 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
       targetDate: targetDate || null,
       managerId: manager?.id ?? null,
       ...(project.access.canChangeOwner && owner ? { ownerId: owner.id } : {}),
+      // Only owners and admins may set it, so it is not sent for anyone else.
+      ...(project.access.canChangeOwner ? { allowDoneWithOpenChildren: allowDone === 'yes' } : {}),
     });
     if (!parsed.success) {
       const next: Errors = {};
@@ -213,6 +216,26 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
               {errors.targetDate && <p className="text-[13px] text-danger">{errors.targetDate}</p>}
             </div>
           </div>
+
+          {project.access.canChangeOwner && (
+            <div className="space-y-1.5">
+              <Label htmlFor="settings-done-open">Done with open children</Label>
+              <SelectField
+                id="settings-done-open"
+                value={allowDone}
+                disabled={locked}
+                onValueChange={setAllowDone}
+                options={[
+                  { value: 'no', label: 'Not allowed (recommended)' },
+                  { value: 'yes', label: 'Allowed' },
+                ]}
+              />
+              <p className="text-[13px] text-muted-foreground">
+                When not allowed, an epic or task cannot be marked Done while it still has open
+                stories, tasks or subtasks.
+              </p>
+            </div>
+          )}
 
           {!locked && (
             <div className="grid gap-5 sm:grid-cols-2">

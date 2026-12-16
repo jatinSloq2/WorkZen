@@ -361,6 +361,9 @@ model Project {
   /// The last issue number handed out. Raised inside the transaction that creates an issue, so the
   /// row lock makes two issues created at the same moment take different numbers.
   issueCounter   Int               @default(0) @map("issue_counter")
+  /// Phase 6. When false, a parent issue cannot reach a Done status while it has open children.
+  /// Only workspace owners and admins can turn it on.
+  allowDoneWithOpenChildren Boolean @default(false) @map("allow_done_with_open_children")
   archivedAt     DateTime?         @map("archived_at")
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
@@ -534,7 +537,7 @@ model Issue {
   number         Int           @map("issue_number")
   typeId         String        @map("type_id") @db.Char(36)
   statusId       String        @map("status_id") @db.Char(36)
-  /// Set on a subtask. One level only; the service refuses a subtask of a subtask.
+  /// Epic > story or task > subtask. At most three levels, enforced by the service (Phase 6).
   parentId       String?       @map("parent_id") @db.Char(36)
   title          String        @db.VarChar(200)
   description    String?       @db.Text
@@ -568,6 +571,7 @@ model Issue {
   @@index([organizationId, projectId, statusId])
   @@index([organizationId, dueDate])
   @@index([parentId])
+  @@index([organizationId, parentId])
   @@index([reporterId])
   @@index([reviewerId])
   @@map("issues")

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_LABELS,
+  isEpicType,
   type IssueDetailDto,
   type IssuePriority,
   type UpdateIssueForm,
@@ -40,6 +41,7 @@ import { IssueStatusBadge, TypeIcon } from '@/features/issues/badges';
 import { issueKey, useIssueCache, useIssueMeta } from '@/features/issues/hooks';
 import { LabelsPicker } from '@/features/issues/labels-picker';
 import { LinksPanel } from '@/features/issues/links-panel';
+import { ParentField } from '@/features/issues/parent-field';
 import { SubtasksPanel } from '@/features/issues/subtasks-panel';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
@@ -133,6 +135,12 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
             : 'Could not assign',
       });
     },
+  });
+  const transition = useMutation({
+    mutationFn: (statusId: string) => issuesApi.transition(organization.id, issue.id, { statusId }),
+    onSuccess: cache.set,
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not change status'),
   });
   const remove = useMutation({
     mutationFn: () => issuesApi.remove(organization.id, issue.id),
@@ -329,13 +337,29 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
             </div>
             <div className="space-y-1.5">
               <Label>Status</Label>
-              <div>
-                <IssueStatusBadge status={issue.status} />
-              </div>
-              <p className="text-xs text-subtle">
-                Moving work between statuses arrives with the board.
-              </p>
+              {issue.access.canTransition ? (
+                <SelectField
+                  id="d-status"
+                  value={issue.status.id}
+                  onValueChange={(v) => transition.mutate(v)}
+                  options={(meta.data?.statuses ?? [issue.status]).map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                  }))}
+                />
+              ) : (
+                <div>
+                  <IssueStatusBadge status={issue.status} />
+                </div>
+              )}
+              {issue.progress && (
+                <p className="text-xs text-subtle">
+                  {issue.progress.done} of {issue.progress.total} child issues done
+                </p>
+              )}
             </div>
+
+            {!isEpicType(issue.type) && <ParentField issue={issue} />}
 
             {issue.access.canAssign ? (
               <AssigneeField
@@ -430,8 +454,8 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {issue.key}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The issue{issue.subtaskCount > 0 ? ' and its subtasks' : ''} will disappear from every
-              list. The activity log keeps a record, and the number is never reused.
+              The issue{issue.subtaskCount > 0 ? ' and everything under it' : ''} will disappear
+              from every list. The activity log keeps a record, and the number is never reused.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

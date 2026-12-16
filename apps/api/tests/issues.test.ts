@@ -54,10 +54,10 @@ async function meta(s: S) {
 }
 
 describe('workspace defaults', () => {
-  it('gives every new workspace the four issue types and the six default statuses', async () => {
+  it('gives every new workspace the five issue types and the six default statuses', async () => {
     const s = await setup();
     const m = await meta(s);
-    expect(m.types.map((t) => t.name)).toEqual(['Task', 'Bug', 'Feature', 'Improvement']);
+    expect(m.types.map((t) => t.name)).toEqual(['Task', 'Bug', 'Feature', 'Improvement', 'Epic']);
     expect(m.statuses.map((x) => x.name)).toEqual([
       'Backlog',
       'To Do',
@@ -475,7 +475,7 @@ describe('subtasks', () => {
     expect(res.body.data.issue.parent).toMatchObject({ key: 'WEB-1' });
   });
 
-  it('refuses a subtask of a subtask, and a mismatched project', async () => {
+  it('allows three levels, refuses a fourth, and refuses a mismatched project', async () => {
     const s = await setup();
     const p = await makeProject(s, 'WEB');
     const q = await makeProject(s, 'API');
@@ -483,9 +483,16 @@ describe('subtasks', () => {
     const child = (
       await s.owner.post(issues(s.org.id), { parentId: parent.id, title: 'Child' }).expect(201)
     ).body.data.issue;
-    const deep = await s.owner.post(issues(s.org.id), { parentId: child.id, title: 'Grandchild' });
+    // v2: epic > story or task > subtask, so a grandchild is the third and last level.
+    const grandchild = await s.owner
+      .post(issues(s.org.id), { parentId: child.id, title: 'Grandchild' })
+      .expect(201);
+    const deep = await s.owner.post(issues(s.org.id), {
+      parentId: grandchild.body.data.issue.id,
+      title: 'Great-grandchild',
+    });
     expect(deep.status).toBe(422);
-    expect(deep.body.code).toBe('SUBTASK_OF_SUBTASK');
+    expect(deep.body.code).toBe('HIERARCHY_TOO_DEEP');
     const wrong = await s.owner.post(issues(s.org.id), {
       parentId: parent.id,
       projectId: q.id,

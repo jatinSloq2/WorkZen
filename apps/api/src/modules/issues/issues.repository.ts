@@ -18,7 +18,15 @@ const person = { select: { id: true, user: { select: { name: true } } } } as con
 
 const summaryInclude = {
   project: {
-    select: { id: true, key: true, name: true, archivedAt: true, ownerId: true, managerId: true },
+    select: {
+      id: true,
+      key: true,
+      name: true,
+      archivedAt: true,
+      ownerId: true,
+      managerId: true,
+      allowDoneWithOpenChildren: true,
+    },
   },
   type: { select: { id: true, name: true, icon: true } },
   status: { select: { id: true, name: true, category: true } },
@@ -114,6 +122,61 @@ export async function doneSubtasks(parentIds: string[]) {
   });
   return new Map(rows.map((r) => [r.parentId!, r._count._all]));
 }
+
+// ---------- Hierarchy ----------
+
+type ChainLink = { id: string; parentId: string | null };
+
+/**
+ * The issue and its ancestors, the issue first, root last. Deleted rows count: a trashed parent
+ * still holds its place, so restoring never breaks the depth rule. `limit` stops a corrupt loop.
+ */
+export async function chainUp(organizationId: string, id: string, db: Db = prisma, limit = 6) {
+  const chain: ChainLink[] = [];
+  let next: string | null = id;
+  while (next !== null && chain.length < limit) {
+    const row: ChainLink | null = await db.issue.findFirst({
+      where: { id: next, organizationId },
+      select: { id: true, parentId: true },
+    });
+    if (!row) break;
+    chain.push(row);
+    next = row.parentId;
+  }
+  return chain;
+}
+
+/** How many levels of descendants sit below the issue: 0 for a leaf, 1 when it has only children. */
+export async function subtreeHeight(
+  organizationId: string,
+  id: string,
+  db: Db = prisma,
+  limit = 4,
+) {
+  let frontier = [id];
+  let height = 0;
+  while (height < limit) {
+    const kids = await db.issue.findMany({
+      where: { organizationId, parentId: { in: frontier } },
+      select: { id: true },
+    });
+    if (kids.length === 0) break;
+    height += 1;
+    frontier = kids.map((k) => k.id);
+  }
+  return height;
+}
+
+/** Direct children that are not deleted and not in a done status. */
+export const countOpenChildren = (organizationId: string, id: string, db: Db = prisma) =>
+  db.issue.count({
+    where: {
+      organizationId,
+      parentId: id,
+      deletedAt: null,
+      status: { category: { not: 'done' } },
+    },
+  });
 
 /** Issue and done-issue counts per project, for the project cards and overview. */
 export async function issueTotals(projectIds: string[]) {

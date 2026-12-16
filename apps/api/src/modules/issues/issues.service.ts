@@ -10,15 +10,19 @@ import type {
   IssueMetaDto,
   IssueRefDto,
   IssueSummaryDto,
+  TransitionIssueInput,
   UpdateIssueInput,
 } from '@work/shared';
 import {
+  MAX_HIERARCHY_DEPTH,
   MAX_ISSUE_LINKS,
   MAX_SUBTASKS,
   STARTING_CATEGORIES,
   can,
+  isEpicType,
   issueKey,
   parseIssueKey,
+  progressOf,
   scopeFor,
   todayIn,
 } from '@work/shared';
@@ -87,6 +91,7 @@ function toSummary(row: repo.IssueRow, today: string, subtasksDone: number): Iss
     parentId: row.parentId,
     subtaskCount: row._count.subtasks,
     subtasksDone,
+    progress: row._count.subtasks > 0 ? progressOf(subtasksDone, row._count.subtasks) : null,
     overdue: due !== null && due < today && row.status.category !== 'done',
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -114,6 +119,7 @@ export function accessTo(ctx: OrgContext, row: repo.IssueRow): IssueAccessDto {
     canAssign: scope !== null && !archived,
     assignSelfOnly: scope === 'self',
     canDelete: mayDelete && !archived,
+    canTransition: can(role, 'issues.create') && !archived,
   };
 }
 
@@ -121,12 +127,17 @@ async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDe
   const { organization } = ctx;
   const visible = visibleTo(ctx);
   const today = todayIn(organization.timezone);
-  const [subtasks, links, parent, done] = await Promise.all([
+  const [subtasks, links, parent, level] = await Promise.all([
     repo.listSubtasks(organization.id, row.id, visible),
     repo.listLinks(organization.id, row.id, visible),
     row.parentId ? repo.findVisible(organization.id, { id: row.parentId }, visible) : null,
-    repo.doneSubtasks([row.id]),
+    row.parentId
+      ? repo.chainUp(organization.id, row.parentId).then((chain) => chain.length + 1)
+      : 1,
   ]);
+  // The children's own progress too: a story in an epic can have subtasks of its own.
+  const done = await repo.doneSubtasks([row.id, ...subtasks.map((s) => s.id)]);
+  const access = accessTo(ctx, row);
   const linkDtos: IssueLinkDto[] = links.map((l) => {
     const outgoing = l.sourceId === row.id;
     const other = outgoing ? l.target : l.source;
@@ -144,10 +155,13 @@ async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDe
           status: parent.status,
         }
       : null,
-    subtasks: subtasks.map((s) => toSummary(s, today, 0)),
+    subtasks: subtasks.map((s) => toSummary(s, today, done.get(s.id) ?? 0)),
     links: linkDtos,
     projectArchived: row.project.archivedAt !== null,
-    access: accessTo(ctx, row),
+    level,
+    canAddChildren:
+      access.canEdit && level < MAX_HIERARCHY_DEPTH && row._count.subtasks < MAX_SUBTASKS,
+    access,
   };
 }
 
@@ -251,6 +265,7 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
           ]
         : []),
       ...(query.topLevel === '1' ? [{ parentId: null }] : []),
+      ...(query.parentId ? [{ parentId: query.parentId }] : []),
     ],
   };
   const { rows, total } = await repo.listIssues(
@@ -390,35 +405,79 @@ async function resolveType(organizationId: string, typeId: string | undefined) {
   return type;
 }
 
+// ---------- Hierarchy ----------
+
+const tooDeep = () =>
+  fieldError(
+    422,
+    'HIERARCHY_TOO_DEEP',
+    'parentId',
+    `Issues can be nested ${MAX_HIERARCHY_DEPTH} levels deep: an epic, its stories or tasks, and their subtasks`,
+  );
+
+/** An epic is the top of the tree, so it can never sit under another issue. */
+function assertEpicOnTop(isEpic: boolean, parentId: string | null, field: 'parentId' | 'typeId') {
+  if (isEpic && parentId) {
+    throw fieldError(
+      422,
+      'EPIC_CANNOT_HAVE_PARENT',
+      field,
+      'An epic sits at the top level and cannot have a parent',
+    );
+  }
+}
+
+/**
+ * Finds the issue the caller wants to put work under and checks that the placement is allowed:
+ * the parent is visible (404 otherwise), in the same project, not the issue itself or one of its
+ * own descendants, and the whole subtree still fits in MAX_HIERARCHY_DEPTH levels.
+ * `self` is the issue being moved; leave it out for a new issue.
+ */
+async function resolveParent(
+  ctx: OrgContext,
+  parentId: string,
+  opts: { projectId?: string; self?: { id: string } },
+) {
+  const { organization } = ctx;
+  const parent = await repo.findVisible(organization.id, { id: parentId }, visibleTo(ctx));
+  if (!parent) throw notFound();
+  if (opts.projectId && opts.projectId !== parent.projectId) {
+    throw fieldError(
+      422,
+      'VALIDATION_FAILED',
+      'projectId',
+      'A child issue belongs to its parent’s project',
+    );
+  }
+  const chain = await repo.chainUp(organization.id, parent.id);
+  if (opts.self && chain.some((link) => link.id === opts.self!.id)) {
+    throw fieldError(
+      422,
+      'HIERARCHY_LOOP',
+      'parentId',
+      'An issue cannot be placed under itself or under one of its own children',
+    );
+  }
+  const below = opts.self ? await repo.subtreeHeight(organization.id, opts.self.id) : 0;
+  if (chain.length + 1 + below > MAX_HIERARCHY_DEPTH) throw tooDeep();
+  if (parent._count.subtasks >= MAX_SUBTASKS) {
+    throw new AppError(409, 'SUBTASK_LIMIT', `An issue can have up to ${MAX_SUBTASKS} children`);
+  }
+  return parent;
+}
+
 // ---------- Writes ----------
 
 export async function create(ctx: OrgContext, input: CreateIssueInput) {
   const { organization, membership, user } = ctx;
 
+  const type = await resolveType(organization.id, input.typeId);
+  assertEpicOnTop(isEpicType(type), input.parentId ?? null, 'typeId');
+
   let projectId = input.projectId!;
   if (input.parentId) {
-    const parent = await repo.findVisible(organization.id, { id: input.parentId }, visibleTo(ctx));
-    if (!parent) throw notFound();
-    if (parent.parentId) {
-      throw fieldError(
-        422,
-        'SUBTASK_OF_SUBTASK',
-        'parentId',
-        'A subtask cannot have subtasks of its own',
-      );
-    }
-    if (input.projectId && input.projectId !== parent.projectId) {
-      throw fieldError(
-        422,
-        'VALIDATION_FAILED',
-        'projectId',
-        'A subtask belongs to its parent’s project',
-      );
-    }
+    const parent = await resolveParent(ctx, input.parentId, { projectId: input.projectId });
     projectId = parent.projectId;
-    if (parent._count.subtasks >= MAX_SUBTASKS) {
-      throw new AppError(409, 'SUBTASK_LIMIT', `An issue can have up to ${MAX_SUBTASKS} subtasks`);
-    }
   }
 
   const project = await projectsRepo.findVisible(
@@ -429,7 +488,6 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
   if (!project) throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
   if (project.archivedAt) throw archivedError();
 
-  const type = await resolveType(organization.id, input.typeId);
   const statuses = await repo.listDefaultStatuses(organization.id);
   if (statuses.length === 0) {
     throw new AppError(500, 'ISSUE_SETUP_MISSING', 'This workspace has no workflow set up');
@@ -509,8 +567,15 @@ export async function update(ctx: OrgContext, ref: string, input: UpdateIssueInp
   const { organization, user } = ctx;
   const row = await loadForEdit(ctx, ref);
 
-  if (input.typeId !== undefined && input.typeId !== row.type.id) {
-    await resolveType(organization.id, input.typeId);
+  const newType =
+    input.typeId !== undefined && input.typeId !== row.type.id
+      ? await resolveType(organization.id, input.typeId)
+      : row.type;
+  const parentChanged = input.parentId !== undefined && (input.parentId ?? null) !== row.parentId;
+  const finalParentId = input.parentId !== undefined ? input.parentId : row.parentId;
+  assertEpicOnTop(isEpicType(newType), finalParentId, parentChanged ? 'parentId' : 'typeId');
+  if (parentChanged && input.parentId) {
+    await resolveParent(ctx, input.parentId, { projectId: row.project.id, self: { id: row.id } });
   }
   if (input.reviewerId && input.reviewerId !== row.reviewer?.id) {
     await resolveReviewer(organization.id, row.project.id, input.reviewerId);
@@ -543,6 +608,10 @@ export async function update(ctx: OrgContext, ref: string, input: UpdateIssueInp
   if (input.typeId !== undefined && input.typeId !== row.type.id) {
     data.typeId = input.typeId;
     changes.push('type');
+  }
+  if (parentChanged) {
+    data.parentId = input.parentId ?? null;
+    changes.push('parent');
   }
   if (input.priority !== undefined && input.priority !== row.priority) {
     data.priority = input.priority;
@@ -622,6 +691,54 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
       },
     });
   });
+  return get(ctx, row.id);
+}
+
+/**
+ * The one place an issue's status changes, shared by the single and the bulk route. It takes an
+ * issue the caller has already loaded and may edit. Returns false when nothing changed.
+ *
+ * Today any status of the workspace workflow can be reached from any other. Phase 7 narrows that
+ * with transition rules and status history, and Phase 6 part 2 adds the required-field check;
+ * both belong here, so every route gets them.
+ */
+export async function applyTransition(ctx: OrgContext, row: repo.IssueRow, statusId: string) {
+  const { organization, user } = ctx;
+  const statuses = await repo.listDefaultStatuses(organization.id);
+  const target = statuses.find((s) => s.id === statusId);
+  if (!target) throw fieldError(422, 'VALIDATION_FAILED', 'statusId', 'Choose a status');
+  if (target.id === row.status.id) return false;
+
+  const key = issueKey(row.project.key, row.number);
+  if (target.category === 'done' && !row.project.allowDoneWithOpenChildren) {
+    const open = await repo.countOpenChildren(organization.id, row.id);
+    if (open > 0) {
+      throw fieldError(
+        409,
+        'OPEN_CHILDREN',
+        'statusId',
+        `${key} still has ${open} open child ${open === 1 ? 'issue' : 'issues'}. Finish them first`,
+      );
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await repo.updateIssue(row.id, { statusId: target.id }, tx);
+    await audit.record(tx, {
+      organizationId: organization.id,
+      actorId: user.id,
+      action: 'issue.transitioned',
+      resourceType: 'issue',
+      resourceId: row.id,
+      metadata: { key, title: row.title, from: row.status.name, to: target.name },
+    });
+  });
+  return true;
+}
+
+export async function transition(ctx: OrgContext, ref: string, input: TransitionIssueInput) {
+  const row = await loadForEdit(ctx, ref);
+  await applyTransition(ctx, row, input.statusId);
   return get(ctx, row.id);
 }
 

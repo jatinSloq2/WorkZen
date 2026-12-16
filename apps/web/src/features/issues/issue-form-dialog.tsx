@@ -6,6 +6,7 @@ import {
   ISSUE_PRIORITY_LABELS,
   STARTING_CATEGORIES,
   createIssueSchema,
+  isEpicType,
   type IssuePriority,
 } from '@work/shared';
 import { useRouter } from 'next/navigation';
@@ -53,7 +54,7 @@ type Errors = Partial<
 >;
 
 /**
- * Creates an issue, or a subtask when `parent` is given. With `projectId` the project is fixed;
+ * Creates an issue, or a child of `parent` (a story in an epic, a subtask of a task). With `projectId` the project is fixed;
  * otherwise the person chooses one of the live projects they can see.
  */
 export function IssueFormDialog({
@@ -65,7 +66,7 @@ export function IssueFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId?: string;
-  parent?: { id: string; key: string; title: string };
+  parent?: { id: string; key: string; title: string; isEpic?: boolean };
 }) {
   const { organization } = useOrg();
   const router = useRouter();
@@ -166,10 +167,12 @@ export function IssueFormDialog({
     >
       <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{parent ? 'New subtask' : 'New issue'}</DialogTitle>
+          <DialogTitle>
+            {parent ? (parent.isEpic ? 'New issue in epic' : 'New subtask') : 'New issue'}
+          </DialogTitle>
           <DialogDescription>
             {parent
-              ? `A step of ${parent.key}: ${parent.title}.`
+              ? `Part of ${parent.key}: ${parent.title}.`
               : 'You will be its reporter. It starts in Backlog unless you choose To Do.'}
           </DialogDescription>
         </DialogHeader>
@@ -212,7 +215,10 @@ export function IssueFormDialog({
                 id="issue-type"
                 value={typeId || (meta.data?.types[0]?.id ?? '')}
                 onValueChange={setTypeId}
-                options={(meta.data?.types ?? []).map((t) => ({ value: t.id, label: t.name }))}
+                options={(meta.data?.types ?? [])
+                  // An epic is the top of the tree, so it cannot be created under a parent.
+                  .filter((t) => !parent || !isEpicType(t))
+                  .map((t) => ({ value: t.id, label: t.name }))}
               />
             </div>
             <div className="space-y-1.5">
@@ -268,7 +274,7 @@ export function IssueFormDialog({
               Cancel
             </Button>
             <Button type="submit" loading={pending}>
-              {parent ? 'Add subtask' : 'Create issue'}
+              {parent ? (parent.isEpic ? 'Add issue' : 'Add subtask') : 'Create issue'}
             </Button>
           </DialogFooter>
         </form>

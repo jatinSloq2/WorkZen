@@ -9,6 +9,7 @@ import type {
   IssueSummaryDto,
   LabelDto,
   Paginated,
+  TransitionIssueInput,
   UpdateIssueInput,
   UpdateLabelInput,
 } from '@work/shared';
@@ -31,6 +32,7 @@ export type IssueQuery = Partial<
     | 'state'
     | 'overdue'
     | 'topLevel'
+    | 'parentId'
     | 'sort'
     | 'order'
   >
@@ -49,6 +51,8 @@ export const issuesApi = {
     api<One>(base(orgId), { method: 'POST', body }).then(unwrap),
   update: (orgId: string, ref: string, body: UpdateIssueInput) =>
     api<One>(`${base(orgId)}/${ref}`, { method: 'PATCH', body }).then(unwrap),
+  transition: (orgId: string, ref: string, body: TransitionIssueInput) =>
+    api<One>(`${base(orgId)}/${ref}/transition`, { method: 'POST', body }).then(unwrap),
   assign: (orgId: string, ref: string, body: AssignIssueInput) =>
     api<One>(`${base(orgId)}/${ref}/assign`, { method: 'POST', body }).then(unwrap),
   remove: (orgId: string, ref: string) =>

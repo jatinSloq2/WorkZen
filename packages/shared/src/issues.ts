@@ -25,7 +25,7 @@ export const STATUS_CATEGORIES = [
 ] as const;
 export type StatusCategory = (typeof STATUS_CATEGORIES)[number];
 
-/** Where a new issue may start. Moving between statuses is the Phase 6 workflow. */
+/** Where a new issue may start. Rules for moving between statuses arrive with the Phase 7 workflow. */
 export const STARTING_CATEGORIES: StatusCategory[] = ['backlog', 'todo'];
 
 /** What a link between two issues says, from the point of view of the issue you are looking at. */
@@ -36,6 +36,12 @@ export const ISSUE_LINK_LABELS: Record<IssueLinkType, string> = {
   blocked_by: 'Blocked by',
   relates: 'Related to',
 };
+
+/** Epic, then story or task, then subtask. Enforced by the server on create and on re-parenting. */
+export const MAX_HIERARCHY_DEPTH = 3;
+/** The icon key of the Epic issue type. An epic sits at the top level and holds the other types. */
+export const EPIC_ICON = 'epic';
+export const isEpicType = (type: { icon: string }) => type.icon === EPIC_ICON;
 
 export const MAX_SUBTASKS = 50;
 export const MAX_ISSUE_LABELS = 10;
@@ -143,6 +149,8 @@ export const updateIssueSchema = z
     typeId: uuid().optional(),
     priority: z.enum(ISSUE_PRIORITIES).optional(),
     reviewerId: nullableId,
+    /** Moves the issue under another one (for example a story into an epic). null detaches it. */
+    parentId: nullableId,
     startDate: nullableDate,
     dueDate: nullableDate,
     estimateHours: estimateSchema,
@@ -157,6 +165,10 @@ export const updateIssueSchema = z
 export const assignIssueSchema = z.object({
   /** null unassigns. */
   assigneeId: z.string({ required_error: 'Choose someone' }).uuid('Choose someone').nullable(),
+});
+
+export const transitionIssueSchema = z.object({
+  statusId: z.string({ required_error: 'Choose a status' }).uuid('Choose a status'),
 });
 
 export const createIssueLinkSchema = z.object({
@@ -204,6 +216,8 @@ export const issueListQuerySchema = z.object({
   overdue: z.enum(['1', '0']).optional(),
   /** "1" hides subtasks, so each piece of work shows once. */
   topLevel: z.enum(['1', '0']).optional(),
+  /** The direct children of one issue, for example the stories of an epic. */
+  parentId: z.string().uuid().optional(),
   sort: z.enum(ISSUE_SORTS).default('updated'),
   order: z.enum(['asc', 'desc']).default('desc'),
 });
@@ -213,6 +227,7 @@ export type CreateIssueForm = z.input<typeof createIssueSchema>;
 export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
 export type UpdateIssueForm = z.input<typeof updateIssueSchema>;
 export type AssignIssueInput = z.infer<typeof assignIssueSchema>;
+export type TransitionIssueInput = z.infer<typeof transitionIssueSchema>;
 export type CreateIssueLinkInput = z.infer<typeof createIssueLinkSchema>;
 export type CreateLabelInput = z.infer<typeof createLabelSchema>;
 export type UpdateLabelInput = z.infer<typeof updateLabelSchema>;
@@ -223,6 +238,15 @@ export type IssueListQuery = z.infer<typeof issueListQuerySchema>;
 export type IssueTypeDto = { id: string; name: string; icon: string };
 export type IssueStatusDto = { id: string; name: string; category: StatusCategory };
 export type LabelDto = { id: string; name: string; color: string };
+
+/** Share of an issue's direct children that are in a Done status. Calculated, never stored. */
+export type IssueProgressDto = { total: number; done: number; percent: number };
+
+export const progressOf = (done: number, total: number): IssueProgressDto => ({
+  total,
+  done,
+  percent: total === 0 ? 0 : Math.round((done / total) * 100),
+});
 
 export type IssueSummaryDto = {
   id: string;
@@ -243,8 +267,11 @@ export type IssueSummaryDto = {
   estimateHours: number | null;
   labels: LabelDto[];
   parentId: string | null;
+  /** Direct children: the stories of an epic, the subtasks of a task. */
   subtaskCount: number;
   subtasksDone: number;
+  /** Null when the issue has no children. */
+  progress: IssueProgressDto | null;
   /** Past its due date in the workspace time zone and not done. Never changes the status. */
   overdue: boolean;
   createdAt: string;
@@ -267,6 +294,8 @@ export type IssueAccessDto = {
   /** An employee assigns only themselves. */
   assignSelfOnly: boolean;
   canDelete: boolean;
+  /** Change the status. False when the project is archived. */
+  canTransition: boolean;
 };
 
 export type IssueDetailDto = IssueSummaryDto & {
@@ -275,6 +304,10 @@ export type IssueDetailDto = IssueSummaryDto & {
   subtasks: IssueSummaryDto[];
   links: IssueLinkDto[];
   projectArchived: boolean;
+  /** 1 for a top-level issue, 2 for its child, 3 for a grandchild. */
+  level: number;
+  /** Editable, below the depth limit and under the child limit. */
+  canAddChildren: boolean;
   access: IssueAccessDto;
 };
 

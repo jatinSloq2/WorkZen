@@ -189,6 +189,7 @@ export const ACTIVITY_ACTIONS = {
   'issue.updated': 'Changed an issue',
   'issue.assigned': 'Assigned an issue',
   'issue.deleted': 'Deleted an issue',
+  'issue.transitioned': 'Changed an issue’s status',
   'issue.link_added': 'Linked two issues',
   'issue.link_removed': 'Removed an issue link',
   'label.created': 'Created a label',
