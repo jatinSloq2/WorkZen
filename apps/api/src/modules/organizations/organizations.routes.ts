@@ -15,6 +15,7 @@ import { validateBody, validateQuery } from '../../middleware/validate';
 import * as audit from '../audit/audit.controller';
 import { createCustomFieldsRouter } from '../custom-fields/custom-fields.routes';
 import { createDepartmentsRouter } from '../departments/departments.routes';
+import { createHolidaysRouter } from '../holidays/holidays.routes';
 import { createIssuesRouter } from '../issues/issues.routes';
 import { createLabelsRouter } from '../labels/labels.routes';
 import { createPeopleRouter } from '../people/people.routes';
@@ -100,6 +101,7 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());
+  org.use('/holidays', createHolidaysRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

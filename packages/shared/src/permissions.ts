@@ -110,6 +110,9 @@ export const PERMISSIONS = {
     employee: 'own',
   },
   'issues.restore': { owner: 'all', admin: 'all', manager: 'project', employee: 'own' },
+  // Phase 10. Everyone who can see people can see holidays (`members.view`); only owners and
+  // admins change the calendars.
+  'holidays.manage': { owner: 'all', admin: 'all' },
   'billing.manage': { owner: 'all' },
 } as const satisfies Record<string, Grants>;
 

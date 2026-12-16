@@ -22,7 +22,9 @@ export type ActivityInput = {
     | 'milestone'
     | 'issue'
     | 'label'
-    | 'custom_field';
+    | 'custom_field'
+    | 'holiday_calendar'
+    | 'holiday';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

@@ -234,3 +234,20 @@ All under `/organizations/:orgId/issues`. Registered before `/:issueRef`, so `bu
 Codes added: `ISSUE_MERGED` (409), `MOVE_CHILD`, `SAME_PROJECT`, `MOVE_PEOPLE_CANNOT_SEE_TARGET`, `MERGE_INTO_SELF`, `MERGE_OTHER_PROJECT` (422), `MERGE_HAS_CHILDREN` (409), `CLONE_TOO_LARGE` (422), `PARENT_IN_TRASH` (409). The detail DTO gains `mergedInto` and `access.canClone|canMove|canMerge`.
 
 Activity actions added: `issue.cloned|moved|merged|restored|purged`. A worker job (`purge-trash`, daily) deletes issues that have been in the trash more than 30 days, and logs each as `issue.purged` with no actor.
+
+## Phase 10 holidays
+
+All under `/organizations/:orgId/holidays`. Reading needs only membership (`members.view`); writing needs `holidays.manage` (owner, admin). Another workspace's ids are 404.
+
+| Method and path | What |
+| --- | --- |
+| `GET /calendars` | Calendars, workspace first, with holiday counts |
+| `POST /calendars` | `{ name, teamId? }`. No `teamId` means the workspace calendar. 409 `HOLIDAY_CALENDAR_EXISTS` if that scope has one |
+| `PATCH /calendars/:calendarId` | Rename |
+| `DELETE /calendars/:calendarId` | Delete with its holidays |
+| `GET /calendars/:calendarId/holidays?year=` | `{ calendar, holidays }`, by date |
+| `POST /calendars/:calendarId/holidays` | `{ date, name, halfDay? }`. 409 `HOLIDAY_EXISTS` on a repeated date |
+| `POST /calendars/:calendarId/holidays/import` | `{ holidays: [...] }`, at most 400, all or nothing. Known dates are updated. Answer `{ created, updated, holidays }` |
+| `PATCH /holidays/:holidayId`, `DELETE /holidays/:holidayId` | Edit or remove |
+
+Codes: `HOLIDAY_CALENDAR_NOT_FOUND`, `HOLIDAY_NOT_FOUND` (404), `HOLIDAY_LIMIT` (409, 800 per calendar). Activity actions: `holiday_calendar.created|updated|deleted`, `holiday.created|updated|deleted|imported`.

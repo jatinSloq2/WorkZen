@@ -147,6 +147,13 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 - `issue_key_aliases`: `(organization_id, project_key, issue_number)` is **unique**, composite FK to the issue (`CASCADE`). Written when an issue moves. Old numbers are never reused, so an alias can never clash with a live key.
 - The purge job deletes issues whose `deleted_at` is older than 30 days. Children, links, labels, custom values and aliases go with them through the foreign keys.
 
+## Phase 10 holidays
+
+- `holiday_calendars`: one workspace calendar (`team_id` NULL, `scope_key = 'org'`) and at most one per team (`scope_key = team id`). `scope_key` exists because MySQL unique indexes allow many NULLs; with it the database itself enforces "one of each". Foreign keys: `(organization_id, team_id) -> teams`, cascade, so a team calendar goes with its team.
+- `holidays`: `date` is a calendar date with no time zone, `half_day` takes off half of that day. Unique `(calendar_id, date)`. Foreign key `(organization_id, calendar_id) -> holiday_calendars`, cascade.
+- A person's holidays are the workspace calendar plus the calendars of every team they belong to. When both list the same date the day is off once (the larger reduction wins; see the calculation).
+- Migration `20270201000000_holidays`.
+
 ## Deleting
 
 Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.

@@ -1,6 +1,7 @@
 export * from './api';
 export * from './auth';
 export * from './custom-fields';
+export * from './holidays';
 export * from './issue-ops';
 export * from './issues';
 export * from './organizations';

@@ -117,6 +117,9 @@ model Organization {
   // Phase 6
   customFields CustomFieldDefinition[]
 
+  // Phase 10
+  holidayCalendars HolidayCalendar[]
+
   @@map("organizations")
 }
 
@@ -241,6 +244,8 @@ model Team {
   department   Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   members      TeamMember[]
   projects     ProjectTeam[]
+  // Phase 10: the team's own holiday calendar, if it has one.
+  holidayCalendar HolidayCalendar?
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -763,4 +768,48 @@ model CustomFieldValueOption {
   @@id([valueId, optionId])
   @@index([organizationId, optionId])
   @@map("custom_field_value_options")
+}
+
+// Phase 10: holidays.
+//
+// One workspace-wide calendar (team_id NULL) and at most one per team. A person's holidays are
+// the workspace calendar plus the calendars of the teams they belong to. A team calendar is
+// deleted with its team: the composite key (organization_id, team_id) keeps it in one tenant.
+model HolidayCalendar {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  teamId         String?  @map("team_id") @db.Char(36)
+  /// "org" for the workspace calendar, otherwise the team id. Unique per workspace, so the
+  /// database itself allows one workspace calendar and one per team (NULLs would not).
+  scopeKey       String   @map("scope_key") @db.VarChar(36)
+  name           String   @db.VarChar(80)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?        @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Cascade)
+  holidays     Holiday[]
+
+  @@unique([organizationId, scopeKey])
+  @@unique([organizationId, teamId])
+  @@unique([organizationId, id])
+  @@map("holiday_calendars")
+}
+
+model Holiday {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  calendarId     String   @map("calendar_id") @db.Char(36)
+  date           DateTime @db.Date
+  name           String   @db.VarChar(120)
+  /// A half day takes off half of that day's hours, not all of them.
+  halfDay        Boolean  @default(false) @map("half_day")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  calendar HolidayCalendar @relation(fields: [organizationId, calendarId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([calendarId, date])
+  @@index([organizationId, date])
+  @@map("holidays")
 }

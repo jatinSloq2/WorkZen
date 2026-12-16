@@ -181,6 +181,15 @@ const table: Record<string, Record<Role, string>> = {
     employee: 'own',
     viewer: '-',
   },
+  // Phase 10: holidays are seen by everyone through `members.view`; only these two change them.
+  'holidays.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
   'billing.manage': {
     owner: 'all',
     admin: '-',

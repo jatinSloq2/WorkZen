@@ -44,9 +44,12 @@ Six fixed roles first; custom roles come later (Phase 14).
 | `custom_fields.manage` | all   | all   | -       | -         | -        | -      |
 | `issues.bulk`          | all   | all   | project | team      | own      | -      |
 | `issues.restore`       | all   | all   | project | -         | own      | -      |
+| `holidays.manage`      | all   | all   | -       | -         | -        | -      |
 | `billing.manage`       | all   | -     | -       | -         | -        | -      |
 
 The `custom_fields.manage`, `issues.bulk` and `issues.restore` rows are Phase 6 (v2 section 3). `issues.bulk` and `issues.restore` are checked for every single issue, never for the batch. Bulk: "project" means the project the caller owns, manages or belongs to; "team" means issues assigned to someone the caller leads, or their own; "own" means issues they reported or are assigned. Trash and restore: "project" is the same project rule; "own" means issues they reported or deleted.
+
+The `holidays.manage` row is Phase 10: everyone who can see people can read the holiday calendars (`members.view`); only owners and admins add, change, remove or import holidays.
 
 `members.view`, `ownership.transfer`, `audit.read` and (Phase 5) `labels.manage` are additions to the plan's table. `issues.create` also covers editing an issue's fields, labels, subtasks and links; see the issue rules below. In Phase 3 the plan's single "Manage teams: team lead, own team" row is split in two: `teams.manage` (what a team lead may do in a team they lead) and `teams.administer` (what only owners and admins may). The `departments.manage`, `people.manage`, `capacity.view` and `capacity.manage` rows are additions.
 

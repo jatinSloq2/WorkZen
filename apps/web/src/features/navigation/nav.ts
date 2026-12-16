@@ -2,6 +2,7 @@ import {
   BarChart3,
   CreditCard,
   FolderKanban,
+  CalendarDays,
   Gauge,
   Home,
   Inbox,
@@ -82,6 +83,7 @@ export const NAV_SECTIONS: NavSection[] = [
         enabled: true,
         permission: 'custom_fields.manage',
       },
+      { id: 'holidays', label: 'Holidays', icon: CalendarDays, path: '/settings/holidays', enabled: true },
       { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', enabled: true },
       {
         id: 'integrations',

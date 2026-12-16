@@ -204,6 +204,13 @@ export const ACTIVITY_ACTIONS = {
   'label.created': 'Created a label',
   'label.updated': 'Changed a label',
   'label.deleted': 'Deleted a label',
+  'holiday_calendar.created': 'Created a holiday calendar',
+  'holiday_calendar.updated': 'Renamed a holiday calendar',
+  'holiday_calendar.deleted': 'Deleted a holiday calendar',
+  'holiday.created': 'Added a holiday',
+  'holiday.updated': 'Changed a holiday',
+  'holiday.deleted': 'Removed a holiday',
+  'holiday.imported': 'Imported holidays',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 
