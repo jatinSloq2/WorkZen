@@ -127,6 +127,26 @@ Tables: `issue_types`, `workflows`, `issue_statuses`, `labels`, `issues`, `issue
 - **Links.** `issue_relationships` stores `blocks` (source blocks target) and `relates` (stored once, smaller id first). The service refuses self-links, duplicates, the same pair in reverse and blocking loops.
 - **Soft delete** is `issues.deleted_at`; every read filters it through `visibleIssues`.
 
+## Phase 6 custom fields
+
+Migration `20261218000000_custom_fields`. Every table has `organization_id` and composite foreign keys, so a row can never point at another workspace's field, issue or option.
+
+- `custom_field_definitions`: name, description, type, scope, `required`, `position`, `deleted_at` (soft delete). Name uniqueness among live fields is checked by the service, because a unique index cannot ignore deleted rows in MySQL.
+- `custom_field_options`: the options of a select field.
+- `custom_field_projects`: the projects of a field whose scope is `projects`.
+- `custom_field_values`: one row per issue and field, **unique on (issue_id, field_id)**. Typed columns `text_value`, `number_value` (DECIMAL 18,4), `date_value`, `bool_value`, `member_value_id` (single-column FK, `SET NULL`).
+- `custom_field_value_options`: the chosen options of a select value (one row for a single select, several for a multi select).
+- Deleting a field sets `deleted_at` and keeps the values; the purge endpoint deletes the definition and the values cascade.
+
+## Phase 6 bulk, move, merge and trash
+
+Migration `20261219000000_issue_bulk_move_merge_trash`.
+
+- `issues.deleted_by_id` (single-column FK, `SET NULL`) next to `deleted_at`. Deleting stamps the whole subtree with one timestamp, so a restore brings back exactly that set.
+- `issues.merged_into_id` and `merged_at`. The FK is composite `(organization_id, merged_into_id)` with `ON DELETE CASCADE`: a merged source follows its target if the target is ever purged. Merged issues are left out of lists, counts and progress.
+- `issue_key_aliases`: `(organization_id, project_key, issue_number)` is **unique**, composite FK to the issue (`CASCADE`). Written when an issue moves. Old numbers are never reused, so an alias can never clash with a live key.
+- The purge job deletes issues whose `deleted_at` is older than 30 days. Children, links, labels, custom values and aliases go with them through the foreign keys.
+
 ## Deleting
 
 Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.

@@ -1,5 +1,8 @@
 import type {
   AssignIssueInput,
+  BulkIssuesInput,
+  BulkResultDto,
+  CloneIssueInput,
   CreateIssueInput,
   CreateIssueLinkInput,
   CreateLabelInput,
@@ -7,9 +10,13 @@ import type {
   IssueListQuery,
   IssueMetaDto,
   IssueSummaryDto,
+  MergeIssueInput,
+  MoveIssueInput,
   LabelDto,
   Paginated,
   TransitionIssueInput,
+  TrashListQuery,
+  TrashedIssueDto,
   UpdateIssueInput,
   UpdateLabelInput,
 } from '@work/shared';
@@ -33,6 +40,7 @@ export type IssueQuery = Partial<
     | 'overdue'
     | 'topLevel'
     | 'parentId'
+    | 'cf'
     | 'sort'
     | 'order'
   >
@@ -59,6 +67,18 @@ export const issuesApi = {
     api<{ deleted: true }>(`${base(orgId)}/${ref}`, { method: 'DELETE' }),
   addLink: (orgId: string, ref: string, body: CreateIssueLinkInput) =>
     api<One>(`${base(orgId)}/${ref}/links`, { method: 'POST', body }).then(unwrap),
+  bulk: (orgId: string, body: BulkIssuesInput) =>
+    api<BulkResultDto>(`${base(orgId)}/bulk`, { method: 'POST', body }),
+  clone: (orgId: string, ref: string, body: Partial<CloneIssueInput>) =>
+    api<One>(`${base(orgId)}/${ref}/clone`, { method: 'POST', body }).then(unwrap),
+  move: (orgId: string, ref: string, body: MoveIssueInput) =>
+    api<One>(`${base(orgId)}/${ref}/move`, { method: 'POST', body }).then(unwrap),
+  merge: (orgId: string, ref: string, body: MergeIssueInput) =>
+    api<One>(`${base(orgId)}/${ref}/merge`, { method: 'POST', body }).then(unwrap),
+  trash: (orgId: string, query: Partial<Pick<TrashListQuery, 'page' | 'pageSize' | 'projectId'>>) =>
+    api<Paginated<TrashedIssueDto>>(`${base(orgId)}/trash${queryString(query)}`),
+  restore: (orgId: string, id: string) =>
+    api<One>(`${base(orgId)}/trash/${id}/restore`, { method: 'POST' }).then(unwrap),
   removeLink: (orgId: string, ref: string, linkId: string) =>
     api<One>(`${base(orgId)}/${ref}/links/${linkId}`, { method: 'DELETE' }).then(unwrap),
 };

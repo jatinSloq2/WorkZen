@@ -114,6 +114,9 @@ model Organization {
   workflows   Workflow[]
   labels      Label[]
 
+  // Phase 6
+  customFields CustomFieldDefinition[]
+
   @@map("organizations")
 }
 
@@ -144,7 +147,10 @@ model OrganizationMember {
   // person leaves the issue unassigned rather than deleting it.
   assignedIssues  Issue[] @relation("IssueAssignee")
   reportedIssues  Issue[] @relation("IssueReporter")
+  deletedIssues   Issue[] @relation("IssueDeletedBy")
   reviewingIssues Issue[] @relation("IssueReviewer")
+  // Phase 6: a person chosen in a "person" custom field.
+  customFieldValues CustomFieldValue[] @relation("CustomFieldPerson")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -375,6 +381,7 @@ model Project {
   teams        ProjectTeam[]
   milestones   Milestone[]
   issues       Issue[]
+  customFieldLinks CustomFieldProject[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -550,6 +557,11 @@ model Issue {
   dueDate        DateTime?     @map("due_date") @db.Date
   estimateHours  Decimal?      @map("estimate_hours") @db.Decimal(6, 2)
   deletedAt      DateTime?     @map("deleted_at")
+  /// Who moved it to the trash (Phase 6). Cleared if that person is removed.
+  deletedById    String?       @map("deleted_by_id") @db.Char(36)
+  /// Set when this issue was merged into another. It stays readable, with a link, but read-only.
+  mergedIntoId   String?       @map("merged_into_id") @db.Char(36)
+  mergedAt       DateTime?     @map("merged_at")
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
@@ -564,6 +576,11 @@ model Issue {
   labels   IssueLabel[]
   blocking IssueRelationship[] @relation("LinkSource")
   blockedBy IssueRelationship[] @relation("LinkTarget")
+  customValues CustomFieldValue[]
+  deletedBy    OrganizationMember? @relation("IssueDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  mergedInto   Issue?              @relation("IssueMerged", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Cascade)
+  mergedSources Issue[]            @relation("IssueMerged")
+  aliases      IssueKeyAlias[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -574,7 +591,26 @@ model Issue {
   @@index([organizationId, parentId])
   @@index([reporterId])
   @@index([reviewerId])
+  @@index([organizationId, deletedAt])
+  @@index([organizationId, mergedIntoId])
   @@map("issues")
+}
+
+/// An old key of an issue that was moved to another project (WEB-12 becomes API-7). Looking up
+/// the old key still finds the issue. Unique per workspace.
+model IssueKeyAlias {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  issueId        String   @map("issue_id") @db.Char(36)
+  projectKey     String   @map("project_key") @db.VarChar(10)
+  number         Int      @map("issue_number")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  issue Issue @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, projectKey, number])
+  @@index([organizationId, issueId])
+  @@map("issue_key_aliases")
 }
 
 model IssueLabel {
@@ -604,4 +640,127 @@ model IssueRelationship {
   @@unique([sourceId, targetId, type])
   @@index([organizationId, targetId])
   @@map("issue_relationships")
+}
+
+// Phase 6: custom fields.
+//
+// Definitions, options and values are data, so every workspace can track its own information
+// without a migration. Every table carries organization_id and every link is a composite key that
+// includes it, so the database refuses a value that reaches into another workspace. The one
+// exception is the optional person link, which follows the Phase 5 pattern: single column,
+// ON DELETE SET NULL.
+
+enum CustomFieldType {
+  text
+  number
+  date
+  single_select
+  multi_select
+  checkbox
+  person
+  link
+}
+
+/// "organization": every project. "projects": only the projects in custom_field_projects.
+enum CustomFieldScope {
+  organization
+  projects
+}
+
+model CustomFieldDefinition {
+  id             String           @id @default(uuid()) @db.Char(36)
+  organizationId String           @map("organization_id") @db.Char(36)
+  name           String           @db.VarChar(60)
+  description    String?          @db.VarChar(200)
+  /// Cannot change once created: the stored values depend on it.
+  type           CustomFieldType
+  scope          CustomFieldScope @default(organization)
+  required       Boolean          @default(false)
+  position       Int              @default(0)
+  /// Deleting hides the field and keeps its values until an admin purges it.
+  deletedAt      DateTime?        @map("deleted_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  options      CustomFieldOption[]
+  projects     CustomFieldProject[]
+  values       CustomFieldValue[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, deletedAt, position], map: "custom_field_defs_org_deleted_position_idx")
+  @@map("custom_field_definitions")
+}
+
+model CustomFieldOption {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  fieldId        String   @map("field_id") @db.Char(36)
+  label          String   @db.VarChar(60)
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  field      CustomFieldDefinition  @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
+  valueLinks CustomFieldValueOption[]
+
+  @@unique([organizationId, id])
+  @@unique([fieldId, label])
+  @@index([fieldId, position])
+  @@map("custom_field_options")
+}
+
+/// The projects a "projects" scoped field belongs to.
+model CustomFieldProject {
+  organizationId String @map("organization_id") @db.Char(36)
+  fieldId        String @map("field_id") @db.Char(36)
+  projectId      String @map("project_id") @db.Char(36)
+
+  field   CustomFieldDefinition @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
+  project Project               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([fieldId, projectId])
+  @@index([organizationId, projectId])
+  @@map("custom_field_projects")
+}
+
+/// One row per issue and field. The value lives in the column that matches the field's type;
+/// the others stay null. Selected options of a select field are in custom_field_value_options.
+model CustomFieldValue {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  issueId        String    @map("issue_id") @db.Char(36)
+  fieldId        String    @map("field_id") @db.Char(36)
+  /// text and link fields.
+  textValue      String?   @map("text_value") @db.Text
+  numberValue    Decimal?  @map("number_value") @db.Decimal(18, 4)
+  dateValue      DateTime? @map("date_value") @db.Date
+  boolValue      Boolean?  @map("bool_value")
+  /// person fields.
+  memberValueId  String?   @map("member_value_id") @db.Char(36)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  issue   Issue                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  field   CustomFieldDefinition @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
+  member  OrganizationMember?   @relation("CustomFieldPerson", fields: [memberValueId], references: [id], onDelete: SetNull)
+  options CustomFieldValueOption[]
+
+  @@unique([issueId, fieldId])
+  @@unique([organizationId, id])
+  @@index([organizationId, fieldId])
+  @@index([memberValueId])
+  @@map("custom_field_values")
+}
+
+model CustomFieldValueOption {
+  organizationId String @map("organization_id") @db.Char(36)
+  valueId        String @map("value_id") @db.Char(36)
+  optionId       String @map("option_id") @db.Char(36)
+
+  value  CustomFieldValue  @relation(fields: [organizationId, valueId], references: [organizationId, id], onDelete: Cascade)
+  option CustomFieldOption @relation(fields: [organizationId, optionId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([valueId, optionId])
+  @@index([organizationId, optionId])
+  @@map("custom_field_value_options")
 }

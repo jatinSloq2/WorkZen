@@ -19,34 +19,34 @@ Six fixed roles first; custom roles come later (Phase 14).
 
 `all` means everywhere in the workspace. The narrower scopes are applied by the modules that own those objects, in later phases. "-" means no access.
 
-| Permission             | Owner | Admin | Manager | Team lead | Employee | Viewer |
-| ---------------------- | ----- | ----- | ------- | --------- | -------- | ------ |
-| `org.settings`         | all   | all   | -       | -         | -        | -      |
-| `members.view`         | all   | all   | all     | all       | all      | all    |
-| `members.manage`       | all   | all   | -       | -         | -        | -      |
-| `ownership.transfer`   | all   | -     | -       | -         | -        | -      |
-| `audit.read`           | all   | all   | -       | -         | -        | -      |
-| `teams.manage`         | all   | all   | -       | team      | -        | -      |
-| `teams.administer`     | all   | all   | -       | -         | -        | -      |
-| `departments.manage`   | all   | all   | -       | -         | -        | -      |
-| `people.manage`        | all   | all   | -       | -         | -        | -      |
-| `capacity.view`        | all   | all   | all     | team      | self     | -      |
-| `capacity.manage`      | all   | all   | -       | team      | -        | -      |
-| `projects.create`      | all   | all   | all     | -         | -        | -      |
-| `projects.archive`     | all   | all   | own     | -         | -        | -      |
-| `projects.manage`      | all   | all   | own     | -         | -        | -      |
-| `issues.create`        | all   | all   | all     | all       | all      | -      |
-| `issues.assign`        | all   | all   | project | team      | self     | -      |
-| `labels.manage`        | all   | all   | all     | all       | -        | -      |
-| `work.approve`         | all   | all   | project | team      | reviewer | -      |
-| `reports.view`         | all   | all   | project | team      | own      | shared |
-| `workflows.manage`     | all   | all   | -       | -         | -        | -      |
-| `custom_fields.manage` | all   | all   | -       | -         | -        | -      |
-| `issues.bulk`          | all   | all   | project | team      | own      | -      |
-| `issues.restore`       | all   | all   | project | -         | own      | -      |
-| `billing.manage`       | all   | -     | -       | -         | -        | -      |
+| Permission           | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| -------------------- | ----- | ----- | ------- | --------- | -------- | ------ |
+| `org.settings`       | all   | all   | -       | -         | -        | -      |
+| `members.view`       | all   | all   | all     | all       | all      | all    |
+| `members.manage`     | all   | all   | -       | -         | -        | -      |
+| `ownership.transfer` | all   | -     | -       | -         | -        | -      |
+| `audit.read`         | all   | all   | -       | -         | -        | -      |
+| `teams.manage`       | all   | all   | -       | team      | -        | -      |
+| `teams.administer`   | all   | all   | -       | -         | -        | -      |
+| `departments.manage` | all   | all   | -       | -         | -        | -      |
+| `people.manage`      | all   | all   | -       | -         | -        | -      |
+| `capacity.view`      | all   | all   | all     | team      | self     | -      |
+| `capacity.manage`    | all   | all   | -       | team      | -        | -      |
+| `projects.create`    | all   | all   | all     | -         | -        | -      |
+| `projects.archive`   | all   | all   | own     | -         | -        | -      |
+| `projects.manage`    | all   | all   | own     | -         | -        | -      |
+| `issues.create`      | all   | all   | all     | all       | all      | -      |
+| `issues.assign`      | all   | all   | project | team      | self     | -      |
+| `labels.manage`      | all   | all   | all     | all       | -        | -      |
+| `work.approve`       | all   | all   | project | team      | reviewer | -      |
+| `reports.view`       | all   | all   | project | team      | own      | shared |
+| `workflows.manage`   | all   | all   | -       | -         | -        | -      |
+| `custom_fields.manage` | all | all   | -       | -         | -        | -      |
+| `issues.bulk`        | all   | all   | project | team      | own      | -      |
+| `issues.restore`     | all   | all   | project | -         | own      | -      |
+| `billing.manage`     | all   | -     | -       | -         | -        | -      |
 
-The `custom_fields.manage`, `issues.bulk` and `issues.restore` rows are Phase 6 (v2 section 3). `issues.bulk` and `issues.restore` are checked for every single issue, never for the batch. They are listed now; the routes arrive in later parts of Phase 6.
+The `custom_fields.manage`, `issues.bulk` and `issues.restore` rows are Phase 6 (v2 section 3). `issues.bulk` and `issues.restore` are checked for every single issue, never for the batch. Bulk: "project" means the project the caller owns, manages or belongs to; "team" means issues assigned to someone the caller leads, or their own; "own" means issues they reported or are assigned. Trash and restore: "project" is the same project rule; "own" means issues they reported or deleted.
 
 `members.view`, `ownership.transfer`, `audit.read` and (Phase 5) `labels.manage` are additions to the plan's table. `issues.create` also covers editing an issue's fields, labels, subtasks and links; see the issue rules below. In Phase 3 the plan's single "Manage teams: team lead, own team" row is split in two: `teams.manage` (what a team lead may do in a team they lead) and `teams.administer` (what only owners and admins may). The `departments.manage`, `people.manage`, `capacity.view` and `capacity.manage` rows are additions.
 

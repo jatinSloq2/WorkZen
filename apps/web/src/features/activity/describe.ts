@@ -94,6 +94,16 @@ export function describeActivity(a: ActivityDto): string {
       return `linked ${str(m.key)} to ${str((m.other as { key?: unknown } | null)?.key)}`;
     case 'issue.link_removed':
       return `removed a link from ${str(m.key)}`;
+    case 'issue.cloned':
+      return `cloned ${str(m.from)} as ${str(m.key)}`;
+    case 'issue.moved':
+      return `moved ${str(m.from)} to ${str(m.project)} as ${str(m.key)}`;
+    case 'issue.merged':
+      return `merged ${str(m.key)} into ${str((m.into as { key?: unknown } | null)?.key)}`;
+    case 'issue.restored':
+      return `restored ${str(m.key)}: ${str(m.title)} from the trash`;
+    case 'issue.purged':
+      return `permanently deleted ${str(m.key)}: ${str(m.title)} from the trash`;
     case 'label.created':
       return `created the label ${str(m.name)}`;
     case 'label.updated':

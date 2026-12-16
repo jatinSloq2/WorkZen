@@ -89,6 +89,7 @@ export function SubtasksPanel({ issue }: { issue: IssueDetailDto }) {
         <IssueFormDialog
           open={adding}
           onOpenChange={setAdding}
+          projectId={issue.project.id}
           parent={{ id: issue.id, key: issue.key, title: issue.title, isEpic }}
         />
       )}

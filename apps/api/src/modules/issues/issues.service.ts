@@ -8,6 +8,7 @@ import type {
   IssueLinkDto,
   IssueListQuery,
   IssueMetaDto,
+  IssueCustomValueDto,
   IssueRefDto,
   IssueSummaryDto,
   TransitionIssueInput,
@@ -31,6 +32,7 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as customFields from '../custom-fields/custom-fields.service';
 import { findMember } from '../members/members.repository';
 import * as projectsRepo from '../projects/projects.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
@@ -39,30 +41,30 @@ import * as repo from './issues.repository';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const notFound = () => new AppError(404, 'ISSUE_NOT_FOUND', 'Issue not found');
-const forbidden = (message = 'You do not have permission to do this') =>
+export const notFound = () => new AppError(404, 'ISSUE_NOT_FOUND', 'Issue not found');
+export const forbidden = (message = 'You do not have permission to do this') =>
   new AppError(403, 'FORBIDDEN', message);
-const archivedError = () =>
+export const archivedError = () =>
   new AppError(
     409,
     'PROJECT_ARCHIVED',
     'This issue’s project is archived. Restore the project to change it',
   );
 
-const dateOnly = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
-const toDate = (v: string | null | undefined) => (v ? new Date(`${v}T00:00:00.000Z`) : null);
+export const dateOnly = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+export const toDate = (v: string | null | undefined) => (v ? new Date(`${v}T00:00:00.000Z`) : null);
 
 /** The viewer's issue visibility filter. Reuse it in every later module that reads issues. */
 export const visibleTo = (ctx: OrgContext) =>
   repo.visibleIssues(ctx.membership.role, ctx.membership.id);
 
-const isOrgAdmin = (ctx: OrgContext) =>
+export const isOrgAdmin = (ctx: OrgContext) =>
   ctx.membership.role === 'owner' || ctx.membership.role === 'admin';
 
 type ProjectBrief = IssueRowProject;
 type IssueRowProject = repo.IssueRow['project'];
 
-const runsProject = (ctx: OrgContext, p: { ownerId: string | null; managerId: string | null }) =>
+export const runsProject = (ctx: OrgContext, p: { ownerId: string | null; managerId: string | null }) =>
   p.ownerId === ctx.membership.id || p.managerId === ctx.membership.id;
 
 // ---------- DTOs ----------
@@ -70,7 +72,12 @@ const runsProject = (ctx: OrgContext, p: { ownerId: string | null; managerId: st
 const person = (p: { id: string; user: { name: string } } | null) =>
   p ? { id: p.id, name: p.user.name } : null;
 
-function toSummary(row: repo.IssueRow, today: string, subtasksDone: number): IssueSummaryDto {
+export function toSummary(
+  row: repo.IssueRow,
+  today: string,
+  subtasksDone: number,
+  customValues: Record<string, IssueCustomValueDto> = {},
+): IssueSummaryDto {
   const due = dateOnly(row.dueDate);
   return {
     id: row.id,
@@ -92,6 +99,7 @@ function toSummary(row: repo.IssueRow, today: string, subtasksDone: number): Iss
     subtaskCount: row._count.subtasks,
     subtasksDone,
     progress: row._count.subtasks > 0 ? progressOf(subtasksDone, row._count.subtasks) : null,
+    customValues,
     overdue: due !== null && due < today && row.status.category !== 'done',
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -100,7 +108,7 @@ function toSummary(row: repo.IssueRow, today: string, subtasksDone: number): Iss
 
 type LinkedRow = Awaited<ReturnType<typeof repo.listLinks>>[number]['source'];
 
-const toRef = (i: LinkedRow): IssueRefDto => ({
+export const toRef = (i: LinkedRow): IssueRefDto => ({
   id: i.id,
   key: issueKey(i.project.key, i.number),
   title: i.title,
@@ -114,29 +122,43 @@ export function accessTo(ctx: OrgContext, row: repo.IssueRow): IssueAccessDto {
   const mayDelete =
     can(role, 'issues.create') &&
     (isOrgAdmin(ctx) || runsProject(ctx, row.project) || row.reporterId === ctx.membership.id);
+  // A merged issue is read-only: the work continues on the issue it was merged into.
+  const frozen = archived || row.mergedIntoId !== null;
   return {
-    canEdit: can(role, 'issues.create') && !archived,
-    canAssign: scope !== null && !archived,
+    canEdit: can(role, 'issues.create') && !frozen,
+    canAssign: scope !== null && !frozen,
     assignSelfOnly: scope === 'self',
     canDelete: mayDelete && !archived,
-    canTransition: can(role, 'issues.create') && !archived,
+    canTransition: can(role, 'issues.create') && !frozen,
+    canClone: can(role, 'issues.create') && !frozen,
+    canMove: mayDelete && !frozen && row.parentId === null,
+    canMerge: mayDelete && !frozen,
   };
 }
 
-async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDetailDto> {
+export async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDetailDto> {
   const { organization } = ctx;
   const visible = visibleTo(ctx);
   const today = todayIn(organization.timezone);
-  const [subtasks, links, parent, level] = await Promise.all([
+  const [subtasks, links, parent, level, mergedInto] = await Promise.all([
     repo.listSubtasks(organization.id, row.id, visible),
     repo.listLinks(organization.id, row.id, visible),
     row.parentId ? repo.findVisible(organization.id, { id: row.parentId }, visible) : null,
     row.parentId
       ? repo.chainUp(organization.id, row.parentId).then((chain) => chain.length + 1)
       : 1,
+    row.mergedIntoId
+      ? repo.findVisible(organization.id, { id: row.mergedIntoId }, visible)
+      : null,
   ]);
   // The children's own progress too: a story in an epic can have subtasks of its own.
-  const done = await repo.doneSubtasks([row.id, ...subtasks.map((s) => s.id)]);
+  const [done, values] = await Promise.all([
+    repo.doneSubtasks([row.id, ...subtasks.map((s) => s.id)]),
+    customFields.valuesFor(
+      organization.id,
+      [row, ...subtasks].map((r) => ({ id: r.id, projectId: r.projectId })),
+    ),
+  ]);
   const access = accessTo(ctx, row);
   const linkDtos: IssueLinkDto[] = links.map((l) => {
     const outgoing = l.sourceId === row.id;
@@ -145,7 +167,7 @@ async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDe
     return { id: l.id, type, issue: toRef(other) };
   });
   return {
-    ...toSummary(row, today, done.get(row.id) ?? 0),
+    ...toSummary(row, today, done.get(row.id) ?? 0, values.get(row.id)),
     description: row.description,
     parent: parent
       ? {
@@ -155,9 +177,17 @@ async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDe
           status: parent.status,
         }
       : null,
-    subtasks: subtasks.map((s) => toSummary(s, today, done.get(s.id) ?? 0)),
+    subtasks: subtasks.map((s) => toSummary(s, today, done.get(s.id) ?? 0, values.get(s.id))),
     links: linkDtos,
     projectArchived: row.project.archivedAt !== null,
+    mergedInto: mergedInto
+      ? {
+          id: mergedInto.id,
+          key: issueKey(mergedInto.project.key, mergedInto.number),
+          title: mergedInto.title,
+          status: mergedInto.status,
+        }
+      : null,
     level,
     canAddChildren:
       access.canEdit && level < MAX_HIERARCHY_DEPTH && row._count.subtasks < MAX_SUBTASKS,
@@ -168,25 +198,38 @@ async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<IssueDe
 // ---------- Finding an issue ----------
 
 /** Turns an id or a key such as "WZ-12" into a filter, or null when it is neither. */
-function refFilter(ref: string): Prisma.IssueWhereInput | null {
+export function refFilter(ref: string): Prisma.IssueWhereInput | null {
   if (UUID.test(ref)) return { id: ref };
   const parsed = parseIssueKey(ref);
   return parsed ? { number: parsed.number, project: { key: parsed.projectKey } } : null;
 }
 
 /** An issue the viewer cannot see answers exactly like one that does not exist. */
-async function loadVisible(ctx: OrgContext, ref: string) {
+export async function loadVisible(ctx: OrgContext, ref: string) {
   const where = refFilter(ref);
   if (!where) throw notFound();
   const row = await repo.findVisible(ctx.organization.id, where, visibleTo(ctx));
-  if (!row) throw notFound();
-  return row;
+  if (row) return row;
+  // The key of an issue that was moved to another project still finds it.
+  const parsed = UUID.test(ref) ? null : parseIssueKey(ref);
+  const alias = parsed
+    ? await repo.findAlias(ctx.organization.id, parsed.projectKey, parsed.number)
+    : null;
+  const moved = alias
+    ? await repo.findVisible(ctx.organization.id, { id: alias.issueId }, visibleTo(ctx))
+    : null;
+  if (!moved) throw notFound();
+  return moved;
 }
 
-async function loadForEdit(ctx: OrgContext, ref: string) {
+export const mergedError = () =>
+  new AppError(409, 'ISSUE_MERGED', 'This issue was merged into another one and is read-only');
+
+export async function loadForEdit(ctx: OrgContext, ref: string) {
   const row = await loadVisible(ctx, ref);
   if (!can(ctx.membership.role, 'issues.create')) throw forbidden();
   if (row.project.archivedAt) throw archivedError();
+  if (row.mergedIntoId) throw mergedError();
   return row;
 }
 
@@ -228,11 +271,14 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
   const today = todayIn(organization.timezone);
   const me = (v: string) => (v === 'me' ? membership.id : v);
   const keyed = query.q ? parseIssueKey(query.q) : null;
+  const customFilters = await customFields.filtersFor(organization.id, query.cf ?? []);
 
   const where: Prisma.IssueWhereInput = {
     AND: [
       { organizationId: organization.id },
       visibleTo(ctx),
+      // A merged issue lives on in the issue it was merged into.
+      { mergedIntoId: null },
       // Issues of an archived project stay out of workspace-wide lists, but show in that project.
       query.projectId ? { projectId: query.projectId } : { project: { archivedAt: null } },
       ...(query.q
@@ -266,6 +312,8 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
         : []),
       ...(query.topLevel === '1' ? [{ parentId: null }] : []),
       ...(query.parentId ? [{ parentId: query.parentId }] : []),
+      // Each cf=<fieldId>:<value> must hold; an unknown field or a bad value answers 422.
+      ...customFilters,
     ],
   };
   const { rows, total } = await repo.listIssues(
@@ -273,9 +321,15 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
     orderFor(query),
     skipTake(query.page, query.pageSize),
   );
-  const done = await repo.doneSubtasks(rows.filter((r) => r._count.subtasks > 0).map((r) => r.id));
+  const [done, values] = await Promise.all([
+    repo.doneSubtasks(rows.filter((r) => r._count.subtasks > 0).map((r) => r.id)),
+    customFields.valuesFor(
+      organization.id,
+      rows.map((r) => ({ id: r.id, projectId: r.projectId })),
+    ),
+  ]);
   return pageOf(
-    rows.map((r) => toSummary(r, today, done.get(r.id) ?? 0)),
+    rows.map((r) => toSummary(r, today, done.get(r.id) ?? 0, values.get(r.id))),
     total,
     query.page,
     query.pageSize,
@@ -284,14 +338,14 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
 
 // ---------- Checks shared by the writes ----------
 
-async function belongsToProject(ctx: OrgContext, project: ProjectBrief) {
+export async function belongsToProject(ctx: OrgContext, project: ProjectBrief) {
   if (runsProject(ctx, project)) return true;
   const via = await projectsRepo.belongingVia(ctx.organization.id, ctx.membership.id, [project.id]);
   return via.has(project.id);
 }
 
 /** Whether `member` can open the project. Someone who cannot see a private project cannot work in it. */
-const seesProject = async (organizationId: string, projectId: string, member: MemberBrief) =>
+export const seesProject = async (organizationId: string, projectId: string, member: MemberBrief) =>
   (await projectsRepo.findVisible(
     organizationId,
     projectId,
@@ -306,7 +360,7 @@ type MemberBrief = { id: string; role: string };
  * anyone; managers within projects they belong to; team leads within their own teams;
  * employees themselves only.
  */
-async function resolveAssignee(
+export async function resolveAssignee(
   ctx: OrgContext,
   project: ProjectBrief,
   targetId: string | null,
@@ -389,7 +443,7 @@ async function resolveReviewer(organizationId: string, projectId: string, review
   return member;
 }
 
-async function resolveLabels(organizationId: string, ids: string[]) {
+export async function resolveLabels(organizationId: string, ids: string[]) {
   const found = await repo.findLabelIds(organizationId, ids);
   if (found.length !== ids.length) {
     throw fieldError(422, 'VALIDATION_FAILED', 'labelIds', 'Choose labels from this workspace');
@@ -441,6 +495,7 @@ async function resolveParent(
   const { organization } = ctx;
   const parent = await repo.findVisible(organization.id, { id: parentId }, visibleTo(ctx));
   if (!parent) throw notFound();
+  if (parent.mergedIntoId) throw mergedError();
   if (opts.projectId && opts.projectId !== parent.projectId) {
     throw fieldError(
       422,
@@ -510,6 +565,9 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
     ? await resolveReviewer(organization.id, project.id, input.reviewerId)
     : null;
   const labelIds = await resolveLabels(organization.id, input.labelIds ?? []);
+  // Values are checked against the fields of this project, and every required field must be given.
+  const fieldValues = await customFields.prepare(ctx, project.id, input.customFields);
+  customFields.assertRequiredOnCreate(fieldValues);
 
   const id = await prisma.$transaction(async (tx) => {
     const number = await repo.nextIssueNumber(project.id, tx);
@@ -534,6 +592,7 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
       tx,
     );
     await repo.replaceLabels(organization.id, row.id, labelIds, tx);
+    await customFields.save(tx, organization.id, row.id, fieldValues);
     const key = issueKey(project.key, number);
     await audit.record(tx, {
       organizationId: organization.id,
@@ -638,12 +697,22 @@ export async function update(ctx: OrgContext, ref: string, input: UpdateIssueInp
   const labelsChanged =
     labelIds !== undefined && [...labelIds].sort().join(',') !== currentLabels.join(',');
   if (labelsChanged) changes.push('labels');
+  const fieldValues =
+    input.customFields !== undefined
+      ? await customFields.prepare(ctx, row.project.id, input.customFields)
+      : null;
+  if (fieldValues) {
+    // A required field may be changed but not emptied.
+    customFields.assertNotCleared(fieldValues);
+    if (fieldValues.changes.length > 0) changes.push('custom fields');
+  }
 
   if (changes.length > 0) {
     await prisma.$transaction(async (tx) => {
       // updatedAt moves even when only the labels changed.
       await repo.updateIssue(row.id, data, tx);
       if (labelsChanged) await repo.replaceLabels(organization.id, row.id, labelIds!, tx);
+      if (fieldValues) await customFields.save(tx, organization.id, row.id, fieldValues);
       await audit.record(tx, {
         organizationId: organization.id,
         actorId: user.id,
@@ -665,6 +734,7 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
   const { organization, user } = ctx;
   const row = await loadVisible(ctx, ref);
   if (row.project.archivedAt) throw archivedError();
+  if (row.mergedIntoId) throw mergedError();
   if (!scopeFor(ctx.membership.role, 'issues.assign')) throw forbidden();
 
   if (input.assigneeId === (row.assignee?.id ?? null)) return buildDetail(ctx, row);
@@ -699,8 +769,7 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
  * issue the caller has already loaded and may edit. Returns false when nothing changed.
  *
  * Today any status of the workspace workflow can be reached from any other. Phase 7 narrows that
- * with transition rules and status history, and Phase 6 part 2 adds the required-field check;
- * both belong here, so every route gets them.
+ * with transition rules and status history. Both belong here, so every route gets them.
  */
 export async function applyTransition(ctx: OrgContext, row: repo.IssueRow, statusId: string) {
   const { organization, user } = ctx;
@@ -722,6 +791,9 @@ export async function applyTransition(ctx: OrgContext, row: repo.IssueRow, statu
     }
   }
 
+  // Required custom fields must hold a value before the status can change.
+  await customFields.assertFilledForTransition(ctx, row.project.id, row.id);
+
   await prisma.$transaction(async (tx) => {
     await repo.updateIssue(row.id, { statusId: target.id }, tx);
     await audit.record(tx, {
@@ -742,13 +814,16 @@ export async function transition(ctx: OrgContext, ref: string, input: Transition
   return get(ctx, row.id);
 }
 
-export async function remove(ctx: OrgContext, ref: string) {
-  const { organization, user } = ctx;
-  const row = await loadVisible(ctx, ref);
+/**
+ * Moves an issue the caller has already loaded to the trash, with everything below it. The
+ * single and the bulk route both call this, so the permission rule lives in one place.
+ */
+export async function trashRow(ctx: OrgContext, row: repo.IssueRow) {
+  const { organization, user, membership } = ctx;
   if (row.project.archivedAt) throw archivedError();
   if (!accessTo(ctx, row).canDelete) throw forbidden();
   await prisma.$transaction(async (tx) => {
-    await repo.softDelete(organization.id, row.id, new Date(), tx);
+    const count = await repo.softDelete(organization.id, row.id, new Date(), membership.id, tx);
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,
@@ -759,16 +834,20 @@ export async function remove(ctx: OrgContext, ref: string) {
         key: issueKey(row.project.key, row.number),
         title: row.title,
         project: row.project.name,
-        subtasks: row._count.subtasks,
+        subtasks: count - 1,
       },
     });
   });
 }
 
+export async function remove(ctx: OrgContext, ref: string) {
+  await trashRow(ctx, await loadVisible(ctx, ref));
+}
+
 // ---------- Links ----------
 
 /** True when following "blocks" from `from` reaches `to`. Capped, so a huge chain cannot stall a request. */
-async function blocksChainReaches(organizationId: string, from: string, to: string) {
+export async function blocksChainReaches(organizationId: string, from: string, to: string) {
   const seen = new Set<string>([from]);
   let frontier = [from];
   while (frontier.length > 0 && seen.size < 1000) {

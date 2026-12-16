@@ -34,7 +34,7 @@ const summaryInclude = {
   reviewer: person,
   reporter: person,
   labels: { select: { label: { select: { id: true, name: true, color: true } } } },
-  _count: { select: { subtasks: { where: { deletedAt: null } } } },
+  _count: { select: { subtasks: { where: { deletedAt: null, mergedIntoId: null } } } },
 } satisfies Prisma.IssueInclude;
 
 export type IssueRow = Prisma.IssueGetPayload<{ include: typeof summaryInclude }>;
@@ -103,7 +103,7 @@ export const listSubtasks = (
   visible: Prisma.IssueWhereInput,
 ) =>
   prisma.issue.findMany({
-    where: { AND: [{ organizationId, parentId }, visible] },
+    where: { AND: [{ organizationId, parentId, mergedIntoId: null }, visible] },
     orderBy: [{ number: 'asc' }],
     include: summaryInclude,
   });
@@ -116,6 +116,7 @@ export async function doneSubtasks(parentIds: string[]) {
     where: {
       parentId: { in: parentIds },
       deletedAt: null,
+      mergedIntoId: null,
       status: { category: 'done' },
     },
     _count: { _all: true },
@@ -174,6 +175,7 @@ export const countOpenChildren = (organizationId: string, id: string, db: Db = p
       organizationId,
       parentId: id,
       deletedAt: null,
+      mergedIntoId: null,
       status: { category: { not: 'done' } },
     },
   });
@@ -185,12 +187,17 @@ export async function issueTotals(projectIds: string[]) {
   const [all, done] = await Promise.all([
     prisma.issue.groupBy({
       by: ['projectId'],
-      where: { projectId: { in: projectIds }, deletedAt: null },
+      where: { projectId: { in: projectIds }, deletedAt: null, mergedIntoId: null },
       _count: { _all: true },
     }),
     prisma.issue.groupBy({
       by: ['projectId'],
-      where: { projectId: { in: projectIds }, deletedAt: null, status: { category: 'done' } },
+      where: {
+        projectId: { in: projectIds },
+        deletedAt: null,
+        mergedIntoId: null,
+        status: { category: 'done' },
+      },
       _count: { _all: true },
     }),
   ]);
@@ -207,7 +214,12 @@ export const countOpenAssignedTo = (
   prisma.issue.count({
     where: {
       AND: [
-        { organizationId, assigneeId: membershipId, status: { category: { not: 'done' } } },
+        {
+          organizationId,
+          assigneeId: membershipId,
+          mergedIntoId: null,
+          status: { category: { not: 'done' } },
+        },
         { project: { archivedAt: null } },
         visible,
       ],
@@ -250,11 +262,136 @@ export const replaceLabels = async (
   }
 };
 
-/** Marks an issue and its subtasks deleted. Nothing is removed from the database. */
-export const softDelete = (organizationId: string, id: string, now: Date, db: Db) =>
-  db.issue.updateMany({
-    where: { organizationId, deletedAt: null, OR: [{ id }, { parentId: id }] },
-    data: { deletedAt: now },
+/** The issue and everything below it (not deleted yet), parents before children. */
+export async function subtreeIds(organizationId: string, id: string, db: Db, limit = 4) {
+  const ids = [id];
+  let frontier = [id];
+  for (let depth = 0; depth < limit && frontier.length > 0; depth += 1) {
+    const kids = await db.issue.findMany({
+      where: { organizationId, parentId: { in: frontier } },
+      select: { id: true },
+    });
+    frontier = kids.map((k) => k.id);
+    ids.push(...frontier);
+  }
+  return ids;
+}
+
+/**
+ * Moves an issue and all its descendants to the trash with one timestamp, so a restore can bring
+ * back exactly the set that went. Nothing is removed from the database. Returns how many rows.
+ */
+export async function softDelete(
+  organizationId: string,
+  id: string,
+  now: Date,
+  deletedById: string,
+  db: Db,
+) {
+  const ids = await subtreeIds(organizationId, id, db);
+  const res = await db.issue.updateMany({
+    where: { organizationId, deletedAt: null, id: { in: ids } },
+    data: { deletedAt: now, deletedById },
+  });
+  return res.count;
+}
+
+/** Brings back the issue and the descendants that went to the trash at the same moment. */
+export async function restoreSubtree(organizationId: string, id: string, deletedAt: Date, db: Db) {
+  const ids = await subtreeIds(organizationId, id, db);
+  const res = await db.issue.updateMany({
+    where: { organizationId, id: { in: ids }, deletedAt },
+    data: { deletedAt: null, deletedById: null },
+  });
+  return res.count;
+}
+
+// ---------- Trash ----------
+
+const trashInclude = {
+  ...summaryInclude,
+  deletedBy: person,
+  parent: {
+    select: {
+      id: true,
+      number: true,
+      title: true,
+      deletedAt: true,
+      project: { select: { key: true } },
+      status: { select: { id: true, name: true, category: true } },
+    },
+  },
+} satisfies Prisma.IssueInclude;
+export type TrashRow = Prisma.IssueGetPayload<{ include: typeof trashInclude }>;
+
+/** Deleted, not merged, in a project the viewer can see. The trash twin of `visibleIssues`. */
+export function visibleTrashed(role: string, membershipId: string): Prisma.IssueWhereInput {
+  return { deletedAt: { not: null }, mergedIntoId: null, project: visibleProjects(role, membershipId) };
+}
+
+/**
+ * The trash shows the issue that was deleted, not the children that went with it: an issue whose
+ * parent is live (it was deleted on its own) or that has no parent.
+ */
+export const trashRootsOnly: Prisma.IssueWhereInput = {
+  OR: [{ parentId: null }, { parent: { deletedAt: null } }],
+};
+
+export async function listTrash(
+  where: Prisma.IssueWhereInput,
+  paging: { skip: number; take: number },
+) {
+  const [rows, total] = await Promise.all([
+    prisma.issue.findMany({
+      where,
+      orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }],
+      include: trashInclude,
+      ...paging,
+    }),
+    prisma.issue.count({ where }),
+  ]);
+  return { rows, total };
+}
+
+export const findTrashed = (
+  organizationId: string,
+  id: string,
+  visible: Prisma.IssueWhereInput,
+  db: Db = prisma,
+) =>
+  db.issue.findFirst({
+    where: { AND: [{ organizationId, id }, visible] },
+    include: trashInclude,
+  });
+
+/** Deleted issues under a trashed root, for the "and N more" count. */
+export const countTrashedBelow = async (organizationId: string, ids: string[]) => {
+  const counts = new Map<string, number>();
+  for (const id of ids) {
+    counts.set(id, (await subtreeIds(organizationId, id, prisma)).length - 1);
+  }
+  return counts;
+};
+
+// ---------- Key aliases (moved issues) ----------
+
+export const findAlias = (organizationId: string, projectKey: string, number: number) =>
+  prisma.issueKeyAlias.findUnique({
+    where: { organizationId_projectKey_number: { organizationId, projectKey, number } },
+    select: { issueId: true },
+  });
+
+export const createAlias = (
+  data: { organizationId: string; issueId: string; projectKey: string; number: number },
+  db: Db,
+) => db.issueKeyAlias.create({ data });
+
+// ---------- Merge ----------
+
+/** Links of `from` that `to` does not have yet, as plain rows. */
+export const linksOf = (organizationId: string, issueId: string, db: Db = prisma) =>
+  db.issueRelationship.findMany({
+    where: { organizationId, OR: [{ sourceId: issueId }, { targetId: issueId }] },
   });
 
 // ---------- Links ----------
@@ -325,4 +462,34 @@ export const briefOf = (organizationId: string, id: string, db: Db = prisma) =>
   db.issue.findFirst({
     where: { id, organizationId },
     select: { id: true, number: true, title: true, project: { select: { key: true } } },
+  });
+
+// ---------- Clone ----------
+
+/** The live children of the given issues, with what a clone needs. Merged and deleted rows stay out. */
+export const childrenForClone = (organizationId: string, parentIds: string[], db: Db = prisma) =>
+  db.issue.findMany({
+    where: { organizationId, parentId: { in: parentIds }, deletedAt: null, mergedIntoId: null },
+    orderBy: [{ number: 'asc' }],
+    select: {
+      id: true,
+      parentId: true,
+      typeId: true,
+      title: true,
+      description: true,
+      priority: true,
+      reviewerId: true,
+      startDate: true,
+      dueDate: true,
+      estimateHours: true,
+      labels: { select: { labelId: true } },
+    },
+  });
+
+/** Every issue under `id` (deleted ones too) with the people on it, for a move. */
+export const subtreeMembers = async (organizationId: string, ids: string[], db: Db = prisma) =>
+  db.issue.findMany({
+    where: { organizationId, id: { in: ids } },
+    select: { id: true, number: true, assigneeId: true, reviewerId: true },
+    orderBy: [{ number: 'asc' }],
   });

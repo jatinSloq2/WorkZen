@@ -4,7 +4,7 @@ import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { createRedis } from '../lib/redis';
-import { purgeExpiredAuthRecords } from './cleanup';
+import { purgeExpiredAuthRecords, purgeTrashedIssues } from './cleanup';
 import { QUEUE_NAMES, type EmailJob } from './queues';
 
 const transport = nodemailer.createTransport({
@@ -31,11 +31,15 @@ async function main() {
 
   const maintenanceQueue = new Queue(QUEUE_NAMES.maintenance, { connection: createRedis() });
   await maintenanceQueue.upsertJobScheduler('purge-auth-records', { every: 24 * 60 * 60 * 1000 });
+  await maintenanceQueue.upsertJobScheduler('purge-trash', { every: 24 * 60 * 60 * 1000 });
   const maintenanceWorker = new Worker(
     QUEUE_NAMES.maintenance,
     async (job) => {
       if (job.name === 'purge-auth-records') {
         logger.info(await purgeExpiredAuthRecords(), 'Purged expired auth records');
+      }
+      if (job.name === 'purge-trash') {
+        logger.info(await purgeTrashedIssues(), 'Purged issues left in the trash');
       }
     },
     { connection: createRedis() },

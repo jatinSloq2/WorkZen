@@ -1,5 +1,26 @@
 # Changelog
 
+## Phase 6, parts 3 to 5: bulk actions, clone/move/merge, trash
+
+- **Bulk.** Tick issues in the list and change status, assignee, priority, labels or due date, move them, or send them to the trash. Up to 200 issues per request; each issue is checked on its own (visibility, `issues.bulk` scope, the normal rules) and the answer lists done, refused or failed per issue. Status changes use the same `applyTransition` as a single change.
+- **Clone.** New number in the same project; copies fields, labels and custom values, optionally the children (up to 100).
+- **Move.** Top-level issues move with their children, get new keys, and the old keys keep working through `issue_key_aliases` (the issue page redirects). Private targets are checked against the people on the issues.
+- **Merge.** The target survives and gets the links the caller can see; the source is read-only with a link and disappears from lists and progress. Comments and attachments will be copied when they exist (Phase 8).
+- **Trash.** Delete is now a soft delete of the whole subtree with `deleted_by`. New Trash screen, restore with number, links and children intact, and a daily worker job that purges after 30 days.
+- New migration `20261219000000_issue_bulk_move_merge_trash`. New activity actions `issue.cloned|moved|merged|restored|purged`.
+- Choices: merge works inside one project; a child cannot move alone; the trash shows only what the viewer could restore.
+
+## Phase 6, part 2: custom fields
+
+- Custom fields of eight types (text, number, date, single select, multi select, checkbox, person, link), for the whole workspace or chosen projects. Only owners and admins manage them (Settings > Custom fields).
+- Fields appear on the issue form, a Fields card on the issue page, optional list columns (remembered per browser) and a field filter on the issue list (`cf` query parameter).
+- Required fields are enforced on create, when clearing one, and on every status change.
+- Deleting a field hides it and keeps its values; an admin can purge it for good. Removing a select option clears it from issues.
+- Values live in typed columns, unique per (issue, field); all new tables carry `organization_id` with composite foreign keys.
+- New migration `20261218000000_custom_fields`. New activity actions `custom_field.created|updated|deleted|purged`.
+- The sidebar no longer marks Settings active on the Custom fields page.
+- Person filters in the list only offer "no one" for now; the API accepts a member id.
+
 ## Phase 6, part 1: epics and hierarchy
 
 - Epic issue type (every workspace gets it; the migration backfills existing ones). Issues now nest epic > story or task > subtask, at most three levels, enforced by the server on create and when re-parenting (`parentId` on `PATCH /issues/:id`). Loops, a second epic level and cross-project parents are refused.

@@ -30,6 +30,8 @@ import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { projectsApi } from '@/features/projects/api';
 import { ApiError } from '@/lib/api-client';
+import { FieldInput, isEmptyDraft, valueOf, type FieldDraft } from '@/features/custom-fields/field-input';
+import { useCustomFields } from '@/features/custom-fields/hooks';
 import { useMe } from '@/features/auth/hooks';
 import { issuesApi } from './api';
 import { AssigneeField } from './assignee-field';
@@ -90,11 +92,22 @@ export function IssueFormDialog({
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState('');
   const [estimate, setEstimate] = useState('');
+  const [fieldDrafts, setFieldDrafts] = useState<Record<string, FieldDraft>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string>();
   const [pending, setPending] = useState(false);
 
+  const chosenProject = projectId ?? (project || undefined);
+  const { fields: customFields } = useCustomFields(
+    organization.id,
+    chosenProject,
+    open && Boolean(chosenProject),
+  );
+
   function reset() {
+    setFieldDrafts({});
+    setFieldErrors({});
     setProject('');
     setTitle('');
     setDescription('');
@@ -116,7 +129,16 @@ export function IssueFormDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErrors({});
+    setFieldErrors({});
     setFormError(undefined);
+    const missing: Record<string, string> = {};
+    const customValues: Record<string, unknown> = {};
+    for (const f of customFields) {
+      const d = fieldDrafts[f.id] ?? null;
+      if (f.required && isEmptyDraft(d)) missing[f.id] = `${f.name} is required`;
+      const v = valueOf(f, d);
+      if (v !== null && !(f.type === 'checkbox' && v === false)) customValues[f.id] = v;
+    }
     const parsed = createIssueSchema.safeParse({
       projectId: parent ? undefined : (projectId ?? (project || undefined)),
       parentId: parent?.id,
@@ -129,11 +151,17 @@ export function IssueFormDialog({
       labelIds,
       dueDate: dueDate || null,
       estimateHours: estimate.trim() === '' ? null : Number(estimate),
+      customFields: customValues,
     });
     if (!parsed.success) {
       const next: Errors = {};
       for (const i of parsed.error.issues) next[String(i.path[0]) as keyof Errors] ??= i.message;
       setErrors(next);
+      setFieldErrors(missing);
+      return;
+    }
+    if (Object.keys(missing).length > 0) {
+      setFieldErrors(missing);
       return;
     }
     setPending(true);
@@ -147,8 +175,13 @@ export function IssueFormDialog({
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
         const next: Errors = {};
-        for (const [k, v] of Object.entries(err.fieldErrors)) next[k as keyof Errors] = v[0];
+        const cf: Record<string, string> = {};
+        for (const [k, v] of Object.entries(err.fieldErrors)) {
+          if (k.startsWith('customFields.')) cf[k.slice('customFields.'.length)] = v[0] ?? '';
+          else next[k as keyof Errors] = v[0];
+        }
         setErrors(next);
+        setFieldErrors(cf);
       } else {
         setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
       }
@@ -269,6 +302,19 @@ export function IssueFormDialog({
             <LabelsPicker value={labelIds} onChange={setLabelIds} />
             {errors.labelIds && <p className="text-[13px] text-danger">{errors.labelIds}</p>}
           </div>
+          {customFields.length > 0 && (
+            <div className="space-y-4 border-t border-border pt-4">
+              {customFields.map((f) => (
+                <FieldInput
+                  key={f.id}
+                  field={f}
+                  value={fieldDrafts[f.id] ?? (f.type === 'checkbox' ? false : f.type === 'multi_select' ? [] : null)}
+                  error={fieldErrors[f.id]}
+                  onChange={(v) => setFieldDrafts((d) => ({ ...d, [f.id]: v }))}
+                />
+              ))}
+            </div>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancel

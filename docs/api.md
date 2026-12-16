@@ -183,13 +183,54 @@ Mounted under `/organizations/:orgId/issues`. `:issueRef` is an issue id or a ke
 
 Phase 6 part 1 (epics and hierarchy):
 
-| Method and path                     | Permission      | Notes                                                                                                                                                                                                                |
-| ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /issues/:issueRef/transition` | `issues.create` | `{ statusId }`. Any status of the workflow for now (Phase 7 adds rules). Refuses `OPEN_CHILDREN` (409) when moving a parent to Done while a child is open, unless the project allows it. Writes `issue.transitioned` |
-| `PATCH /issues/:issueRef`           | `issues.create` | Now also `parentId` (id, or null to detach). `GET /issues` now also takes `parentId`                                                                                                                                 |
+| Method and path                      | Permission      | Notes |
+| ------------------------------------ | --------------- | ----- |
+| `POST /issues/:issueRef/transition`  | `issues.create` | `{ statusId }`. Any status of the workflow for now (Phase 7 adds rules). Refuses `OPEN_CHILDREN` (409) when moving a parent to Done while a child is open, unless the project allows it. Writes `issue.transitioned` |
+| `PATCH /issues/:issueRef`            | `issues.create` | Now also `parentId` (id, or null to detach). `GET /issues` now also takes `parentId` |
 
 The hierarchy is epic (type `Epic`, icon `epic`) > story or task > subtask: at most 3 levels (`HIERARCHY_TOO_DEEP`, 422), an epic is always top level (`EPIC_CANNOT_HAVE_PARENT`, 422), a child lives in its parent's project, and an issue cannot go under itself or its own descendants (`HIERARCHY_LOOP`, 422). Issues carry `progress` (`{ total, done, percent }` of direct children in a Done status, null without children), calculated on read. The detail also has `level` and `canAddChildren`. `PATCH /projects/:id` accepts `allowDoneWithOpenChildren`, for owners and admins only.
 
 Codes: `ISSUE_NOT_FOUND` (404), `PROJECT_ARCHIVED` (409), `SUBTASK_LIMIT` (409), `ASSIGNEE_NOT_ELIGIBLE`, `ASSIGNEE_CANNOT_SEE_PROJECT`, `REVIEWER_NOT_ELIGIBLE`, `REVIEWER_CANNOT_SEE_PROJECT` (422), `LINK_TO_SELF` (422), `LINK_EXISTS`, `LINK_CYCLE`, `LINK_LIMIT` (409), `LINK_NOT_FOUND` (404), `LABEL_NAME_TAKEN`, `LABEL_LIMIT` (409), `LABEL_NOT_FOUND` (404). Projects and the overview now also report issue counts (`issueCount`, `issuesDone`, `myOpenIssueCount`).
 
 Activity actions added: `issue.created|updated|assigned|deleted`, `issue.link_added|link_removed`, `label.created|updated|deleted`. `issue.assigned` records `from` and `to`, so earlier assignees stay in the log.
+
+## Custom fields (Phase 6, part 2)
+
+Mounted under `/organizations/:orgId/custom-fields`. Only owners and admins write; everyone with `members.view` reads the fields that apply to projects they can see (project ids they cannot see are left out, `valueCount` is `null`).
+
+| Method and path                             | Permission             | Notes |
+| ------------------------------------------- | ---------------------- | ----- |
+| `GET /custom-fields`                        | `members.view`         | `projectId` (only fields that apply to it), `state` (`active` default, or `deleted`, admins only see content). Returns `{ fields }` |
+| `POST /custom-fields`                       | `custom_fields.manage` | `{ name, description?, type, required?, scope (organization or projects), projectIds?, options? }`. Types: `text`, `number`, `date`, `single_select`, `multi_select`, `checkbox`, `person`, `link`. Max 50 live fields, 50 options |
+| `PATCH /custom-fields/:fieldId`             | `custom_fields.manage` | Name, description, required, scope, projectIds, options (`{ id?, label }[]` replaces the set; a missing option is removed with the values that chose it). The type never changes |
+| `DELETE /custom-fields/:fieldId`            | `custom_fields.manage` | Hides the field everywhere. Values are kept |
+| `POST /custom-fields/:fieldId/purge`        | `custom_fields.manage` | Only for a deleted field. Removes the field and all its values |
+| `GET /projects/:projectId/custom-fields`    | `members.view`         | Live fields for one project |
+
+Issues: `POST` and `PATCH /issues` take `customFields: { <fieldId>: value }`. `null` (or an empty text or list) clears a value. A value shows only while its field is live and applies to the issue's project. Issue summaries carry `customValues: { <fieldId>: { value, label } }`. `GET /issues` takes `cf=<fieldId>:<value>`, repeatable, at most 5, all must match: text is "contains", number and date take `eq:`, `gte:` or `lte:` before the value, a checkbox is `true` or `false`, a person is an id or `none`, selects take option ids joined by commas (any of them).
+
+Required fields are enforced on create, when a PATCH would empty one, and on every status change (`POST /issues/:ref/transition`). A checkbox cannot be required.
+
+Codes: `CUSTOM_FIELD_NOT_FOUND` (404), `CUSTOM_FIELD_NAME_TAKEN` (409, compared ignoring case among live fields), `CUSTOM_FIELD_LIMIT` (409), `CUSTOM_FIELD_OPTION_TAKEN` (409), `CUSTOM_FIELD_NOT_DELETED` (409, purge of a live field), `CUSTOM_FIELD_NOT_AVAILABLE` (422, the field does not apply to the issue's project), `CUSTOM_FIELD_REQUIRED` (422, errors keyed `customFields.<fieldId>`).
+
+Activity actions added: `custom_field.created|updated|deleted|purged`.
+
+## Bulk, clone, move, merge and trash (Phase 6, parts 3 to 5)
+
+All under `/organizations/:orgId/issues`. Registered before `/:issueRef`, so `bulk` and `trash` are never read as issue keys.
+
+| Method and path                      | Permission       | Notes |
+| ------------------------------------ | ---------------- | ----- |
+| `POST /issues/bulk`                  | `issues.bulk`    | `{ action, issueIds (1 to 200), ...value }`. Actions: `status` (`statusId`), `assignee` (`assigneeId` or null), `priority`, `labels` (`mode` add, remove or set, `labelIds`), `due_date` (`dueDate` or null), `move` (`projectId`), `delete` (to the trash) |
+| `POST /issues/:ref/clone`            | `issues.create`  | `{ title?, includeChildren? }`. New number, same project. Copies fields, labels and custom values, not assignee, links or comments. Starts in Backlog or To Do. Up to 100 issues with children |
+| `POST /issues/:ref/move`             | `issues.create`  | `{ projectId }`. Only a top-level issue; its children move with it. Everything gets a new key in the target; old keys stay in `issue_key_aliases`, so `GET /issues/OLD-5` still returns the issue (under its new key). The owner, admin, project owner or manager, or reporter may move |
+| `POST /issues/:ref/merge`            | `issues.create`  | `{ into }` (key or id). Same project only. The target survives and receives the links the caller can see. The source gets `mergedInto`, becomes read-only (`ISSUE_MERGED`, 409) and leaves lists, counts and progress. A source with children is refused |
+| `GET /issues/trash`                  | `issues.restore` | Deleted issues (roots only), newest first, with `deletedBy`, `childCount`, `daysLeft`. Owners and admins see all, managers their projects', employees their own (reported or deleted by them). Private projects stay hidden |
+| `POST /issues/trash/:issueId/restore`| `issues.restore` | Restores the issue and the children deleted with it. Keeps the number, comments and links. `PARENT_IN_TRASH` (409) while the parent is still in the trash |
+| `DELETE /issues/:ref`                | `issues.create`  | Now moves the issue and its whole subtree to the trash (`deleted_at`, `deleted_by_id`) |
+
+**Bulk answer.** Always HTTP 200 once the request itself is valid. `{ action, results: [{ issueId, key, outcome, code?, message? }], summary: { done, refused, failed } }`. Each issue is loaded with the caller's visibility (an unknown or hidden issue is `refused` with `ISSUE_NOT_FOUND` and `key: null`), then checked against the scope of `issues.bulk`, then goes through the same rules as a single change. `refused` is a rule or permission, `failed` an unexpected error that is logged and leaves that issue untouched. Items run one after another and are independent.
+
+Codes added: `ISSUE_MERGED` (409), `MOVE_CHILD`, `SAME_PROJECT`, `MOVE_PEOPLE_CANNOT_SEE_TARGET`, `MERGE_INTO_SELF`, `MERGE_OTHER_PROJECT` (422), `MERGE_HAS_CHILDREN` (409), `CLONE_TOO_LARGE` (422), `PARENT_IN_TRASH` (409). The detail DTO gains `mergedInto` and `access.canClone|canMove|canMerge`.
+
+Activity actions added: `issue.cloned|moved|merged|restored|purged`. A worker job (`purge-trash`, daily) deletes issues that have been in the trash more than 30 days, and logs each as `issue.purged` with no actor.

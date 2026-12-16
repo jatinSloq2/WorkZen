@@ -130,7 +130,16 @@ export function SidebarContent({
                   </p>
                   {items.map((item) => {
                     const href = workspacePath(current.slug, item.path);
-                    const active = item.path === '' ? pathname === href : pathname.startsWith(href);
+                    // "/settings" must not light up on "/settings/custom-fields", which has its own row.
+                    const active =
+                      item.path === ''
+                        ? pathname === href
+                        : pathname.startsWith(href) &&
+                          !items.some(
+                            (o) =>
+                              o.path.length > item.path.length &&
+                              pathname.startsWith(workspacePath(current.slug, o.path)),
+                          );
                     return (
                       <NavRow
                         key={item.id}

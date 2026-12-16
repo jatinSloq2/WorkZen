@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customFieldValuesInputSchema, type IssueCustomValueDto } from './custom-fields';
 import { dateOnlySchema, nullableText } from './people';
 import { PROJECT_PRIORITIES, PROJECT_PRIORITY_LABELS, type ProjectPriority } from './projects';
 import type { PersonRefDto } from './projects';
@@ -134,6 +135,8 @@ export const createIssueSchema = z
     dueDate: nullableDate,
     estimateHours: estimateSchema,
     labelIds: labelIdsSchema,
+    /** A value for each custom field, by field id. Required fields must be present. */
+    customFields: customFieldValuesInputSchema,
   })
   .refine((v) => v.projectId || v.parentId, {
     message: 'Choose a project',
@@ -156,6 +159,8 @@ export const updateIssueSchema = z
     estimateHours: estimateSchema,
     /** Replaces the whole set. */
     labelIds: labelIdsSchema,
+    /** Sets the fields named, by field id; null clears one. Fields left out are untouched. */
+    customFields: customFieldValuesInputSchema,
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: 'Change at least one field',
@@ -218,6 +223,11 @@ export const issueListQuerySchema = z.object({
   topLevel: z.enum(['1', '0']).optional(),
   /** The direct children of one issue, for example the stories of an epic. */
   parentId: z.string().uuid().optional(),
+  /** Custom-field filters, repeated: cf=<fieldId>:<value>. See customFilter(). */
+  cf: z
+    .union([z.string().max(300), z.array(z.string().max(300)).max(5)])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : Array.isArray(v) ? v : [v])),
   sort: z.enum(ISSUE_SORTS).default('updated'),
   order: z.enum(['asc', 'desc']).default('desc'),
 });
@@ -272,6 +282,8 @@ export type IssueSummaryDto = {
   subtasksDone: number;
   /** Null when the issue has no children. */
   progress: IssueProgressDto | null;
+  /** Non-empty custom field values by field id, for the fields that apply to this project. */
+  customValues: Record<string, IssueCustomValueDto>;
   /** Past its due date in the workspace time zone and not done. Never changes the status. */
   overdue: boolean;
   createdAt: string;
@@ -296,6 +308,12 @@ export type IssueAccessDto = {
   canDelete: boolean;
   /** Change the status. False when the project is archived. */
   canTransition: boolean;
+  /** Clone it into the same project. */
+  canClone: boolean;
+  /** Move it (with its children) to another project. Only a top-level issue moves. */
+  canMove: boolean;
+  /** Merge it into another issue of its project. */
+  canMerge: boolean;
 };
 
 export type IssueDetailDto = IssueSummaryDto & {
@@ -308,6 +326,8 @@ export type IssueDetailDto = IssueSummaryDto & {
   level: number;
   /** Editable, below the depth limit and under the child limit. */
   canAddChildren: boolean;
+  /** Set on an issue that was merged into another: read-only, with a link to the survivor. */
+  mergedInto: IssueRefDto | null;
   access: IssueAccessDto;
 };
 

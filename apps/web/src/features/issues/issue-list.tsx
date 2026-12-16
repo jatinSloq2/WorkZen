@@ -22,9 +22,19 @@ import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { formatDateOnly } from '@/lib/format';
+import { useCustomFields } from '@/features/custom-fields/hooks';
+import { FieldValue } from '@/features/custom-fields/field-value';
+import {
+  ColumnsPicker,
+  FieldFilters,
+  toQuery,
+  useVisibleFieldColumns,
+  type FieldFilter,
+} from '@/features/custom-fields/list-controls';
 import { issuesApi, type IssueQuery } from './api';
 import { IssuePriority as PriorityLabel, IssueStatusBadge, LabelChip, TypeIcon } from './badges';
 import { issuesKey, useIssueMeta } from './hooks';
+import { BulkBar } from './bulk-bar';
 import { IssueFormDialog } from './issue-form-dialog';
 import { LabelsDialog } from './labels-dialog';
 
@@ -59,8 +69,12 @@ export function IssueList({
   const [labelId, setLabelId] = useState('');
   const [topLevel, setTopLevel] = useState(false);
   const [managingLabels, setManagingLabels] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState<SortState>({ key: 'updated', order: 'desc' });
   const q = useDebouncedValue(search.trim());
+  const { fields: customFields } = useCustomFields(organization.id, fixed.projectId);
+  const [fieldFilters, setFieldFilters] = useState<FieldFilter[]>([]);
+  const [shownFieldIds, setShownFieldIds] = useVisibleFieldColumns(organization.id);
 
   const query: IssueQuery = {
     page,
@@ -74,6 +88,7 @@ export function IssueList({
     overdue: overdue ? '1' : undefined,
     labelId: labelId || undefined,
     topLevel: topLevel ? '1' : undefined,
+    cf: toQuery(fieldFilters),
     sort: sort.key as IssueQuery['sort'],
     order: sort.order,
   };
@@ -83,12 +98,49 @@ export function IssueList({
     placeholderData: keepPreviousData,
   });
   const filtered = Boolean(
-    q || category || priority || assignee || overdue || labelId || topLevel || !openOnly,
+    q || category || priority || assignee || overdue || labelId || topLevel || !openOnly || fieldFilters.length > 0,
   );
   const reset = () => setPage(1);
   const href = (i: IssueSummaryDto) => workspacePath(organization.slug, `/issues/${i.key}`);
 
+  const pageRows = issues.data?.items ?? [];
+  const canBulk = can('issues.bulk');
+  const allOnPage = pageRows.length > 0 && pageRows.every((i) => selected.includes(i.id));
+  const toggle = (id: string) =>
+    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+
   const columns: Column<IssueSummaryDto>[] = [
+    ...(canBulk
+      ? [
+          {
+            key: 'select',
+            header: (
+              <input
+                type="checkbox"
+                aria-label="Select all issues on this page"
+                className="size-4 rounded border-border"
+                checked={allOnPage}
+                onChange={(e) =>
+                  setSelected((cur) =>
+                    e.target.checked
+                      ? [...new Set([...cur, ...pageRows.map((i) => i.id)])]
+                      : cur.filter((id) => !pageRows.some((i) => i.id === id)),
+                  )
+                }
+              />
+            ),
+            cell: (i: IssueSummaryDto) => (
+              <input
+                type="checkbox"
+                aria-label={`Select ${i.key}`}
+                className="size-4 rounded border-border"
+                checked={selected.includes(i.id)}
+                onChange={() => toggle(i.id)}
+              />
+            ),
+          } satisfies Column<IssueSummaryDto>,
+        ]
+      : []),
     {
       key: 'title',
       header: 'Issue',
@@ -152,6 +204,20 @@ export function IssueList({
           <span className="text-[13px] text-muted-foreground">—</span>
         ),
     },
+    ...customFields
+      .filter((f) => shownFieldIds.includes(f.id))
+      .map(
+        (f): Column<IssueSummaryDto> => ({
+          key: `cf-${f.id}`,
+          header: f.name,
+          hideBelow: 'lg',
+          cell: (i) => (
+            <span className="text-[13px]">
+              <FieldValue type={f.type} stored={i.customValues[f.id]} />
+            </span>
+          ),
+        }),
+      ),
   ];
 
   const createButton = canCreateIn && can('issues.create') && (
@@ -258,7 +324,20 @@ export function IssueList({
         >
           Overdue
         </Button>
+        <FieldFilters
+          fields={customFields}
+          filters={fieldFilters}
+          onChange={(next) => {
+            setFieldFilters(next);
+            reset();
+          }}
+        />
         <span className="ml-auto flex gap-3">
+          <ColumnsPicker
+            fields={customFields}
+            value={shownFieldIds}
+            onChange={setShownFieldIds}
+          />
           {can('labels.manage') && (
             <Button variant="secondary" onClick={() => setManagingLabels(true)}>
               Manage labels
@@ -268,6 +347,9 @@ export function IssueList({
         </span>
       </div>
 
+      {canBulk && selected.length > 0 && (
+        <BulkBar ids={selected} onClear={() => setSelected([])} />
+      )}
       {issues.isError ? (
         <EmptyState
           title="We couldn’t load the issues"

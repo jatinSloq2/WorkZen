@@ -21,7 +21,8 @@ export type ActivityInput = {
     | 'project'
     | 'milestone'
     | 'issue'
-    | 'label';
+    | 'label'
+    | 'custom_field';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

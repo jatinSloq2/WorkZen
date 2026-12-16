@@ -88,7 +88,9 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
       managerId: manager?.id ?? null,
       ...(project.access.canChangeOwner && owner ? { ownerId: owner.id } : {}),
       // Only owners and admins may set it, so it is not sent for anyone else.
-      ...(project.access.canChangeOwner ? { allowDoneWithOpenChildren: allowDone === 'yes' } : {}),
+      ...(project.access.canChangeOwner
+        ? { allowDoneWithOpenChildren: allowDone === 'yes' }
+        : {}),
     });
     if (!parsed.success) {
       const next: Errors = {};

@@ -1,9 +1,14 @@
 import { Router } from 'express';
 import {
   assignIssueSchema,
+  bulkIssuesSchema,
+  cloneIssueSchema,
   createIssueLinkSchema,
   createIssueSchema,
   issueListQuerySchema,
+  mergeIssueSchema,
+  moveIssueSchema,
+  trashListQuerySchema,
   transitionIssueSchema,
   updateIssueSchema,
 } from '@work/shared';
@@ -26,6 +31,10 @@ export function createIssuesRouter() {
   r.get('/meta', requirePermission('members.view'), c.meta);
   r.get('/', requirePermission('members.view'), validateQuery(issueListQuerySchema), c.list);
   r.post('/', validateBody(createIssueSchema), edit, c.create);
+  // Registered before /:issueRef too: "bulk" and "trash" are not issue references.
+  r.post('/bulk', validateBody(bulkIssuesSchema), requirePermission('issues.bulk'), c.bulk);
+  r.get('/trash', requirePermission('issues.restore'), validateQuery(trashListQuerySchema), c.trash);
+  r.post('/trash/:issueId/restore', requirePermission('issues.restore'), c.restore);
   r.get('/:issueRef', requirePermission('members.view'), c.get);
   r.patch('/:issueRef', validateBody(updateIssueSchema), edit, c.update);
   // The assign rule depends on the target and the project, so the service applies it.
@@ -33,6 +42,9 @@ export function createIssuesRouter() {
   // Phase 6 keeps it minimal: any workflow status. Phase 7 adds the transition rules.
   r.post('/:issueRef/transition', validateBody(transitionIssueSchema), edit, c.transition);
   r.delete('/:issueRef', edit, c.remove);
+  r.post('/:issueRef/clone', validateBody(cloneIssueSchema), edit, c.clone);
+  r.post('/:issueRef/move', validateBody(moveIssueSchema), edit, c.move);
+  r.post('/:issueRef/merge', validateBody(mergeIssueSchema), edit, c.merge);
 
   r.post('/:issueRef/links', validateBody(createIssueLinkSchema), edit, c.addLink);
   r.delete('/:issueRef/links/:linkId', edit, c.removeLink);

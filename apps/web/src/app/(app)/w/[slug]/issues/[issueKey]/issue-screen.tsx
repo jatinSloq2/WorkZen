@@ -9,10 +9,10 @@ import {
   type IssuePriority,
   type UpdateIssueForm,
 } from '@work/shared';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Copy, FolderInput, GitMerge, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { BentoCard, BentoGrid } from '@/components/layout/bento';
 import { PageContainer } from '@/components/layout/page';
@@ -43,6 +43,8 @@ import { LabelsPicker } from '@/features/issues/labels-picker';
 import { LinksPanel } from '@/features/issues/links-panel';
 import { ParentField } from '@/features/issues/parent-field';
 import { SubtasksPanel } from '@/features/issues/subtasks-panel';
+import { CloneDialog, MergeDialog, MoveDialog } from '@/features/issues/transfer-dialogs';
+import { IssueFieldsCard } from '@/features/custom-fields/issue-fields-card';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { PersonField } from '@/features/projects/person-field';
@@ -83,10 +85,10 @@ export function IssueScreen() {
       </PageContainer>
     );
   }
-  return <IssueView issue={issue.data} />;
+  return <IssueView issue={issue.data} requestedRef={ref} />;
 }
 
-function IssueView({ issue }: { issue: IssueDetailDto }) {
+function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRef: string }) {
   const { organization } = useOrg();
   const router = useRouter();
   const cache = useIssueCache(organization.id);
@@ -102,6 +104,15 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [fieldError, setFieldError] = useState<Record<string, string>>({});
   const edit = issue.access.canEdit;
+  const [dialog, setDialog] = useState<'clone' | 'move' | 'merge' | null>(null);
+
+  // The old key of a moved issue still opens it. Show the address it lives at now.
+  useEffect(() => {
+    const isId = /^[0-9a-f]{8}-/i.test(requestedRef);
+    if (!isId && requestedRef.toUpperCase() !== issue.key.toUpperCase()) {
+      router.replace(workspacePath(organization.slug, `/issues/${issue.key}`));
+    }
+  }, [requestedRef, issue.key, organization.slug, router]);
 
   const update = useMutation({
     mutationFn: (body: UpdateIssueForm) =>
@@ -139,14 +150,13 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
   const transition = useMutation({
     mutationFn: (statusId: string) => issuesApi.transition(organization.id, issue.id, { statusId }),
     onSuccess: cache.set,
-    onError: (err) =>
-      toast.error(err instanceof ApiError ? err.message : 'Could not change status'),
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not change status'),
   });
   const remove = useMutation({
     mutationFn: () => issuesApi.remove(organization.id, issue.id),
     onSuccess: () => {
       cache.refresh();
-      toast.success(`${issue.key} deleted`);
+      toast.success(`${issue.key} moved to the trash`);
       router.push(
         issue.parent
           ? workspacePath(organization.slug, `/issues/${issue.parent.key}`)
@@ -224,7 +234,22 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
             <h1 className="min-w-0 text-[1.75rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
               {issue.title}
             </h1>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {issue.access.canClone && (
+                <Button variant="secondary" size="sm" onClick={() => setDialog('clone')}>
+                  <Copy className="size-4" aria-hidden /> Clone
+                </Button>
+              )}
+              {issue.access.canMove && (
+                <Button variant="secondary" size="sm" onClick={() => setDialog('move')}>
+                  <FolderInput className="size-4" aria-hidden /> Move
+                </Button>
+              )}
+              {issue.access.canMerge && (
+                <Button variant="secondary" size="sm" onClick={() => setDialog('merge')}>
+                  <GitMerge className="size-4" aria-hidden /> Merge
+                </Button>
+              )}
               {edit && (
                 <Button variant="secondary" size="sm" onClick={() => setEditingTitle(true)}>
                   <Pencil className="size-4" aria-hidden /> Edit title
@@ -244,6 +269,18 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
         )}
       </header>
 
+      {issue.mergedInto && (
+        <Alert variant="warning">
+          This issue was merged into{' '}
+          <Link
+            className="font-semibold underline"
+            href={workspacePath(organization.slug, `/issues/${issue.mergedInto.key}`)}
+          >
+            {issue.mergedInto.key}: {issue.mergedInto.title}
+          </Link>
+          . It is read-only; continue the work there.
+        </Alert>
+      )}
       {issue.projectArchived && (
         <Alert variant="warning">
           The project {issue.project.name} is archived, so this issue is read-only. Restore the
@@ -302,6 +339,7 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
                 </p>
               )}
             </BentoCard>
+            <IssueFieldsCard issue={issue} />
             <SubtasksPanel issue={issue} />
             <LinksPanel issue={issue} />
           </BentoGrid>
@@ -452,10 +490,11 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {issue.key}?</AlertDialogTitle>
+            <AlertDialogTitle>Move {issue.key} to the trash?</AlertDialogTitle>
             <AlertDialogDescription>
-              The issue{issue.subtaskCount > 0 ? ' and everything under it' : ''} will disappear
-              from every list. The activity log keeps a record, and the number is never reused.
+              The issue{issue.subtaskCount > 0 ? ' and everything under it' : ''} will disappear from every
+              list. It stays in the Trash for 30 days, where it can be restored with its number,
+              comments and links.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -468,12 +507,21 @@ function IssueView({ issue }: { issue: IssueDetailDto }) {
                 loading={remove.isPending}
                 onClick={() => remove.mutate()}
               >
-                Delete issue
+                Move to trash
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {dialog === 'clone' && (
+        <CloneDialog issue={issue} open onOpenChange={(o) => !o && setDialog(null)} />
+      )}
+      {dialog === 'move' && (
+        <MoveDialog issue={issue} open onOpenChange={(o) => !o && setDialog(null)} />
+      )}
+      {dialog === 'merge' && (
+        <MergeDialog issue={issue} open onOpenChange={(o) => !o && setDialog(null)} />
+      )}
     </PageContainer>
   );
 }
