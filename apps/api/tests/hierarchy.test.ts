@@ -106,7 +106,8 @@ describe('epics and depth', () => {
     const m = await meta(s);
     const epic = await make(s, { projectId: p.id, title: 'Epic', typeId: m.epic.id });
     const kids = [];
-    for (let i = 0; i < 4; i++) kids.push(await make(s, { parentId: epic.id, title: `Story ${i}` }));
+    for (let i = 0; i < 4; i++)
+      kids.push(await make(s, { parentId: epic.id, title: `Story ${i}` }));
     expect((await fetchIssue(s, epic.id)).progress).toEqual({ total: 4, done: 0, percent: 0 });
 
     for (const kid of kids.slice(0, 2)) {
@@ -127,9 +128,9 @@ describe('epics and depth', () => {
     await s.owner.delete(issues(s.org.id, `/${kids[3]!.id}`)).expect(200);
     expect((await fetchIssue(s, epic.id)).progress).toEqual({ total: 3, done: 2, percent: 67 });
     // Nothing is stored on the row for it.
-    expect(Object.keys(await prisma.issue.findFirstOrThrow({ where: { id: epic.id } }))).not.toContain(
-      'progress',
-    );
+    expect(
+      Object.keys(await prisma.issue.findFirstOrThrow({ where: { id: epic.id } })),
+    ).not.toContain('progress');
   });
 });
 
@@ -287,9 +288,11 @@ describe('private projects and other workspaces', () => {
     });
     expect(child.status).toBe(404);
 
-    const mine = (await s.employee.client
-      .post(issues(s.org.id), { projectId: open.id, title: 'Mine' })
-      .expect(201)).body.data.issue as Issue;
+    const mine = (
+      await s.employee.client
+        .post(issues(s.org.id), { projectId: open.id, title: 'Mine' })
+        .expect(201)
+    ).body.data.issue as Issue;
     const move = await s.employee.client.patch(issues(s.org.id, `/${mine.id}`), {
       parentId: secret.id,
     });
@@ -317,7 +320,9 @@ describe('private projects and other workspaces', () => {
     });
     expect(res.status).toBe(404);
 
-    const type = await prisma.issueType.findFirstOrThrow({ where: { organizationId: otherOrg.id } });
+    const type = await prisma.issueType.findFirstOrThrow({
+      where: { organizationId: otherOrg.id },
+    });
     const status = await prisma.issueStatus.findFirstOrThrow({
       where: { organizationId: otherOrg.id },
     });

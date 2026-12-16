@@ -41,7 +41,13 @@ export async function purgeTrashedIssues(now = new Date(), batchSize = 200) {
       where: { deletedAt: { lt: cutoff } },
       orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
       take: batchSize,
-      select: { id: true, organizationId: true, number: true, title: true, project: { select: { key: true } } },
+      select: {
+        id: true,
+        organizationId: true,
+        number: true,
+        title: true,
+        project: { select: { key: true } },
+      },
     });
     if (batch.length === 0) break;
     await prisma.$transaction(async (tx) => {

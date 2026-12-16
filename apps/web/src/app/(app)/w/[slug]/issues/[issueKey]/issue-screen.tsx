@@ -150,7 +150,8 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
   const transition = useMutation({
     mutationFn: (statusId: string) => issuesApi.transition(organization.id, issue.id, { statusId }),
     onSuccess: cache.set,
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not change status'),
+    onError: (err) =>
+      toast.error(err instanceof ApiError ? err.message : 'Could not change status'),
   });
   const remove = useMutation({
     mutationFn: () => issuesApi.remove(organization.id, issue.id),
@@ -492,9 +493,9 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
           <AlertDialogHeader>
             <AlertDialogTitle>Move {issue.key} to the trash?</AlertDialogTitle>
             <AlertDialogDescription>
-              The issue{issue.subtaskCount > 0 ? ' and everything under it' : ''} will disappear from every
-              list. It stays in the Trash for 30 days, where it can be restored with its number,
-              comments and links.
+              The issue{issue.subtaskCount > 0 ? ' and everything under it' : ''} will disappear
+              from every list. It stays in the Trash for 30 days, where it can be restored with its
+              number, comments and links.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

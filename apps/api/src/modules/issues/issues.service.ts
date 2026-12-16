@@ -64,8 +64,10 @@ export const isOrgAdmin = (ctx: OrgContext) =>
 type ProjectBrief = IssueRowProject;
 type IssueRowProject = repo.IssueRow['project'];
 
-export const runsProject = (ctx: OrgContext, p: { ownerId: string | null; managerId: string | null }) =>
-  p.ownerId === ctx.membership.id || p.managerId === ctx.membership.id;
+export const runsProject = (
+  ctx: OrgContext,
+  p: { ownerId: string | null; managerId: string | null },
+) => p.ownerId === ctx.membership.id || p.managerId === ctx.membership.id;
 
 // ---------- DTOs ----------
 
@@ -147,9 +149,7 @@ export async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<
     row.parentId
       ? repo.chainUp(organization.id, row.parentId).then((chain) => chain.length + 1)
       : 1,
-    row.mergedIntoId
-      ? repo.findVisible(organization.id, { id: row.mergedIntoId }, visible)
-      : null,
+    row.mergedIntoId ? repo.findVisible(organization.id, { id: row.mergedIntoId }, visible) : null,
   ]);
   // The children's own progress too: a story in an epic can have subtasks of its own.
   const [done, values] = await Promise.all([

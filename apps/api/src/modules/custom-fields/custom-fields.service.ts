@@ -64,7 +64,8 @@ async function toDtos(ctx: OrgContext, rows: Def[]) {
 export async function list(ctx: OrgContext, query: CustomFieldListQuery) {
   const { organization } = ctx;
   if (query.state === 'deleted') {
-    if (!isAdmin(ctx)) throw new AppError(403, 'FORBIDDEN', 'You do not have permission to do this');
+    if (!isAdmin(ctx))
+      throw new AppError(403, 'FORBIDDEN', 'You do not have permission to do this');
     return { fields: await toDtos(ctx, await repo.listDefinitions(organization.id, true)) };
   }
   if (query.projectId) {
@@ -93,14 +94,23 @@ async function assertProjects(organizationId: string, ids: string[]) {
 
 async function assertNameFree(organizationId: string, name: string, exceptId: string | null) {
   if (await repo.findLiveByName(organizationId, name, exceptId)) {
-    throw fieldError(409, 'CUSTOM_FIELD_NAME_TAKEN', 'name', 'A field with this name already exists');
+    throw fieldError(
+      409,
+      'CUSTOM_FIELD_NAME_TAKEN',
+      'name',
+      'A field with this name already exists',
+    );
   }
 }
 
 export async function create(ctx: OrgContext, input: CreateCustomFieldInput) {
   const { organization, user } = ctx;
   if ((await repo.countLive(organization.id)) >= MAX_CUSTOM_FIELDS) {
-    throw new AppError(409, 'CUSTOM_FIELD_LIMIT', `A workspace can have up to ${MAX_CUSTOM_FIELDS} fields`);
+    throw new AppError(
+      409,
+      'CUSTOM_FIELD_LIMIT',
+      `A workspace can have up to ${MAX_CUSTOM_FIELDS} fields`,
+    );
   }
   await assertNameFree(organization.id, input.name, null);
   const projectIds = input.scope === 'projects' ? input.projectIds : [];
@@ -144,14 +154,24 @@ export async function create(ctx: OrgContext, input: CreateCustomFieldInput) {
         action: 'custom_field.created',
         resourceType: 'custom_field',
         resourceId: field.id,
-        metadata: { name: field.name, type: field.type, scope: field.scope, required: field.required },
+        metadata: {
+          name: field.name,
+          type: field.type,
+          scope: field.scope,
+          required: field.required,
+        },
       });
       return field.id;
     });
     return toDto((await repo.findDefinition(organization.id, id))!, null, true);
   } catch (err) {
     if (isUniqueViolation(err)) {
-      throw fieldError(409, 'CUSTOM_FIELD_NAME_TAKEN', 'options', 'Each option needs a different label');
+      throw fieldError(
+        409,
+        'CUSTOM_FIELD_NAME_TAKEN',
+        'options',
+        'Each option needs a different label',
+      );
     }
     throw err;
   }
@@ -185,8 +205,7 @@ export async function update(ctx: OrgContext, fieldId: string, input: UpdateCust
 
   const scope = input.scope ?? row.scope;
   const projectIds = input.projectIds ?? row.projects.map((p) => p.projectId);
-  const projectsChanged =
-    input.scope !== undefined || input.projectIds !== undefined;
+  const projectsChanged = input.scope !== undefined || input.projectIds !== undefined;
   if (scope === 'projects' && projectIds.length === 0) {
     throw fieldError(422, 'VALIDATION_FAILED', 'projectIds', 'Choose at least one project');
   }
@@ -220,7 +239,10 @@ export async function update(ctx: OrgContext, fieldId: string, input: UpdateCust
     changes.push('scope');
   }
   if (projectsChanged) {
-    const before = row.projects.map((p) => p.projectId).sort().join(',');
+    const before = row.projects
+      .map((p) => p.projectId)
+      .sort()
+      .join(',');
     const after = (scope === 'projects' ? projectIds : []).slice().sort().join(',');
     if (before !== after) changes.push('projects');
   }
@@ -243,7 +265,12 @@ export async function update(ctx: OrgContext, fieldId: string, input: UpdateCust
       });
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw fieldError(409, 'CUSTOM_FIELD_OPTION_TAKEN', 'options', 'Each option needs a different label');
+        throw fieldError(
+          409,
+          'CUSTOM_FIELD_OPTION_TAKEN',
+          'options',
+          'Each option needs a different label',
+        );
       }
       throw err;
     }
@@ -295,7 +322,10 @@ export async function remove(ctx: OrgContext, fieldId: string) {
   const { organization, user } = ctx;
   const row = await loadLive(ctx, fieldId);
   await prisma.$transaction(async (tx) => {
-    await tx.customFieldDefinition.update({ where: { id: row.id }, data: { deletedAt: new Date() } });
+    await tx.customFieldDefinition.update({
+      where: { id: row.id },
+      data: { deletedAt: new Date() },
+    });
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,
@@ -316,7 +346,9 @@ export async function purge(ctx: OrgContext, fieldId: string) {
     throw new AppError(409, 'CUSTOM_FIELD_NOT_DELETED', 'Delete the field first, then purge it');
   }
   await prisma.$transaction(async (tx) => {
-    await tx.customFieldDefinition.deleteMany({ where: { id: row.id, organizationId: organization.id } });
+    await tx.customFieldDefinition.deleteMany({
+      where: { id: row.id, organizationId: organization.id },
+    });
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,
@@ -354,16 +386,26 @@ export async function prepare(
   for (const [fieldId, rawValue] of Object.entries(raw ?? {})) {
     const def = defs.find((d) => d.id === fieldId);
     if (!def) {
-      throw new AppError(422, 'CUSTOM_FIELD_NOT_AVAILABLE', 'A field does not apply to this project', {
-        [keyOf(fieldId)]: ['This field does not apply to this project'],
-      });
+      throw new AppError(
+        422,
+        'CUSTOM_FIELD_NOT_AVAILABLE',
+        'A field does not apply to this project',
+        {
+          [keyOf(fieldId)]: ['This field does not apply to this project'],
+        },
+      );
     }
     const parsed = parseCustomFieldValue(def.type, rawValue, new Set(def.options.map((o) => o.id)));
     if (!parsed.ok) throw fieldError(422, 'VALIDATION_FAILED', keyOf(def.id), parsed.message);
     if (def.type === 'person' && parsed.value !== null) {
       const member = await findMember(ctx.organization.id, parsed.value as string);
       if (!member) {
-        throw fieldError(422, 'VALIDATION_FAILED', keyOf(def.id), 'Choose someone from this workspace');
+        throw fieldError(
+          422,
+          'VALIDATION_FAILED',
+          keyOf(def.id),
+          'Choose someone from this workspace',
+        );
       }
     }
     changes.push({ def, value: parsed.value });
@@ -392,7 +434,11 @@ export function assertRequiredOnCreate(prepared: PreparedValues) {
 /** On update: a required field may be changed but not emptied. */
 export function assertNotCleared(prepared: PreparedValues) {
   const cleared = prepared.changes.filter((c) => c.value === null && c.def.required);
-  if (cleared.length > 0) throw requiredError(cleared.map((c) => c.def), 'cannot be empty');
+  if (cleared.length > 0)
+    throw requiredError(
+      cleared.map((c) => c.def),
+      'cannot be empty',
+    );
 }
 
 /** On transition: every required field that applies must already hold a value. */
@@ -579,7 +625,12 @@ export async function filtersFor(
 ): Promise<Prisma.IssueWhereInput[]> {
   if (cf.length === 0) return [];
   if (cf.length > MAX_CUSTOM_FILTERS) {
-    throw fieldError(422, 'VALIDATION_FAILED', 'cf', `Use at most ${MAX_CUSTOM_FILTERS} field filters`);
+    throw fieldError(
+      422,
+      'VALIDATION_FAILED',
+      'cf',
+      `Use at most ${MAX_CUSTOM_FILTERS} field filters`,
+    );
   }
   const defs = new Map((await repo.listDefinitions(organizationId, false)).map((d) => [d.id, d]));
   const bad = (message: string) => fieldError(422, 'VALIDATION_FAILED', 'cf', message);
@@ -607,15 +658,19 @@ export async function filtersFor(
         let value: number | Date;
         if (def.type === 'number') {
           value = Number(text);
-          if (text.trim() === '' || !Number.isFinite(value)) throw bad(`${def.name} needs a number`);
+          if (text.trim() === '' || !Number.isFinite(value))
+            throw bad(`${def.name} needs a number`);
         } else {
           if (!DATE.test(text) || Number.isNaN(Date.parse(text))) {
             throw bad(`${def.name} needs a date as YYYY-MM-DD`);
           }
           value = new Date(`${text}T00:00:00.000Z`);
         }
-        const cmp = op === 'gte' ? { gte: value } : op === 'lte' ? { lte: value } : { equals: value };
-        return has(def.type === 'number' ? { numberValue: cmp as never } : { dateValue: cmp as never });
+        const cmp =
+          op === 'gte' ? { gte: value } : op === 'lte' ? { lte: value } : { equals: value };
+        return has(
+          def.type === 'number' ? { numberValue: cmp as never } : { dateValue: cmp as never },
+        );
       }
       case 'checkbox': {
         if (rest !== 'true' && rest !== 'false') throw bad(`${def.name} is yes or no`);
@@ -626,7 +681,9 @@ export async function filtersFor(
       case 'person':
         if (rest === 'none') {
           return {
-            NOT: { customValues: { some: { organizationId, fieldId, memberValueId: { not: null } } } },
+            NOT: {
+              customValues: { some: { organizationId, fieldId, memberValueId: { not: null } } },
+            },
           };
         }
         return has({ memberValueId: rest });

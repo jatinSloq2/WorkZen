@@ -7,7 +7,10 @@ import {
   updateCustomFieldSchema,
 } from './custom-fields';
 
-const opts = new Set(['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']);
+const opts = new Set([
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+]);
 const [A, B] = [...opts] as [string, string];
 
 describe('parseCustomFieldValue', () => {
@@ -62,11 +65,18 @@ describe('parseCustomFieldValue', () => {
 describe('createCustomFieldSchema', () => {
   it('applies defaults', () => {
     const r = createCustomFieldSchema.parse({ name: 'Customer', type: 'text' });
-    expect(r).toMatchObject({ required: false, scope: 'organization', projectIds: [], options: [] });
+    expect(r).toMatchObject({
+      required: false,
+      scope: 'organization',
+      projectIds: [],
+      options: [],
+    });
   });
 
   it('needs options for selects and none for other types', () => {
-    expect(createCustomFieldSchema.safeParse({ name: 'A', type: 'single_select' }).success).toBe(false);
+    expect(createCustomFieldSchema.safeParse({ name: 'A', type: 'single_select' }).success).toBe(
+      false,
+    );
     expect(
       createCustomFieldSchema.safeParse({ name: 'A', type: 'single_select', options: ['x', 'X'] })
         .success,

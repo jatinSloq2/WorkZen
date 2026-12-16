@@ -26,7 +26,11 @@ export function createProjectsRouter() {
   r.post('/', validateBody(createProjectSchema), requirePermission('projects.create'), c.create);
   r.get('/:projectId', requirePermission('members.view'), c.get);
   r.patch('/:projectId', validateBody(updateProjectSchema), manage, c.update);
-  r.get('/:projectId/custom-fields', requirePermission('members.view'), customFields.listForProject);
+  r.get(
+    '/:projectId/custom-fields',
+    requirePermission('members.view'),
+    customFields.listForProject,
+  );
   r.post('/:projectId/archive', requirePermission('projects.archive'), c.archive);
   r.post('/:projectId/unarchive', requirePermission('projects.archive'), c.unarchive);
 

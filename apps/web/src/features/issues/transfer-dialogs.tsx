@@ -214,7 +214,12 @@ export function MergeDialog({ issue, open, onOpenChange }: Props) {
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={form.pending}>
               Cancel
             </Button>
-            <Button type="submit" variant="destructive" loading={form.pending} disabled={!into.trim()}>
+            <Button
+              type="submit"
+              variant="destructive"
+              loading={form.pending}
+              disabled={!into.trim()}
+            >
               Merge
             </Button>
           </DialogFooter>

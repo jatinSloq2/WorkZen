@@ -33,7 +33,12 @@ export function createIssuesRouter() {
   r.post('/', validateBody(createIssueSchema), edit, c.create);
   // Registered before /:issueRef too: "bulk" and "trash" are not issue references.
   r.post('/bulk', validateBody(bulkIssuesSchema), requirePermission('issues.bulk'), c.bulk);
-  r.get('/trash', requirePermission('issues.restore'), validateQuery(trashListQuerySchema), c.trash);
+  r.get(
+    '/trash',
+    requirePermission('issues.restore'),
+    validateQuery(trashListQuerySchema),
+    c.trash,
+  );
   r.post('/trash/:issueId/restore', requirePermission('issues.restore'), c.restore);
   r.get('/:issueRef', requirePermission('members.view'), c.get);
   r.patch('/:issueRef', validateBody(updateIssueSchema), edit, c.update);

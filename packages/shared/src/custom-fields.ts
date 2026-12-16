@@ -54,8 +54,7 @@ function validDate(text: string): boolean {
 }
 
 export type ParsedFieldValue =
-  | { ok: true; value: CustomFieldValue | null }
-  | { ok: false; message: string };
+  { ok: true; value: CustomFieldValue | null } | { ok: false; message: string };
 
 /**
  * Checks one value against a field's type and cleans it: text is trimmed, an empty string, an
@@ -181,16 +180,28 @@ export const createCustomFieldSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.scope === 'projects' && v.projectIds.length === 0) {
-      ctx.addIssue({ code: 'custom', path: ['projectIds'], message: 'Choose at least one project' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['projectIds'],
+        message: 'Choose at least one project',
+      });
     }
     if (isSelectType(v.type) && v.options.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['options'], message: 'Add at least one option' });
     }
     if (!isSelectType(v.type) && v.options.length > 0) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Only select fields have options' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['options'],
+        message: 'Only select fields have options',
+      });
     }
     if (hasDuplicates(v.options)) {
-      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Each option needs a different label' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['options'],
+        message: 'Each option needs a different label',
+      });
     }
     if (v.type === 'checkbox' && v.required) {
       ctx.addIssue({

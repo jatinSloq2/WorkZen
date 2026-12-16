@@ -51,7 +51,12 @@ export const findLiveByName = (
   db: Db = prisma,
 ) =>
   db.customFieldDefinition.findFirst({
-    where: { organizationId, deletedAt: null, name, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    where: {
+      organizationId,
+      deletedAt: null,
+      name,
+      ...(exceptId ? { id: { not: exceptId } } : {}),
+    },
     select: { id: true },
   });
 

@@ -32,7 +32,8 @@ describe('bulkIssuesSchema', () => {
     expect(bulkIssuesSchema.safeParse({ action: 'nope', issueIds: [id] }).success).toBe(false);
     expect(bulkIssuesSchema.safeParse({ action: 'delete', issueIds: ['x'] }).success).toBe(false);
     expect(
-      bulkIssuesSchema.safeParse({ action: 'due_date', issueIds: [id], dueDate: '2027-02-31' }).success,
+      bulkIssuesSchema.safeParse({ action: 'due_date', issueIds: [id], dueDate: '2027-02-31' })
+        .success,
     ).toBe(false);
   });
 });

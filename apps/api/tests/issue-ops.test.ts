@@ -75,7 +75,11 @@ describe('bulk actions', () => {
     const m = await meta(s);
     const ids = [a.id, b.id];
 
-    let res = await bulk(s, s.owner, { action: 'status', issueIds: ids, statusId: m.inProgress.id });
+    let res = await bulk(s, s.owner, {
+      action: 'status',
+      issueIds: ids,
+      statusId: m.inProgress.id,
+    });
     expect(res.status).toBe(200);
     expect((res.body.data as BulkResult).summary).toEqual({ done: 2, refused: 0, failed: 0 });
     expect((await fetchIssue(s, a.id)).status.id).toBe(m.inProgress.id);
@@ -110,9 +114,19 @@ describe('bulk actions', () => {
     const l2 = await prisma.label.create({
       data: { organizationId: s.org.id, name: 'two', color: '#112233' },
     });
-    await bulk(s, s.owner, { action: 'labels', issueIds: [a.id], mode: 'add', labelIds: [l1.id, l2.id] });
+    await bulk(s, s.owner, {
+      action: 'labels',
+      issueIds: [a.id],
+      mode: 'add',
+      labelIds: [l1.id, l2.id],
+    });
     expect((await fetchIssue(s, a.id)).labels).toHaveLength(2);
-    await bulk(s, s.owner, { action: 'labels', issueIds: [a.id], mode: 'remove', labelIds: [l1.id] });
+    await bulk(s, s.owner, {
+      action: 'labels',
+      issueIds: [a.id],
+      mode: 'remove',
+      labelIds: [l1.id],
+    });
     expect((await fetchIssue(s, a.id)).labels.map((l) => l.id)).toEqual([l2.id]);
     await bulk(s, s.owner, { action: 'labels', issueIds: [a.id], mode: 'set', labelIds: [l1.id] });
     expect((await fetchIssue(s, a.id)).labels.map((l) => l.id)).toEqual([l1.id]);
@@ -157,7 +171,8 @@ describe('bulk actions', () => {
     const p = await project(s, 'WEB');
     const a = await issue(s, p.id);
     expect(
-      (await bulk(s, s.viewer.client, { action: 'priority', issueIds: [a.id], priority: 'high' })).status,
+      (await bulk(s, s.viewer.client, { action: 'priority', issueIds: [a.id], priority: 'high' }))
+        .status,
     ).toBe(403);
     const many = Array.from({ length: 201 }, () => '3f1f4b3a-1c3d-4c8f-9a3e-0a0a0a0a0a0a');
     expect((await bulk(s, s.owner, { action: 'delete', issueIds: many })).status).toBe(422);
@@ -170,10 +185,12 @@ describe('bulk actions', () => {
     const secret = await issue(s, priv.id);
     const other = await signedInClient('other@example.com', 'Otto Other');
     const otherOrg = await createOrg(other, 'Other Co');
-    const op = (await other.post(`${base(otherOrg.id)}/projects`, { key: 'OTH', name: 'Other' }).expect(201))
-      .body.data.project as { id: string };
-    const foreign = (await other.post(`${base(otherOrg.id)}/issues`, { projectId: op.id, title: 'x' }).expect(201))
-      .body.data.issue as Issue;
+    const op = (
+      await other.post(`${base(otherOrg.id)}/projects`, { key: 'OTH', name: 'Other' }).expect(201)
+    ).body.data.project as { id: string };
+    const foreign = (
+      await other.post(`${base(otherOrg.id)}/issues`, { projectId: op.id, title: 'x' }).expect(201)
+    ).body.data.issue as Issue;
 
     const res = await bulk(s, s.employee.client, {
       action: 'delete',
@@ -230,7 +247,9 @@ describe('clone', () => {
       data: { organizationId: s.org.id, name: 'one', color: '#112233' },
     });
     const field = (
-      await s.owner.post(`${base(s.org.id)}/custom-fields`, { name: 'Customer', type: 'text' }).expect(201)
+      await s.owner
+        .post(`${base(s.org.id)}/custom-fields`, { name: 'Customer', type: 'text' })
+        .expect(201)
     ).body.data.field as { id: string };
     const orig = await issue(s, p.id, {
       title: 'Original',
@@ -261,7 +280,8 @@ describe('clone', () => {
       .post(issuesUrl(s, `/${epic.id}/clone`), { includeChildren: true, title: 'Epic 2' })
       .expect(201);
     const copy = res.body.data.issue as Issue;
-    const kids = (await s.owner.get(issuesUrl(s, `?parentId=${copy.id}`)).expect(200)).body.data.items;
+    const kids = (await s.owner.get(issuesUrl(s, `?parentId=${copy.id}`)).expect(200)).body.data
+      .items;
     expect(kids).toHaveLength(1);
     expect(kids[0].id).not.toBe(story.id);
     expect(await prisma.issue.count({ where: { organizationId: s.org.id } })).toBe(6);
@@ -361,16 +381,30 @@ describe('merge', () => {
     const target = await issue(s, p.id, { title: 'Keep' });
     const blocker = await issue(s, p.id, { title: 'Blocker' });
     const blocked = await issue(s, p.id, { title: 'Blocked' });
-    await s.owner.post(issuesUrl(s, `/${blocker.id}/links`), { issue: src.key, type: 'blocks' }).expect(201);
-    await s.owner.post(issuesUrl(s, `/${src.id}/links`), { issue: blocked.key, type: 'blocks' }).expect(201);
+    await s.owner
+      .post(issuesUrl(s, `/${blocker.id}/links`), { issue: src.key, type: 'blocks' })
+      .expect(201);
+    await s.owner
+      .post(issuesUrl(s, `/${src.id}/links`), { issue: blocked.key, type: 'blocks' })
+      .expect(201);
 
-    const res = await s.owner.post(issuesUrl(s, `/${src.id}/merge`), { into: target.key }).expect(200);
-    const kept = res.body.data.issue as Issue & { links: { type: string; issue: { id: string } }[] };
+    const res = await s.owner
+      .post(issuesUrl(s, `/${src.id}/merge`), { into: target.key })
+      .expect(200);
+    const kept = res.body.data.issue as Issue & {
+      links: { type: string; issue: { id: string } }[];
+    };
     expect(kept.id).toBe(target.id);
     expect(kept.links).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: 'blocked_by', issue: expect.objectContaining({ id: blocker.id }) }),
-        expect.objectContaining({ type: 'blocks', issue: expect.objectContaining({ id: blocked.id }) }),
+        expect.objectContaining({
+          type: 'blocked_by',
+          issue: expect.objectContaining({ id: blocker.id }),
+        }),
+        expect.objectContaining({
+          type: 'blocks',
+          issue: expect.objectContaining({ id: blocked.id }),
+        }),
       ]),
     );
 
@@ -400,9 +434,9 @@ describe('merge', () => {
     expect((await s.owner.post(issuesUrl(s, `/${x.id}/merge`), { into: y.key })).body.code).toBe(
       'MERGE_OTHER_PROJECT',
     );
-    expect((await s.owner.post(issuesUrl(s, `/${parent.id}/merge`), { into: x.key })).body.code).toBe(
-      'MERGE_HAS_CHILDREN',
-    );
+    expect(
+      (await s.owner.post(issuesUrl(s, `/${parent.id}/merge`), { into: x.key })).body.code,
+    ).toBe('MERGE_HAS_CHILDREN');
   });
 
   it('does not copy links to issues the caller cannot see, or merge into a hidden issue', async () => {
@@ -412,13 +446,19 @@ describe('merge', () => {
     const hidden = await issue(s, priv.id);
     const src = await issue(s, p.id, {}, s.employee.client);
     const target = await issue(s, p.id, {}, s.employee.client);
-    await s.owner.post(issuesUrl(s, `/${src.id}/links`), { issue: hidden.key, type: 'relates' }).expect(201);
-    await s.employee.client.post(issuesUrl(s, `/${src.id}/merge`), { into: target.key }).expect(200);
+    await s.owner
+      .post(issuesUrl(s, `/${src.id}/links`), { issue: hidden.key, type: 'relates' })
+      .expect(201);
+    await s.employee.client
+      .post(issuesUrl(s, `/${src.id}/merge`), { into: target.key })
+      .expect(200);
     const rows = await prisma.issueRelationship.count({
       where: { OR: [{ sourceId: target.id }, { targetId: target.id }] },
     });
     expect(rows).toBe(0);
-    const res = await s.employee.client.post(issuesUrl(s, `/${target.id}/merge`), { into: hidden.key });
+    const res = await s.employee.client.post(issuesUrl(s, `/${target.id}/merge`), {
+      into: hidden.key,
+    });
     expect(res.status).toBe(422);
   });
 });
@@ -431,7 +471,9 @@ describe('trash', () => {
     const epic = await issue(s, p.id, { typeId: m.epic.id });
     const kid = await issue(s, p.id, { parentId: epic.id });
     const other = await issue(s, p.id);
-    await s.owner.post(issuesUrl(s, `/${kid.id}/links`), { issue: other.key, type: 'relates' }).expect(201);
+    await s.owner
+      .post(issuesUrl(s, `/${kid.id}/links`), { issue: other.key, type: 'relates' })
+      .expect(201);
 
     await s.owner.delete(issuesUrl(s, `/${epic.id}`)).expect(200);
     expect((await s.owner.get(issuesUrl(s, `/${epic.id}`))).status).toBe(404);
@@ -439,22 +481,26 @@ describe('trash', () => {
 
     const trash = (await s.owner.get(issuesUrl(s, '/trash')).expect(200)).body.data;
     expect(trash.items).toHaveLength(1);
-    expect(trash.items[0]).toMatchObject({ id: epic.id, childCount: 1, daysLeft: 30, canRestore: true });
+    expect(trash.items[0]).toMatchObject({
+      id: epic.id,
+      childCount: 1,
+      daysLeft: 30,
+      canRestore: true,
+    });
     expect(trash.items[0].deletedBy.name).toBe('Olive Owner');
 
-    const restored = (await s.owner.post(issuesUrl(s, `/trash/${epic.id}/restore`)).expect(200)).body.data
-      .issue as Issue;
+    const restored = (await s.owner.post(issuesUrl(s, `/trash/${epic.id}/restore`)).expect(200))
+      .body.data.issue as Issue;
     expect(restored).toMatchObject({ id: epic.id, number: epic.number, key: epic.key });
     const back = await fetchIssue(s, kid.id);
     expect(back.number).toBe(kid.number);
-    const withLinks = (await s.owner.get(issuesUrl(s, `/${kid.id}`)).expect(200)).body.data.issue as {
+    const withLinks = (await s.owner.get(issuesUrl(s, `/${kid.id}`)).expect(200)).body.data
+      .issue as {
       links: unknown[];
     };
     expect(withLinks.links).toHaveLength(1);
     expect(await activityActions(s.org.id)).toContain('issue.restored');
-    expect(
-      (await s.owner.get(issuesUrl(s, '/trash')).expect(200)).body.data.items,
-    ).toHaveLength(0);
+    expect((await s.owner.get(issuesUrl(s, '/trash')).expect(200)).body.data.items).toHaveLength(0);
   });
 
   it('does not restore a child while its parent is in the trash', async () => {
@@ -480,7 +526,8 @@ describe('trash', () => {
     const mine = await issue(s, p.id, {}, s.employee.client);
     const theirs = await issue(s, p.id);
     const elsewhere = await issue(s, q.id);
-    for (const i of [mine, theirs, elsewhere]) await s.owner.delete(issuesUrl(s, `/${i.id}`)).expect(200);
+    for (const i of [mine, theirs, elsewhere])
+      await s.owner.delete(issuesUrl(s, `/${i.id}`)).expect(200);
 
     expect((await s.viewer.client.get(issuesUrl(s, '/trash'))).status).toBe(403);
     const ids = async (c: S['owner']) =>
@@ -490,8 +537,12 @@ describe('trash', () => {
     expect((await ids(s.owner)).sort()).toEqual([mine.id, theirs.id, elsewhere.id].sort());
     expect((await ids(s.manager.client)).sort()).toEqual([mine.id, theirs.id].sort());
     expect(await ids(s.employee.client)).toEqual([mine.id]);
-    expect((await s.employee.client.post(issuesUrl(s, `/trash/${theirs.id}/restore`))).status).toBe(404);
-    expect((await s.manager.client.post(issuesUrl(s, `/trash/${elsewhere.id}/restore`))).status).toBe(404);
+    expect((await s.employee.client.post(issuesUrl(s, `/trash/${theirs.id}/restore`))).status).toBe(
+      404,
+    );
+    expect(
+      (await s.manager.client.post(issuesUrl(s, `/trash/${elsewhere.id}/restore`))).status,
+    ).toBe(404);
     await s.employee.client.post(issuesUrl(s, `/trash/${mine.id}/restore`)).expect(200);
   });
 
@@ -500,8 +551,12 @@ describe('trash', () => {
     const priv = await project(s, 'PRV', { visibility: 'private' });
     const secret = await issue(s, priv.id, {}, s.owner);
     await s.owner.delete(issuesUrl(s, `/${secret.id}`)).expect(200);
-    expect((await s.employee.client.get(issuesUrl(s, '/trash')).expect(200)).body.data.items).toHaveLength(0);
-    expect((await s.employee.client.post(issuesUrl(s, `/trash/${secret.id}/restore`))).status).toBe(404);
+    expect(
+      (await s.employee.client.get(issuesUrl(s, '/trash')).expect(200)).body.data.items,
+    ).toHaveLength(0);
+    expect((await s.employee.client.post(issuesUrl(s, `/trash/${secret.id}/restore`))).status).toBe(
+      404,
+    );
   });
 
   it('purges after 30 days and not before', async () => {

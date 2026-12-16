@@ -326,7 +326,11 @@ export type TrashRow = Prisma.IssueGetPayload<{ include: typeof trashInclude }>;
 
 /** Deleted, not merged, in a project the viewer can see. The trash twin of `visibleIssues`. */
 export function visibleTrashed(role: string, membershipId: string): Prisma.IssueWhereInput {
-  return { deletedAt: { not: null }, mergedIntoId: null, project: visibleProjects(role, membershipId) };
+  return {
+    deletedAt: { not: null },
+    mergedIntoId: null,
+    project: visibleProjects(role, membershipId),
+  };
 }
 
 /**

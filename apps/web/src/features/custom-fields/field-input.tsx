@@ -15,7 +15,10 @@ import { cn } from '@/lib/utils';
 export type FieldDraft = string | boolean | string[] | { id: string; name: string } | null;
 
 /** The draft to start from, given a value already stored on the issue. */
-export function draftOf(field: CustomFieldDto, stored: IssueCustomValueDto | undefined): FieldDraft {
+export function draftOf(
+  field: CustomFieldDto,
+  stored: IssueCustomValueDto | undefined,
+): FieldDraft {
   if (!stored) return field.type === 'checkbox' ? false : field.type === 'multi_select' ? [] : null;
   switch (field.type) {
     case 'number':
@@ -157,7 +160,9 @@ export function FieldInput({
                   key={o.id}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => onChange(on ? chosen.filter((x) => x !== o.id) : [...chosen, o.id])}
+                  onClick={() =>
+                    onChange(on ? chosen.filter((x) => x !== o.id) : [...chosen, o.id])
+                  }
                   className={cn(
                     'rounded-full border px-2.5 py-1 text-[13px] transition-colors',
                     on

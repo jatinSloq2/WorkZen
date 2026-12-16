@@ -27,13 +27,14 @@ async function mayBulk(ctx: OrgContext, row: repo.IssueRow) {
     case 'all':
       return true;
     case 'project':
-      return issues.runsProject(ctx, row.project) || (await issues.belongsToProject(ctx, row.project));
+      return (
+        issues.runsProject(ctx, row.project) || (await issues.belongsToProject(ctx, row.project))
+      );
     case 'team':
       return (
         row.assignee?.id === me ||
         row.reporter?.id === me ||
-        (row.assignee !== null &&
-          (await leadsATeamWith(ctx.organization.id, me, row.assignee.id)))
+        (row.assignee !== null && (await leadsATeamWith(ctx.organization.id, me, row.assignee.id)))
       );
     case 'own':
     case 'self':
@@ -60,7 +61,12 @@ async function updateFields(
       action: 'issue.updated',
       resourceType: 'issue',
       resourceId: row.id,
-      metadata: { key: issueKey(row.project.key, row.number), title: row.title, fields, bulk: true },
+      metadata: {
+        key: issueKey(row.project.key, row.number),
+        title: row.title,
+        fields,
+        bulk: true,
+      },
     });
   });
 }
@@ -128,7 +134,12 @@ async function applyOne(ctx: OrgContext, row: repo.IssueRow, input: BulkIssuesIn
       if (!mayEdit) throw issues.forbidden();
       const start = issues.dateOnly(row.startDate);
       if (input.dueDate && start && input.dueDate < start) {
-        throw fieldError(422, 'VALIDATION_FAILED', 'dueDate', 'The due date is before the start date');
+        throw fieldError(
+          422,
+          'VALIDATION_FAILED',
+          'dueDate',
+          'The due date is before the start date',
+        );
       }
       if (input.dueDate === issues.dateOnly(row.dueDate)) return;
       await updateFields(ctx, row, ['due date'], { dueDate: issues.toDate(input.dueDate) });

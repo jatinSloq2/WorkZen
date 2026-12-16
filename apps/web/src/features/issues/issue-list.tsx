@@ -98,7 +98,15 @@ export function IssueList({
     placeholderData: keepPreviousData,
   });
   const filtered = Boolean(
-    q || category || priority || assignee || overdue || labelId || topLevel || !openOnly || fieldFilters.length > 0,
+    q ||
+    category ||
+    priority ||
+    assignee ||
+    overdue ||
+    labelId ||
+    topLevel ||
+    !openOnly ||
+    fieldFilters.length > 0,
   );
   const reset = () => setPage(1);
   const href = (i: IssueSummaryDto) => workspacePath(organization.slug, `/issues/${i.key}`);
@@ -206,18 +214,16 @@ export function IssueList({
     },
     ...customFields
       .filter((f) => shownFieldIds.includes(f.id))
-      .map(
-        (f): Column<IssueSummaryDto> => ({
-          key: `cf-${f.id}`,
-          header: f.name,
-          hideBelow: 'lg',
-          cell: (i) => (
-            <span className="text-[13px]">
-              <FieldValue type={f.type} stored={i.customValues[f.id]} />
-            </span>
-          ),
-        }),
-      ),
+      .map((f): Column<IssueSummaryDto> => ({
+        key: `cf-${f.id}`,
+        header: f.name,
+        hideBelow: 'lg',
+        cell: (i) => (
+          <span className="text-[13px]">
+            <FieldValue type={f.type} stored={i.customValues[f.id]} />
+          </span>
+        ),
+      })),
   ];
 
   const createButton = canCreateIn && can('issues.create') && (
@@ -333,11 +339,7 @@ export function IssueList({
           }}
         />
         <span className="ml-auto flex gap-3">
-          <ColumnsPicker
-            fields={customFields}
-            value={shownFieldIds}
-            onChange={setShownFieldIds}
-          />
+          <ColumnsPicker fields={customFields} value={shownFieldIds} onChange={setShownFieldIds} />
           {can('labels.manage') && (
             <Button variant="secondary" onClick={() => setManagingLabels(true)}>
               Manage labels
@@ -347,9 +349,7 @@ export function IssueList({
         </span>
       </div>
 
-      {canBulk && selected.length > 0 && (
-        <BulkBar ids={selected} onClear={() => setSelected([])} />
-      )}
+      {canBulk && selected.length > 0 && <BulkBar ids={selected} onClear={() => setSelected([])} />}
       {issues.isError ? (
         <EmptyState
           title="We couldn’t load the issues"

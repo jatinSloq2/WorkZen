@@ -80,7 +80,12 @@ export type BulkResultDto = {
 
 export const cloneIssueSchema = z.object({
   /** Defaults to the original title. */
-  title: z.string().trim().min(1, 'Enter a title').max(200, 'Use 200 characters or fewer').optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1, 'Enter a title')
+    .max(200, 'Use 200 characters or fewer')
+    .optional(),
   /** Also clone the children (and theirs), up to MAX_CLONE_SUBTREE issues. */
   includeChildren: z.boolean().default(false),
 });

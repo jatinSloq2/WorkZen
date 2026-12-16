@@ -36,13 +36,7 @@ import { useIssueCache, useIssueMeta } from './hooks';
  * Appears above the list while issues are ticked. One action for all of them; the server checks
  * each issue by itself, so a result dialog lists what was done, refused or failed.
  */
-export function BulkBar({
-  ids,
-  onClear,
-}: {
-  ids: string[];
-  onClear: () => void;
-}) {
+export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }) {
   const { organization } = useOrg();
   const cache = useIssueCache(organization.id);
   const meta = useIssueMeta(organization.id);
@@ -212,7 +206,9 @@ export function BulkBar({
             size="sm"
             disabled={!payload}
             loading={run.isPending}
-            onClick={() => (action === 'delete' ? setConfirming(true) : payload && run.mutate(payload))}
+            onClick={() =>
+              action === 'delete' ? setConfirming(true) : payload && run.mutate(payload)
+            }
           >
             Apply
           </Button>
@@ -271,7 +267,13 @@ export function BulkBar({
               {result?.results.map((r) => (
                 <li key={r.issueId} className="flex flex-wrap items-center gap-2">
                   <Badge
-                    tone={r.outcome === 'done' ? 'success' : r.outcome === 'refused' ? 'warning' : 'danger'}
+                    tone={
+                      r.outcome === 'done'
+                        ? 'success'
+                        : r.outcome === 'refused'
+                          ? 'warning'
+                          : 'danger'
+                    }
                   >
                     {r.outcome}
                   </Badge>

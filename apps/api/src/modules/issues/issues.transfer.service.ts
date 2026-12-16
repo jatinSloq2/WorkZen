@@ -1,6 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import type { CloneIssueInput, MergeIssueInput } from '@work/shared';
-import { MAX_CLONE_SUBTREE, MAX_ISSUE_LINKS, MAX_SUBTASKS, STARTING_CATEGORIES, issueKey } from '@work/shared';
+import {
+  MAX_CLONE_SUBTREE,
+  MAX_ISSUE_LINKS,
+  MAX_SUBTASKS,
+  STARTING_CATEGORIES,
+  issueKey,
+} from '@work/shared';
 import { AppError, fieldError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
@@ -59,7 +65,8 @@ export async function clone(ctx: OrgContext, ref: string, input: CloneIssueInput
 
   const statuses = await repo.listDefaultStatuses(organization.id);
   const start = statuses.find((s) => STARTING_CATEGORIES.includes(s.category));
-  if (!start) throw new AppError(500, 'ISSUE_SETUP_MISSING', 'This workspace has no workflow set up');
+  if (!start)
+    throw new AppError(500, 'ISSUE_SETUP_MISSING', 'This workspace has no workflow set up');
 
   const newId = await prisma.$transaction(async (tx) => {
     const make = async (
@@ -310,9 +317,13 @@ export async function merge(ctx: OrgContext, ref: string, input: MergeIssueInput
       const exists =
         (await repo.findExistingLink(organization.id, sourceId, targetId, l.type, tx)) !== null ||
         (l.type === 'blocks' &&
-          (await repo.findExistingLink(organization.id, targetId, sourceId, 'blocks', tx)) !== null);
+          (await repo.findExistingLink(organization.id, targetId, sourceId, 'blocks', tx)) !==
+            null);
       if (exists) continue;
-      if (l.type === 'blocks' && (await issues.blocksChainReaches(organization.id, targetId, sourceId))) {
+      if (
+        l.type === 'blocks' &&
+        (await issues.blocksChainReaches(organization.id, targetId, sourceId))
+      ) {
         continue;
       }
       await repo.createLink(

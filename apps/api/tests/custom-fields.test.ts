@@ -62,7 +62,9 @@ describe('managing fields', () => {
     }
     const created = await s.admin.client.post(fieldsUrl(s.org.id), body).expect(201);
     const id = created.body.data.field.id as string;
-    expect((await s.employee.client.patch(fieldsUrl(s.org.id, `/${id}`), { name: 'X' })).status).toBe(403);
+    expect(
+      (await s.employee.client.patch(fieldsUrl(s.org.id, `/${id}`), { name: 'X' })).status,
+    ).toBe(403);
     expect((await s.employee.client.delete(fieldsUrl(s.org.id, `/${id}`))).status).toBe(403);
     await s.admin.client.patch(fieldsUrl(s.org.id, `/${id}`), { name: 'Client' }).expect(200);
     await s.admin.client.delete(fieldsUrl(s.org.id, `/${id}`)).expect(200);
@@ -84,7 +86,10 @@ describe('managing fields', () => {
     const dup = await s.owner.post(fieldsUrl(s.org.id), { name: 'customer', type: 'text' });
     expect(dup.status).toBe(409);
     expect(dup.body.code).toBe('CUSTOM_FIELD_NAME_TAKEN');
-    const noOptions = await s.owner.post(fieldsUrl(s.org.id), { name: 'Area', type: 'single_select' });
+    const noOptions = await s.owner.post(fieldsUrl(s.org.id), {
+      name: 'Area',
+      type: 'single_select',
+    });
     expect(noOptions.status).toBe(422);
     const checkbox = await s.owner.post(fieldsUrl(s.org.id), {
       name: 'Blocked',
@@ -121,8 +126,16 @@ describe('values for each type', () => {
     const text = await makeField(s, { name: 'Customer', type: 'text' });
     const num = await makeField(s, { name: 'Points', type: 'number' });
     const date = await makeField(s, { name: 'Release', type: 'date' });
-    const single = await makeField(s, { name: 'Area', type: 'single_select', options: ['UI', 'API'] });
-    const multi = await makeField(s, { name: 'Tags', type: 'multi_select', options: ['a', 'b', 'c'] });
+    const single = await makeField(s, {
+      name: 'Area',
+      type: 'single_select',
+      options: ['UI', 'API'],
+    });
+    const multi = await makeField(s, {
+      name: 'Tags',
+      type: 'multi_select',
+      options: ['a', 'b', 'c'],
+    });
     const check = await makeField(s, { name: 'Blocked', type: 'checkbox' });
     const person = await makeField(s, { name: 'Reviewer', type: 'person' });
     const link = await makeField(s, { name: 'Spec', type: 'link' });
@@ -169,8 +182,11 @@ describe('values for each type', () => {
       [person, '3f1f4b3a-1c3d-4c8f-9a3e-0a0a0a0a0a0a'],
     ];
     for (const [f, value] of cases) {
-      const res = await s.owner
-        .post(issuesUrl(s.org.id), { projectId: p.id, title: 'Bad', customFields: { [f.id]: value } });
+      const res = await s.owner.post(issuesUrl(s.org.id), {
+        projectId: p.id,
+        title: 'Bad',
+        customFields: { [f.id]: value },
+      });
       expect(res.status, f.name).toBe(422);
       expect(res.body.errors[`customFields.${f.id}`], f.name).toBeDefined();
     }
@@ -214,7 +230,10 @@ describe('required fields', () => {
     const p = await makeProject(s);
     const req = await makeField(s, { name: 'Customer', type: 'text', required: true });
 
-    const missing = await s.owner.post(issuesUrl(s.org.id), { projectId: p.id, title: 'No customer' });
+    const missing = await s.owner.post(issuesUrl(s.org.id), {
+      projectId: p.id,
+      title: 'No customer',
+    });
     expect(missing.status).toBe(422);
     expect(missing.body.code).toBe('CUSTOM_FIELD_REQUIRED');
     expect(missing.body.errors[`customFields.${req.id}`]).toBeDefined();
@@ -239,7 +258,9 @@ describe('required fields', () => {
     await s.owner
       .patch(issuesUrl(s.org.id, `/${old.id}`), { customFields: { [req.id]: 'now' } })
       .expect(200);
-    await s.owner.post(issuesUrl(s.org.id, `/${old.id}/transition`), { statusId: done.id }).expect(200);
+    await s.owner
+      .post(issuesUrl(s.org.id, `/${old.id}/transition`), { statusId: done.id })
+      .expect(200);
   });
 });
 
@@ -282,7 +303,8 @@ describe('scope', () => {
       scope: 'projects',
       projectIds: [pub.id, priv.id],
     });
-    const asOwner = (await s.owner.get(fieldsUrl(s.org.id)).expect(200)).body.data.fields as Field[];
+    const asOwner = (await s.owner.get(fieldsUrl(s.org.id)).expect(200)).body.data
+      .fields as Field[];
     expect(asOwner[0]!.projectIds.sort()).toEqual([pub.id, priv.id].sort());
     const asEmployee = (await s.employee.client.get(fieldsUrl(s.org.id)).expect(200)).body.data
       .fields as Field[];
@@ -307,11 +329,20 @@ describe('filters', () => {
     const p = await makeProject(s);
     const text = await makeField(s, { name: 'Customer', type: 'text' });
     const num = await makeField(s, { name: 'Points', type: 'number' });
-    const single = await makeField(s, { name: 'Area', type: 'single_select', options: ['UI', 'API'] });
+    const single = await makeField(s, {
+      name: 'Area',
+      type: 'single_select',
+      options: ['UI', 'API'],
+    });
     const check = await makeField(s, { name: 'Blocked', type: 'checkbox' });
     const one = await makeIssue(s, p.id, {
       title: 'One',
-      customFields: { [text.id]: 'Globex', [num.id]: 3, [single.id]: single.options[0]!.id, [check.id]: true },
+      customFields: {
+        [text.id]: 'Globex',
+        [num.id]: 3,
+        [single.id]: single.options[0]!.id,
+        [check.id]: true,
+      },
     });
     const two = await makeIssue(s, p.id, {
       title: 'Two',
@@ -387,7 +418,9 @@ describe('isolation', () => {
     const other = await signedInClient('other@example.com', 'Otto Other');
     const otherOrg = await createOrg(other, 'Other Co');
     expect((await other.get(fieldsUrl(otherOrg.id)).expect(200)).body.data.fields).toHaveLength(0);
-    expect((await other.patch(fieldsUrl(otherOrg.id, `/${f.id}`), { name: 'Hijack' })).status).toBe(404);
+    expect((await other.patch(fieldsUrl(otherOrg.id, `/${f.id}`), { name: 'Hijack' })).status).toBe(
+      404,
+    );
     expect((await other.delete(fieldsUrl(otherOrg.id, `/${f.id}`))).status).toBe(404);
     // Not a member of the first workspace at all.
     expect((await other.get(fieldsUrl(s.org.id))).status).toBe(404);

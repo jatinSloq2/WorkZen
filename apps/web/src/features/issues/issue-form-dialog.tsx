@@ -30,7 +30,12 @@ import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { projectsApi } from '@/features/projects/api';
 import { ApiError } from '@/lib/api-client';
-import { FieldInput, isEmptyDraft, valueOf, type FieldDraft } from '@/features/custom-fields/field-input';
+import {
+  FieldInput,
+  isEmptyDraft,
+  valueOf,
+  type FieldDraft,
+} from '@/features/custom-fields/field-input';
 import { useCustomFields } from '@/features/custom-fields/hooks';
 import { useMe } from '@/features/auth/hooks';
 import { issuesApi } from './api';
@@ -308,7 +313,10 @@ export function IssueFormDialog({
                 <FieldInput
                   key={f.id}
                   field={f}
-                  value={fieldDrafts[f.id] ?? (f.type === 'checkbox' ? false : f.type === 'multi_select' ? [] : null)}
+                  value={
+                    fieldDrafts[f.id] ??
+                    (f.type === 'checkbox' ? false : f.type === 'multi_select' ? [] : null)
+                  }
                   error={fieldErrors[f.id]}
                   onChange={(v) => setFieldDrafts((d) => ({ ...d, [f.id]: v }))}
                 />
