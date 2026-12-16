@@ -13,6 +13,7 @@ import type { Limiters } from '../../middleware/rate-limit';
 import { requireAuth } from '../../middleware/require-auth';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as audit from '../audit/audit.controller';
+import { createCommentsRouter } from '../comments/comments.routes';
 import { createCustomFieldsRouter } from '../custom-fields/custom-fields.routes';
 import { createDepartmentsRouter } from '../departments/departments.routes';
 import { createIssuesRouter } from '../issues/issues.routes';
@@ -97,6 +98,9 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/teams', createTeamsRouter());
   org.use('/people', createPeopleRouter());
   org.use('/projects', createProjectsRouter());
+  // Comments live under an issue. Mounted before the issues router so Phase 7 changes to
+  // issues.routes.ts do not touch it.
+  org.use('/issues/:issueRef/comments', createCommentsRouter());
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());

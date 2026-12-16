@@ -22,7 +22,8 @@ export type ActivityInput = {
     | 'milestone'
     | 'issue'
     | 'label'
-    | 'custom_field';
+    | 'custom_field'
+    | 'comment';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

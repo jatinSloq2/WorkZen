@@ -151,6 +151,14 @@ model OrganizationMember {
   reviewingIssues Issue[] @relation("IssueReviewer")
   // Phase 6: a person chosen in a "person" custom field.
   customFieldValues CustomFieldValue[] @relation("CustomFieldPerson")
+  // Phase 8A: collaboration. Authors, editors and subscribers are optional or cascading links,
+  // so removing a person never deletes what others wrote.
+  comments            Comment[]           @relation("CommentAuthor")
+  commentDeletions    Comment[]           @relation("CommentDeletedBy")
+  commentEdits        CommentEdit[]       @relation("CommentEditor")
+  mentionsOfMe        Mention[]           @relation("MentionedMember")
+  reactions           Reaction[]
+  issueSubscriptions  IssueSubscription[]
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -581,6 +589,11 @@ model Issue {
   mergedInto   Issue?              @relation("IssueMerged", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Cascade)
   mergedSources Issue[]            @relation("IssueMerged")
   aliases      IssueKeyAlias[]
+  // Phase 8A
+  comments      Comment[]
+  mentions      Mention[]
+  reactions     Reaction[]
+  subscriptions IssueSubscription[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -763,4 +776,141 @@ model CustomFieldValueOption {
   @@id([valueId, optionId])
   @@index([organizationId, optionId])
   @@map("custom_field_value_options")
+}
+
+// Phase 8A: collaboration (comments, edit history, mentions, reactions, subscriptions).
+//
+// Every table carries organization_id and every link to another tenant-owned row is a composite
+// key that includes it, so the database refuses a row that reaches into another workspace. The
+// links to a person follow the Phase 5 pattern: single column, ON DELETE SET NULL for what must
+// outlive them (a comment's author), ON DELETE CASCADE for what is only about them (a mention,
+// a reaction, a subscription).
+
+model Comment {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  issueId        String    @map("issue_id") @db.Char(36)
+  /// One level of threading. The service checks that the parent is itself top-level; the
+  /// composite key below guarantees it belongs to the same issue.
+  parentId       String?   @map("parent_id") @db.Char(36)
+  authorId       String?   @map("author_id") @db.Char(36)
+  /// The sanitized editor document (see packages/shared rich-text.ts).
+  body           Json
+  /// Plain-text copy for search and previews.
+  bodyText       String    @map("body_text") @db.Text
+  /// Set on every edit. Null for a comment that was never changed.
+  editedAt       DateTime? @map("edited_at")
+  editCount      Int       @default(0) @map("edit_count")
+  deletedAt      DateTime? @map("deleted_at")
+  deletedById    String?   @map("deleted_by_id") @db.Char(36)
+  /// Set on a comment copied here when another issue was merged into this one: the source's key.
+  copiedFromKey  String?   @map("copied_from_key") @db.VarChar(32)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  issue     Issue               @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  parent    Comment?            @relation("CommentReplies", fields: [organizationId, issueId, parentId], references: [organizationId, issueId, id], onDelete: Cascade)
+  replies   Comment[]           @relation("CommentReplies")
+  author    OrganizationMember? @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  deletedBy OrganizationMember? @relation("CommentDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  edits     CommentEdit[]
+  mentions  Mention[]
+  reactions Reaction[]
+
+  @@unique([organizationId, id])
+  // Target of the same-issue parent key.
+  @@unique([organizationId, issueId, id])
+  @@index([organizationId, issueId, parentId, createdAt])
+  @@index([authorId])
+  @@map("comments")
+}
+
+/// The text a comment had before an edit, so every version is kept. Append-only.
+model CommentEdit {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  commentId      String   @map("comment_id") @db.Char(36)
+  /// Who made the edit that replaced this text.
+  editorId       String?  @map("editor_id") @db.Char(36)
+  body           Json
+  bodyText       String   @map("body_text") @db.Text
+  /// When this text was replaced.
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  comment Comment             @relation(fields: [organizationId, commentId], references: [organizationId, id], onDelete: Cascade)
+  editor  OrganizationMember? @relation("CommentEditor", fields: [editorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, commentId, createdAt])
+  @@index([editorId])
+  @@map("comment_edits")
+}
+
+/// Who a comment names. Written with the comment; nothing is sent yet (notifications are part B).
+/// Only people who can see the project are ever stored. Rows are removed when the comment is
+/// deleted or the mention is edited out.
+model Mention {
+  id                String   @id @default(uuid()) @db.Char(36)
+  organizationId    String   @map("organization_id") @db.Char(36)
+  issueId           String   @map("issue_id") @db.Char(36)
+  commentId         String   @map("comment_id") @db.Char(36)
+  mentionedMemberId String   @map("mentioned_member_id") @db.Char(36)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  issue     Issue              @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  comment   Comment            @relation(fields: [organizationId, commentId], references: [organizationId, id], onDelete: Cascade)
+  mentioned OrganizationMember @relation("MentionedMember", fields: [mentionedMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, mentionedMemberId])
+  @@index([organizationId, mentionedMemberId, createdAt])
+  @@index([organizationId, issueId])
+  @@map("mentions")
+}
+
+/// One reaction per person per emoji per target. The target is a comment or the issue itself.
+model Reaction {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  issueId        String   @map("issue_id") @db.Char(36)
+  /// Set for a reaction on a comment, null for one on the issue.
+  commentId      String?  @map("comment_id") @db.Char(36)
+  /// The comment id, or the issue id when commentId is null. Always set by the service. It exists
+  /// because a unique key over a nullable column would let one person react twice to the issue.
+  targetId       String   @map("target_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  emoji          String   @db.VarChar(16)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  issue   Issue              @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  comment Comment?           @relation(fields: [organizationId, commentId], references: [organizationId, id], onDelete: Cascade)
+  member  OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([targetId, memberId, emoji])
+  @@index([organizationId, issueId])
+  @@index([organizationId, commentId])
+  @@index([memberId])
+  @@map("reactions")
+}
+
+enum SubscriptionReason {
+  manual
+  commenter
+  mentioned
+}
+
+/// People following an issue. Part B sends to these, plus the issue's assignee, reporter and
+/// reviewer, who follow it implicitly. Unfollowing deletes the row.
+model IssueSubscription {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  issueId        String             @map("issue_id") @db.Char(36)
+  memberId       String             @map("member_id") @db.Char(36)
+  reason         SubscriptionReason
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  issue  Issue              @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  member OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, memberId])
+  @@index([organizationId, memberId])
+  @@map("issue_subscriptions")
 }

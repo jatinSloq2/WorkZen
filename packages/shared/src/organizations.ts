@@ -204,6 +204,9 @@ export const ACTIVITY_ACTIONS = {
   'label.created': 'Created a label',
   'label.updated': 'Changed a label',
   'label.deleted': 'Deleted a label',
+  'comment.created': 'Wrote a comment',
+  'comment.edited': 'Edited a comment',
+  'comment.deleted': 'Deleted a comment',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 
