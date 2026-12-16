@@ -189,7 +189,7 @@ describe('bulk actions', () => {
       await other.post(`${base(otherOrg.id)}/projects`, { key: 'OTH', name: 'Other' }).expect(201)
     ).body.data.project as { id: string };
     const foreign = (
-      await other.post(`${base(otherOrg.id)}/issues`, { projectId: op.id, title: 'x' }).expect(201)
+      await other.post(`${base(otherOrg.id)}/issues`, { projectId: op.id, title: 'Foreign issue' }).expect(201)
     ).body.data.issue as Issue;
 
     const res = await bulk(s, s.employee.client, {

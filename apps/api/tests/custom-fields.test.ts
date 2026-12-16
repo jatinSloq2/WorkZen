@@ -282,7 +282,7 @@ describe('scope', () => {
     expect(ok.customValues[f.id]).toBeUndefined();
     const res = await s.owner.post(issuesUrl(s.org.id), {
       projectId: b.id,
-      title: 'x',
+      title: 'Issue x',
       customFields: { [f.id]: 'v1' },
     });
     expect(res.status).toBe(422);
@@ -381,7 +381,7 @@ describe('deleting and purging', () => {
     // A deleted field can no longer be written or required.
     const res = await s.owner.post(issuesUrl(s.org.id), {
       projectId: p.id,
-      title: 'x',
+      title: 'Issue x',
       customFields: { [f.id]: 'v' },
     });
     expect(res.status).toBe(422);
@@ -430,7 +430,7 @@ describe('isolation', () => {
     ).body.data.project as { id: string };
     const res = await other.post(issuesUrl(otherOrg.id), {
       projectId: project.id,
-      title: 'x',
+      title: 'Issue x',
       customFields: { [f.id]: 'leak' },
     });
     expect(res.status).toBe(422);

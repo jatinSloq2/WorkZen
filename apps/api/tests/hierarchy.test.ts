@@ -169,7 +169,7 @@ describe('moving an issue under another', () => {
     // x has a child, so putting x under a level-2 issue would make four levels.
     const parent = await make(s, { projectId: p.id, title: 'Parent' });
     const level2 = await make(s, { parentId: parent.id, title: 'Level 2' });
-    const x = await make(s, { projectId: p.id, title: 'X' });
+    const x = await make(s, { projectId: p.id, title: 'Issue X' });
     await make(s, { parentId: x.id, title: 'X child' });
     const deep = await s.owner.patch(issues(s.org.id, `/${x.id}`), { parentId: level2.id });
     expect(deep.status).toBe(422);
@@ -184,8 +184,8 @@ describe('moving an issue under another', () => {
   it('lets viewers read but not change the hierarchy', async () => {
     const s = await setup();
     const p = await makeProject(s);
-    const a = await make(s, { projectId: p.id, title: 'A' });
-    const b = await make(s, { projectId: p.id, title: 'B' });
+    const a = await make(s, { projectId: p.id, title: 'Issue A' });
+    const b = await make(s, { projectId: p.id, title: 'Issue B' });
     const res = await s.viewer.client.patch(issues(s.org.id, `/${b.id}`), { parentId: a.id });
     expect(res.status).toBe(403);
   });
@@ -258,7 +258,7 @@ describe('the transition endpoint', () => {
     const s = await setup();
     const p = await makeProject(s);
     const m = await meta(s);
-    const a = await make(s, { projectId: p.id, title: 'A' });
+    const a = await make(s, { projectId: p.id, title: 'Issue A' });
     const url = issues(s.org.id, `/${a.id}/transition`);
 
     expect((await s.viewer.client.post(url, { statusId: m.done.id })).status).toBe(403);
