@@ -7,4 +7,5 @@ export * from './issues';
 export * from './organizations';
 export * from './people';
 export * from './projects';
+export * from './time-off';
 export * from './permissions';

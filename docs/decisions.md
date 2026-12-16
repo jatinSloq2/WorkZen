@@ -68,6 +68,16 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Types and workflows have no endpoints yet.** They are rows so the Phase 14 builder needs no migration.
 - **Hand-written migration** (`20261216000000_issues`) with a backfill for existing workspaces, applied to a fresh MariaDB 10.11 database in the tests.
 
+## Phase 10 (in progress; the full handoff is added when the phase ends)
+
+- **Calendars combine per member through `listHolidaysForMember`.** A person's holidays are the workspace calendar plus the calendar of every team they belong to. Later work that needs "which holidays apply to this person" must call `listHolidaysForMember` (`modules/holidays/holidays.repository.ts`) and not rebuild the rule. When the same date comes from more than one calendar it counts once, and the larger portion wins (a full day beats a half day); portions are never added. Holidays on days the person does not work are ignored.
+- **One workspace calendar, one per team**, enforced by `scope_key`. A team calendar is deleted with its team.
+- **Half-day holidays** exist (`holidays.half_day`).
+- **Capacity gets working days.** `employee_capacity.working_days` is added in Part 3; existing rows default to Monday to Friday.
+- **Time off is not an HRMS.** No balances, accrual or payroll. Entries are `pending`, `approved` or `rejected`; only approved entries reduce available hours.
+- **Who decides leave.** Owner and admin for anyone (including themselves); a team lead for people in teams they lead; a person's reporting manager, whatever their role. Nobody else decides their own request. A person outside the approver's reach gets 404, not 403.
+- **Cancelling.** The person may withdraw their own entry in any status; an approver may revoke one they could decide. Both are logged as `time_off.cancelled`.
+
 ## Web
 
 - **One shell, many pages.** `(app)/layout.tsx` gates on the session; `AppShell` renders navigation once.

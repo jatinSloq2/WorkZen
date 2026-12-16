@@ -45,6 +45,8 @@ Six fixed roles first; custom roles come later (Phase 14).
 | `issues.bulk`          | all   | all   | project | team      | own      | -      |
 | `issues.restore`       | all   | all   | project | -         | own      | -      |
 | `holidays.manage`      | all   | all   | -       | -         | -        | -      |
+| `timeoff.request`      | all   | all   | self    | self      | self     | -      |
+| `timeoff.approve`      | all   | all   | own     | team      | own      | -      |
 | `billing.manage`       | all   | -     | -       | -         | -        | -      |
 
 The `custom_fields.manage`, `issues.bulk` and `issues.restore` rows are Phase 6 (v2 section 3). `issues.bulk` and `issues.restore` are checked for every single issue, never for the batch. Bulk: "project" means the project the caller owns, manages or belongs to; "team" means issues assigned to someone the caller leads, or their own; "own" means issues they reported or are assigned. Trash and restore: "project" is the same project rule; "own" means issues they reported or deleted.

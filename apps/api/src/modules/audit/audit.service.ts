@@ -24,7 +24,8 @@ export type ActivityInput = {
     | 'label'
     | 'custom_field'
     | 'holiday_calendar'
-    | 'holiday';
+    | 'holiday'
+    | 'time_off';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

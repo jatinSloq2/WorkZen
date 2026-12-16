@@ -251,3 +251,16 @@ All under `/organizations/:orgId/holidays`. Reading needs only membership (`memb
 | `PATCH /holidays/:holidayId`, `DELETE /holidays/:holidayId` | Edit or remove |
 
 Codes: `HOLIDAY_CALENDAR_NOT_FOUND`, `HOLIDAY_NOT_FOUND` (404), `HOLIDAY_LIMIT` (409, 800 per calendar). Activity actions: `holiday_calendar.created|updated|deleted`, `holiday.created|updated|deleted|imported`.
+
+## Phase 10 time off
+
+All under `/organizations/:orgId/time-off`. Entries a person may not see are 404, never 403.
+
+| Method and path | What |
+| --- | --- |
+| `GET /?scope=mine\|review\|all&status=&memberId=&from=&to=` | `{ entries }`, newest first, at most 200. `mine` is the caller's own, `review` is entries the caller may decide (not their own), `all` is everything the caller may see |
+| `POST /` | Request time off for yourself: `{ startDate, endDate, halfDay?, type?, reason? }`. Not for viewers. 409 `TIME_OFF_OVERLAP` on a shared day |
+| `POST /:entryId/decision` | `{ decision: 'approved' \| 'rejected', note? }`. 403 for your own request unless you are owner or admin, 409 `TIME_OFF_DECIDED` if already decided |
+| `DELETE /:entryId` | Withdraw your own entry or revoke one you may decide |
+
+Each entry carries `canDecide` and `canCancel` for the caller. Who sees what: owner and admin everything; a team lead their own team; a reporting manager their reports (any role); everyone their own. Activity actions: `time_off.requested|approved|rejected|cancelled`.

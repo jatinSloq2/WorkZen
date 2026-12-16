@@ -211,6 +211,10 @@ export const ACTIVITY_ACTIONS = {
   'holiday.updated': 'Changed a holiday',
   'holiday.deleted': 'Removed a holiday',
   'holiday.imported': 'Imported holidays',
+  'time_off.requested': 'Requested time off',
+  'time_off.approved': 'Approved time off',
+  'time_off.rejected': 'Rejected time off',
+  'time_off.cancelled': 'Cancelled time off',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

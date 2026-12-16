@@ -113,6 +113,25 @@ export const PERMISSIONS = {
   // Phase 10. Everyone who can see people can see holidays (`members.view`); only owners and
   // admins change the calendars.
   'holidays.manage': { owner: 'all', admin: 'all' },
+  // Time off. Anyone who can be assigned work may ask for leave (for themselves). Approval:
+  // owner and admin everywhere, a team lead for people in teams they lead, and the person's
+  // reporting manager whatever their role (`own` = the people who report to them). The
+  // service checks the reporting line and the team, and nobody but owner and admin decides
+  // their own request.
+  'timeoff.request': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'self',
+    team_lead: 'self',
+    employee: 'self',
+  },
+  'timeoff.approve': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'own',
+    team_lead: 'team',
+    employee: 'own',
+  },
   'billing.manage': { owner: 'all' },
 } as const satisfies Record<string, Grants>;
 

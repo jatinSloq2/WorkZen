@@ -155,6 +155,10 @@ model OrganizationMember {
   // Phase 6: a person chosen in a "person" custom field.
   customFieldValues CustomFieldValue[] @relation("CustomFieldPerson")
 
+  // Phase 10: leave this person asked for, and leave they decided.
+  timeOffEntries   TimeOffEntry[] @relation("TimeOffMember")
+  timeOffDecisions TimeOffEntry[] @relation("TimeOffApprover")
+
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
   @@unique([organizationId, id])
@@ -812,4 +816,46 @@ model Holiday {
   @@unique([calendarId, date])
   @@index([organizationId, date])
   @@map("holidays")
+}
+
+// Phase 10: time off. Not an HRMS: no balances, no accrual, no payroll. An entry only says
+// "this person is away on these days" so workload can subtract the hours.
+enum TimeOffType {
+  vacation
+  sick
+  personal
+  other
+}
+
+enum TimeOffStatus {
+  pending
+  approved
+  rejected
+}
+
+model TimeOffEntry {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String        @map("organization_id") @db.Char(36)
+  memberId       String        @map("member_id") @db.Char(36)
+  startDate      DateTime      @map("start_date") @db.Date
+  endDate        DateTime      @map("end_date") @db.Date
+  /// Only for a single day: takes off half of that day's hours.
+  halfDay        Boolean       @default(false) @map("half_day")
+  type           TimeOffType   @default(vacation)
+  status         TimeOffStatus @default(pending)
+  reason         String?       @db.VarChar(280)
+  /// Optional link, SET NULL if the approver leaves; the activity log keeps who decided.
+  approverId     String?       @map("approver_id") @db.Char(36)
+  decidedAt      DateTime?     @map("decided_at")
+  decisionNote   String?       @map("decision_note") @db.VarChar(280)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  member   OrganizationMember  @relation("TimeOffMember", fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  approver OrganizationMember? @relation("TimeOffApprover", fields: [approverId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, memberId, startDate])
+  @@index([organizationId, status, startDate])
+  @@index([approverId])
+  @@map("time_off_entries")
 }

@@ -190,6 +190,22 @@ const table: Record<string, Record<Role, string>> = {
     employee: '-',
     viewer: '-',
   },
+  'timeoff.request': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'self',
+    team_lead: 'self',
+    employee: 'self',
+    viewer: '-',
+  },
+  'timeoff.approve': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'own',
+    team_lead: 'team',
+    employee: 'own',
+    viewer: '-',
+  },
   'billing.manage': {
     owner: 'all',
     admin: '-',

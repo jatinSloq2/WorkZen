@@ -21,6 +21,7 @@ import { createLabelsRouter } from '../labels/labels.routes';
 import { createPeopleRouter } from '../people/people.routes';
 import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
+import { createTimeOffRouter } from '../time-off/time-off.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
@@ -102,6 +103,7 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());
   org.use('/holidays', createHolidaysRouter());
+  org.use('/time-off', createTimeOffRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

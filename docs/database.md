@@ -154,6 +154,13 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 - A person's holidays are the workspace calendar plus the calendars of every team they belong to. When both list the same date the day is off once (the larger reduction wins; see the calculation).
 - Migration `20270201000000_holidays`.
 
+## Phase 10 time off
+
+- `time_off_entries`: one row per request. `start_date` and `end_date` are calendar dates (both included), `half_day` only for a single day, `type` is vacation, sick, personal or other, `status` is pending, approved or rejected. Foreign key `(organization_id, member_id) -> organization_members`, cascade. `approver_id` is a plain optional link that becomes NULL if the approver leaves; the activity log keeps who decided.
+- Only `approved` rows reduce available hours. `listApprovedForMembers` in `modules/time-off/time-off.repository.ts` is the read the workload calculation uses.
+- Overlap rule: a person cannot have two pending or approved entries that share a day. A rejected entry does not block a new request.
+- Migration `20270202000000_time_off`.
+
 ## Deleting
 
 Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
