@@ -42,6 +42,7 @@ import { issueKey, useIssueCache, useIssueMeta } from '@/features/issues/hooks';
 import { useStatusChange } from '@/features/issues/status-change';
 import { ActiveIssue } from '@/features/workspace/actions';
 import { LabelsPicker } from '@/features/issues/labels-picker';
+import { DiscussionPanel } from '@/features/collaboration/discussion-panel';
 import { LinksPanel } from '@/features/issues/links-panel';
 import { ParentField } from '@/features/issues/parent-field';
 import { SubtasksPanel } from '@/features/issues/subtasks-panel';
@@ -343,6 +344,7 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
             <IssueFieldsCard issue={issue} />
             <SubtasksPanel issue={issue} />
             <LinksPanel issue={issue} />
+            <DiscussionPanel issue={issue} />
           </BentoGrid>
         </div>
 

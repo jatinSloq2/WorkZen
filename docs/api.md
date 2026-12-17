@@ -246,3 +246,28 @@ All under `/organizations/:orgId/issues`. Registered before `/:issueRef`, so `bu
 Codes added: `ISSUE_MERGED` (409), `MOVE_CHILD`, `SAME_PROJECT`, `MOVE_PEOPLE_CANNOT_SEE_TARGET`, `MERGE_INTO_SELF`, `MERGE_OTHER_PROJECT` (422), `MERGE_HAS_CHILDREN` (409), `CLONE_TOO_LARGE` (422), `PARENT_IN_TRASH` (409). The detail DTO gains `mergedInto` and `access.canClone|canMove|canMerge`.
 
 Activity actions added: `issue.cloned|moved|merged|restored|purged`. A worker job (`purge-trash`, daily) deletes issues that have been in the trash more than 30 days, and logs each as `issue.purged` with no actor.
+
+## Phase 8A: collaboration
+
+All paths are under `/organizations/:orgId/issues/:issueRef` (an issue id or key). An issue the caller cannot see answers 404 on every one of them.
+
+| Endpoint | Permission | Notes |
+| --- | --- | --- |
+| `GET /comments?page&pageSize` | `members.view` | Top-level comments, oldest first, with replies and reactions. A deleted comment is a placeholder only while a live reply hangs under it |
+| `POST /comments` `{ body, parentId? }` | `comments.create` | `body` is an editor document. It is sanitized on save. One level of replies (`REPLY_TO_REPLY` 422). 409 on an archived project or merged issue |
+| `PATCH /comments/:id` `{ body }` | `comments.create`, author only | Keeps the old text in `comment_edits`. `COMMENT_CHANGED` (409) if edited at the same moment |
+| `DELETE /comments/:id` | `comments.create` | Author, or `comments.moderate` (owner, admin, the project's own manager). Soft delete |
+| `GET /comments/:id/history` | `members.view` | Every version, oldest first |
+| `GET /comments/mentionable?q=` | `comments.create` | Up to 8 people who can see the project |
+| `GET /reactions`, `PUT/DELETE /reactions/:emoji` | `members.view` / `reactions.create` | Reactions on the issue. `:emoji` is URL-encoded, one of 8 |
+| `PUT/DELETE /comments/:id/reactions/:emoji` | `reactions.create` | Reactions on a comment |
+| `GET/PUT/DELETE /subscription` | `members.view` | Following |
+| `GET /timeline?kinds&order&page&pageSize` | `members.view` | Comments, status, field and other activity merged in time order |
+| `GET /attachments` | `members.view` | Live files |
+| `POST /attachments?filename=` | `attachments.upload` | Body is the raw file, `Content-Type` its type. 415 for a type, name or content that is not allowed, 413 over 10 MB, 409 over 50 files |
+| `GET /attachments/:id/link` | `members.view` | `{ url, expiresAt }`, a signed link valid 5 minutes |
+| `GET /attachments/:id/content` | `members.view` | 302 to the signed link. For `<img>` and plain links |
+| `DELETE /attachments/:id` | `attachments.upload`, uploader, or `attachments.moderate` | Soft delete |
+
+Codes added: `COMMENT_NOT_FOUND` (404), `REPLY_TO_REPLY` (422), `COMMENT_DELETED`, `TOO_MANY_REPLIES`, `TOO_MANY_EDITS`, `COMMENT_CHANGED`, `TOO_MANY_ATTACHMENTS` (409), `UNSUPPORTED_FILE_TYPE`, `FILE_EXTENSION_MISMATCH`, `FILE_CONTENT_MISMATCH` (415), `FILE_TOO_LARGE` (413), `EMPTY_FILE` (422), `ATTACHMENT_NOT_FOUND` (404), `STORAGE_NOT_CONFIGURED` (503). Activity actions added: `comment.created|edited|deleted`, `attachment.added|deleted`. A merge now copies comments and attachments to the target.
+

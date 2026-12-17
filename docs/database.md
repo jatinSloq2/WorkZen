@@ -159,6 +159,10 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 
 Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.
 
+## Phase 8A: collaboration tables
+
+`comments` (one level of replies; the key `(organization_id, issue_id, parent_id)` keeps a reply on its parent's issue; `body` JSON, `body_text` plain copy; soft delete; `copied_from_key` for merges), `comment_edits` (the text each edit replaced), `mentions` (only people who can see the project), `reactions` (unique `(target_id, member_id, emoji)`, where `target_id` is the comment or issue id), `issue_subscriptions` (unique `(issue_id, member_id)`), `attachments` (bytes in private object storage under `storage_key`; a merge copies rows and shares the key). Every table has `organization_id` and composite keys to its issue. An author, uploader or editor link is `SET NULL` when a member is removed; mentions, reactions and subscriptions are deleted with the member.
+
 ## Planned (from project.md)
 
 Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).

@@ -97,3 +97,16 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 3. Guard the route with `requirePermission('...')`.
 4. Add a test that a role without it gets 403.
 5. Update the matrix above.
+
+## Phase 8A permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `comments.create` (write, edit own, delete own) | all | all | all | all | all | - |
+| `comments.moderate` (delete anyone's) | all | all | own project | - | - | - |
+| `reactions.create` | all | all | all | all | all | - |
+| `attachments.upload` (add, remove own) | all | all | all | all | all | - |
+| `attachments.moderate` (remove anyone's) | all | all | own project | - | - | - |
+
+Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
+

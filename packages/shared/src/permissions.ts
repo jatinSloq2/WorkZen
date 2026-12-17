@@ -110,6 +110,35 @@ export const PERMISSIONS = {
     employee: 'own',
   },
   'issues.restore': { owner: 'all', admin: 'all', manager: 'project', employee: 'own' },
+  // Phase 8A. Writing comments and reacting need the same standing as editing an issue: anyone
+  // who can see the project and is not a viewer. Editing a comment is the author's alone, so it
+  // has no permission of its own. Moderating (deleting someone else's comment) is narrower:
+  // owners and admins everywhere, managers in projects they own or manage.
+  'comments.create': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+  },
+  'comments.moderate': { owner: 'all', admin: 'all', manager: 'own' },
+  'reactions.create': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+  },
+  // Attachments follow the same rules as comments: anyone who can write may add a file, the
+  // uploader removes their own, and owners, admins and a project's own manager remove any.
+  'attachments.upload': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+  },
+  'attachments.moderate': { owner: 'all', admin: 'all', manager: 'own' },
   'billing.manage': { owner: 'all' },
 } as const satisfies Record<string, Grants>;
 
