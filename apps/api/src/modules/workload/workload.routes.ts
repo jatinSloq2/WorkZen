@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { assignCheckQuerySchema, workloadQuerySchema } from '@work/shared';
+import { assignCheckQuerySchema, bulkAssignCheckSchema, workloadQuerySchema } from '@work/shared';
 import { requirePermission } from '../../middleware/organization';
-import { validateQuery } from '../../middleware/validate';
+import { validateBody, validateQuery } from '../../middleware/validate';
 import * as c from './workload.controller';
 
 /**
@@ -17,6 +17,13 @@ export function createWorkloadRouter() {
     requirePermission('issues.assign'),
     validateQuery(assignCheckQuerySchema),
     c.assignCheck,
+  );
+  // The same check for a bulk assign, before saving: one person, many issues, hours added up.
+  r.post(
+    '/assign-check/bulk',
+    validateBody(bulkAssignCheckSchema),
+    requirePermission('issues.bulk'),
+    c.bulkAssignCheck,
   );
   return r;
 }
