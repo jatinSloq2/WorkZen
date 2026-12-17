@@ -123,9 +123,9 @@ describe('who may approve', () => {
   it('lets owner and admin decide anyone, including themselves', async () => {
     const s = await setup();
     await decide(s, s.admin, (await ask(s, s.ann)).id).expect(200);
-    await decide(s, s.owner, (await ask(s, s.bob)).id, 'rejected').expect(200);
+    await decide(s, { client: s.owner }, (await ask(s, s.bob)).id, 'rejected').expect(200);
     await decide(s, s.admin, (await ask(s, s.admin)).id).expect(200);
-    await decide(s, s.owner, (await ask(s, { client: s.owner })).id).expect(200);
+    await decide(s, { client: s.owner }, (await ask(s, { client: s.owner })).id).expect(200);
   });
 
   it('refuses everyone else, including deciding your own request', async () => {
@@ -172,7 +172,7 @@ describe('who sees whose time off', () => {
     expect(await ids(s.manager, 'all')).toEqual([bob.id]);
     expect(await ids(s.otherLead, 'all')).toEqual([]);
     expect(await ids(s.admin, 'all')).toEqual([ann.id, bob.id].sort());
-    expect(await ids(s.owner, 'all')).toEqual([ann.id, bob.id].sort());
+    expect(await ids({ client: s.owner }, 'all')).toEqual([ann.id, bob.id].sort());
     // Asking for someone else's person id does not widen what you see.
     const filtered = await s.ann.client
       .get(path(s.org.id, `?scope=all&memberId=${s.bob.membershipId}`))

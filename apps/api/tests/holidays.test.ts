@@ -205,11 +205,14 @@ describe('tenant isolation', () => {
     expect(mine.calendars).toEqual([]);
     await other.get(base(otherOrg.id, `/calendars/${cal.id}/holidays`)).expect(404);
     await other
-      .post(base(otherOrg.id, `/calendars/${cal.id}/holidays`), { date: '2027-03-03', name: 'X' })
+      .post(base(otherOrg.id, `/calendars/${cal.id}/holidays`), {
+        date: '2027-03-03',
+        name: 'Nope',
+      })
       .expect(404);
     await other
       .post(base(otherOrg.id, `/calendars/${cal.id}/holidays/import`), {
-        holidays: [{ date: '2027-03-04', name: 'X' }],
+        holidays: [{ date: '2027-03-04', name: 'Nope' }],
       })
       .expect(404);
     await other.patch(base(otherOrg.id, `/calendars/${cal.id}`), { name: 'Hijacked' }).expect(404);

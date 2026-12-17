@@ -113,7 +113,8 @@ export type CapacityEntry = {
   /** ISO weekdays the person works, 1 is Monday. */
   workingDays: number[];
 };
-export type HolidayInput = { date: string; halfDay: boolean };
+/** One holiday date that applies to a person. Named apart from `HolidayInput`, the request type in holidays.ts. */
+export type HolidayDay = { date: string; halfDay: boolean };
 /** Approved leave only. Both dates are included. */
 export type LeaveInput = { startDate: string; endDate: string; halfDay: boolean };
 export type WorkloadIssue = {
@@ -129,7 +130,7 @@ export type WorkloadInput<T extends WorkloadIssue> = {
   from: string;
   to: string;
   capacity: CapacityEntry[];
-  holidays: HolidayInput[];
+  holidays: HolidayDay[];
   leave: LeaveInput[];
   issues: T[];
 };
