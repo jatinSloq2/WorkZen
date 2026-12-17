@@ -3,7 +3,7 @@
 import * as React from 'react';
 import type { RichDoc } from '@work/shared';
 import { Button } from '@/components/ui/button';
-import { ApiError } from '@/lib/api-client';
+import type { ApiError } from '@/lib/api-client';
 import {
   RichTextEditor,
   type MentionOption,

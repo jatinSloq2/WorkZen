@@ -90,7 +90,6 @@ function renderNode(node: RichNode, key: string, ctx: Ctx): React.ReactNode {
       );
     case 'image':
       return (
-        // eslint-disable-next-line @next/next/no-img-element -- served through the permission-checked attachment route
         <img
           key={key}
           src={ctx.imageUrl(String(node.attrs?.attachmentId ?? ''))}

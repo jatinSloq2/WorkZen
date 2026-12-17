@@ -3,10 +3,11 @@
 import * as React from 'react';
 import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import Link from '@tiptap/extension-link';
-import Mention from '@tiptap/extension-mention';
+import Mention, { type MentionOptions } from '@tiptap/extension-mention';
 import Placeholder from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import type { SuggestionProps } from '@tiptap/suggestion';
 import {
   Bold,
   Code,
@@ -28,6 +29,11 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { richContentClasses } from './rich-text-view';
 
+/**
+ * A person in the mention list, and also the attributes of the mention node that picking them
+ * inserts (the server reads `memberId` and `label`). Using one type for both is what lines up the
+ * suggestion's items with its command.
+ */
 export type MentionOption = { memberId: string; label: string };
 
 export type RichTextEditorHandle = {
@@ -217,7 +223,8 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(func
           };
         },
       }),
-      Mention.extend({
+      // The second type argument is the node's attributes. Without it TipTap assumes { id, label }.
+      Mention.extend<MentionOptions<MentionOption, MentionOption>>({
         addAttributes() {
           return {
             memberId: { default: null, rendered: false },
@@ -255,11 +262,7 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, Props>(func
               .run();
           },
           render: () => {
-            const place = (props: {
-              items: MentionOption[];
-              command: (item: MentionOption) => void;
-              clientRect?: (() => DOMRect | null) | null;
-            }) => {
+            const place = (props: SuggestionProps<MentionOption, MentionOption>) => {
               const rect = props.clientRect?.();
               const box = wrapper.current?.getBoundingClientRect();
               setSuggestion({

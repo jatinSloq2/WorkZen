@@ -207,8 +207,10 @@ describe('downloading', () => {
       expect((await who.get(url(s, i.id))).status).toBe(404);
       expect((await who.get(url(s, i.id, `/${a.id}/link`))).status).toBe(404);
       expect((await who.get(url(s, i.id, `/${a.id}/content`)).redirects(0)).status).toBe(404);
-      expect((await who.delete(url(s, i.id, `/${a.id}`))).status).toBe(404);
-      expect((await upload(s, who, i.id, 'x.png', PNG, 'image/png')).status).toBe(404);
+      // A viewer may not write anywhere: refused by role (403), the same for any issue id.
+      const write = who === s.viewer.client ? 403 : 404;
+      expect((await who.delete(url(s, i.id, `/${a.id}`))).status).toBe(write);
+      expect((await upload(s, who, i.id, 'x.png', PNG, 'image/png')).status).toBe(write);
     }
     expect((await s.employee.client.get(url(s, i.id, `/${a.id}/link`))).status).toBe(200);
     expect((await s.admin.client.get(url(s, i.id, `/${a.id}/link`))).status).toBe(200);

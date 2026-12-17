@@ -87,6 +87,7 @@ Part A of Phase 8: rich text, comments, mentions, reactions, the issue timeline,
 - **Subscriptions.** Commenting subscribes the author (`commenter`); a mention subscribes the person (`mentioned`). Existing rows are kept. Assignee, reporter and reviewer follow implicitly; part B must add them when it sends.
 - **`issue_status_history` will be added to the timeline after Phase 7 merges.** Until then status changes come from the `issue.transitioned` rows in `activity_logs`.
 - **Audit.** `comment.created`, `comment.edited` and `comment.deleted` are written in the same transaction. The issue timeline (part 4) shows comments from `comments` itself, so it leaves `comment.*` entries out to avoid showing each twice.
+- **Reactions compare emoji in a binary collation** (`20270103000000_reactions_emoji_binary`). Under `utf8mb4_unicode_ci` most emoji weigh the same, so two different reactions collided on the unique key. Any future column that is unique by emoji needs `utf8mb4_bin` too.
 - **Reactions use a fixed set of eight emoji** (`REACTION_EMOJIS`). The table has a `target_id` (the comment id, or the issue id) because a unique key over a nullable `comment_id` would allow a person to react twice to the issue.
 - **The decisions file lives at `docs/decisions.md`** (not DECISIONS.md at the root).
 - **Mounted in `organizations.routes.ts`**, not `issues.routes.ts`, to stay clear of the Phase 7 agent's edits: `/organizations/:orgId/issues/:issueRef/comments`.
@@ -137,6 +138,7 @@ Part A of Phase 8: rich text, comments, mentions, reactions, the issue timeline,
 - The request body limit is 100 kb for JSON, so a comment near the 100,000-character cap with many multi-byte characters can be refused with 413 before the editor limit.
 - Issue descriptions are still plain text, not the rich editor.
 - Reactions use a fixed set of 8 emoji.
+- A viewer's write to a private project's issue is refused with 403 (role), not 404, because role is checked before the issue is looked up. The answer is the same for any id, so it does not reveal the issue.
 - Edit history is open to anyone who can see the issue (a choice, so edits are accountable).
 - No live updates: the lists refresh after your own actions and on refocus. Live updates belong to part B.
 - Typecheck and lint could not be run in the sandbox (no `node_modules`). Nothing in part A was compiled by me.
@@ -146,7 +148,7 @@ Part A of Phase 8: rich text, comments, mentions, reactions, the issue timeline,
 ```
 pnpm install                                   # new deps: @tiptap/*, @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
 pnpm --filter @work/api exec prisma generate
-pnpm --filter @work/api exec prisma migrate dev   # applies 20270101000000 (if not yet) and 20270102000000; stop if it proposes a new one
+pnpm --filter @work/api exec prisma migrate dev   # applies 20270101000000, 20270102000000 and 20270103000000; stop if it proposes a new one
 pnpm -r typecheck
 pnpm lint
 pnpm --filter @work/shared test

@@ -3,7 +3,6 @@ import { prisma } from '../src/lib/prisma';
 import {
   activityActions,
   addMember,
-  client,
   createOrg,
   resetDatabase,
   signedInClient,
@@ -58,7 +57,7 @@ const url = (s: S, issueId: string, rest = '') => `${base(s)}/issues/${issueId}/
 const comment = (
   s: S,
   issueId: string,
-  who: ReturnType<typeof client>,
+  who: Awaited<ReturnType<typeof signedInClient>>,
   body: object,
   parentId?: string,
 ) => who.post(url(s, issueId), { body, ...(parentId ? { parentId } : {}) });
@@ -396,18 +395,21 @@ describe('unsafe content', () => {
     doc({ type: 'paragraph', content: [{ type: 'image', attrs: { src: 'https://evil.test/x.png' } }, { type: 'text', text: 'hi' }] }),
   ];
 
+  // What a document is made of, apart from the words in it. Words may say anything, because they
+  // are only ever shown as text. Everything else must be on the allow-list.
+  const structureOf = (doc: unknown) => JSON.stringify(doc, (key, value) => (key === 'text' ? undefined : value));
+  const UNSAFE = /javascript:|data:text|onerror|onclick|onmouseover|"script"|"iframe"|evil\.test|"image"/i;
+
   it('strips script and event-handler payloads on save', async () => {
     const { s, i } = await withIssue();
     for (const body of dangerous) {
       const res = await comment(s, i.id, s.employee.client, body);
       expect(res.status).toBe(201);
-      const stored = JSON.stringify(res.body.data.comment.body);
-      expect(stored).not.toMatch(/javascript:|data:text|onerror|onclick|onmouseover|"script"|evil\.test|"image"/i);
+      expect(structureOf(res.body.data.comment.body)).not.toMatch(UNSAFE);
     }
     const rows = await prisma.comment.findMany({ where: { issueId: i.id } });
-    for (const row of rows) {
-      expect(JSON.stringify(row.body)).not.toMatch(/javascript:|data:text|onerror|onclick|onmouseover|evil\.test/i);
-    }
+    expect(rows).toHaveLength(dangerous.length);
+    for (const row of rows) expect(structureOf(row.body)).not.toMatch(UNSAFE);
   });
 
   it('keeps script text as harmless text and keeps safe links', async () => {
@@ -500,12 +502,18 @@ describe('isolation', () => {
     const c = (await comment(s, i.id, s.employee.client, say('Members only'))).body.data.comment as Comment;
 
     for (const who of [s.other.client, s.viewer.client, s.manager.client]) {
+      // A viewer may not write anywhere, so a write is refused by role (403) before the issue is
+      // looked up. That answer is the same for any id, so it says nothing about this issue.
+      const write = who === s.viewer.client ? 403 : 404;
       expect((await who.get(url(s, i.id))).status).toBe(404);
-      expect((await who.post(url(s, i.id), { body: say('Hi') })).status).toBe(404);
-      expect((await who.patch(url(s, i.id, `/${c.id}`), { body: say('Hi') })).status).toBe(404);
-      expect((await who.delete(url(s, i.id, `/${c.id}`))).status).toBe(404);
+      expect((await who.post(url(s, i.id), { body: say('Hi') })).status).toBe(write);
+      expect((await who.patch(url(s, i.id, `/${c.id}`), { body: say('Hi') })).status).toBe(write);
+      expect((await who.delete(url(s, i.id, `/${c.id}`))).status).toBe(write);
       expect((await who.get(url(s, i.id, `/${c.id}/history`))).status).toBe(404);
     }
+    // The viewer's refusal is identical for an issue that does not exist.
+    const ghost = '00000000-0000-4000-8000-000000000000';
+    expect((await s.viewer.client.post(url(s, ghost), { body: say('Hi') })).status).toBe(403);
     // Admins see private projects, and a member still can.
     expect((await s.admin.client.get(url(s, i.id))).status).toBe(200);
     expect((await s.employee.client.get(url(s, i.id))).status).toBe(200);

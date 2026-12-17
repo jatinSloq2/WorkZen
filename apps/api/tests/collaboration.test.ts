@@ -136,7 +136,9 @@ describe('reactions', () => {
     ] as const;
     for (const [method, rest] of paths) {
       for (const who of [s.other.client, s.viewer.client]) {
-        expect((await who[method](issueUrl(s, i.id, rest))).status).toBe(404);
+        // A viewer may not react anywhere: refused by role (403), the same for any issue id.
+        const status = who === s.viewer.client && method !== 'get' ? 403 : 404;
+        expect((await who[method](issueUrl(s, i.id, rest))).status).toBe(status);
       }
       expect((await stranger[method](issueUrl(s, i.id, rest))).status).toBe(404);
       expect((await stranger[method](`/organizations/${theirs.id}/issues/${i.id}${rest}`)).status).toBe(404);
@@ -227,22 +229,40 @@ describe('timeline', () => {
       total: number;
     };
 
+  /** A fixed moment, so the order of entries never depends on how fast the requests ran. */
+  const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n));
+  const stampLog = async (issueId: string, action: string, n: number) => {
+    const log = await prisma.activityLog.findFirstOrThrow({
+      where: { resourceId: issueId, action },
+      orderBy: { createdAt: 'desc' },
+    });
+    await prisma.activityLog.update({ where: { id: log.id }, data: { createdAt: at(n) } });
+  };
+  const stampComment = (id: string, n: number) =>
+    prisma.comment.update({ where: { id }, data: { createdAt: at(n) } });
+
   it('merges comments, status changes, field changes and other activity in time order', async () => {
     const { s, i } = await withIssue();
     const meta = (await s.owner.get(`${base(s)}/issues/meta`).expect(200)).body.data;
     const inProgress = meta.statuses.find((x: { category: string }) => x.category === 'in_progress') as { id: string };
 
+    // Each entry gets its own fixed time, whatever order the clock put them in.
+    await stampLog(i.id, 'issue.created', 1);
     await s.owner.patch(issueUrl(s, i.id), { title: 'Renamed issue' }).expect(200);
-    await commentOn(s, i.id, s.employee.client, 'First thoughts');
+    await stampLog(i.id, 'issue.updated', 2);
+    const first = await commentOn(s, i.id, s.employee.client, 'First thoughts');
+    await stampComment(first.id, 3);
     await s.owner.post(issueUrl(s, i.id, '/transition'), { statusId: inProgress.id }).expect(200);
+    await stampLog(i.id, 'issue.transitioned', 4);
     await s.owner.post(issueUrl(s, i.id, '/assign'), { assigneeId: s.employee.membershipId }).expect(200);
-    await commentOn(s, i.id, s.other.client, 'Second thoughts');
+    await stampLog(i.id, 'issue.assigned', 5);
+    const second = await commentOn(s, i.id, s.other.client, 'Second thoughts');
+    await stampComment(second.id, 6);
 
     const asc = await timeline(s, i.id, '?order=asc');
     expect(asc.items.map((e) => e.kind)).toEqual(['activity', 'field', 'comment', 'status', 'field', 'comment']);
+    expect(asc.items.map((e) => e.at)).toEqual([1, 2, 3, 4, 5, 6].map((n) => at(n).toISOString()));
     expect(asc.total).toBe(6);
-    const times = asc.items.map((e) => e.at);
-    expect([...times].sort()).toEqual(times);
     const status = asc.items.find((e) => e.kind === 'status')!;
     expect(status.changes).toEqual([
       { field: 'Status', from: expect.any(String), to: expect.any(String) },
@@ -251,6 +271,7 @@ describe('timeline', () => {
     expect(status.actor?.name).toBe('Olive Owner');
     expect(asc.items.find((e) => e.summary?.startsWith('assigned this to Eli'))).toBeDefined();
     expect(asc.items.find((e) => e.kind === 'comment')!.actor?.name).toBe('Eli Employee');
+    expect(asc.items.filter((e) => e.comment).map((e) => e.comment!.id)).toEqual([first.id, second.id]);
 
     const desc = await timeline(s, i.id);
     expect(desc.items.map((e) => e.id)).toEqual(asc.items.map((e) => e.id).reverse());
