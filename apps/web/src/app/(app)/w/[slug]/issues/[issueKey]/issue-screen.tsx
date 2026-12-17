@@ -37,6 +37,7 @@ import { SelectField } from '@/components/ui/select';
 import { useMe } from '@/features/auth/hooks';
 import { issuesApi } from '@/features/issues/api';
 import { AssigneeField } from '@/features/issues/assignee-field';
+import { AssignCapacityHint } from '@/features/workload/assign-capacity-hint';
 import { IssueStatusBadge, TypeIcon } from '@/features/issues/badges';
 import { issueKey, useIssueCache, useIssueMeta } from '@/features/issues/hooks';
 import { useStatusChange } from '@/features/issues/status-change';
@@ -105,6 +106,8 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
     issue.estimateHours === null ? '' : String(issue.estimateHours),
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Phase 10: a new assignee waits here while their workload is shown, until it is confirmed.
+  const [pendingAssignee, setPendingAssignee] = useState<{ id: string; name: string } | null>(null);
   const [fieldError, setFieldError] = useState<Record<string, string>>({});
   const edit = issue.access.canEdit;
   const [dialog, setDialog] = useState<'clone' | 'move' | 'merge' | null>(null);
@@ -140,7 +143,10 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
   const assign = useMutation({
     mutationFn: (assigneeId: string | null) =>
       issuesApi.assign(organization.id, issue.id, { assigneeId }),
-    onSuccess: cache.set,
+    onSuccess: (updated) => {
+      setPendingAssignee(null);
+      cache.set(updated);
+    },
     onError: (err) => {
       setFieldError({
         assigneeId:
@@ -404,12 +410,52 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
             {!isEpicType(issue.type) && <ParentField issue={issue} />}
 
             {issue.access.canAssign ? (
-              <AssigneeField
-                value={issue.assignee}
-                onChange={(p) => assign.mutate(p?.id ?? null)}
-                myName={me.data?.name ?? 'Me'}
-                error={fieldError.assigneeId}
-              />
+              <div className="space-y-2">
+                <AssigneeField
+                  value={pendingAssignee ?? issue.assignee}
+                  onChange={(p) => {
+                    if (p === null) {
+                      setPendingAssignee(null);
+                      assign.mutate(null);
+                    } else if (p.id === issue.assignee?.id) {
+                      setPendingAssignee(null);
+                    } else {
+                      setPendingAssignee(p);
+                    }
+                  }}
+                  myName={me.data?.name ?? 'Me'}
+                  error={fieldError.assigneeId}
+                />
+                {pendingAssignee && (
+                  <>
+                    <AssignCapacityHint
+                      assigneeId={pendingAssignee.id}
+                      issueId={issue.id}
+                      estimateHours={issue.estimateHours}
+                      dueDate={issue.dueDate}
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        disabled={assign.isPending}
+                        onClick={() => assign.mutate(pendingAssignee.id)}
+                      >
+                        {assign.isPending ? 'Assigning…' : `Assign to ${pendingAssignee.name}`}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setPendingAssignee(null);
+                          setFieldError({});
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
             ) : (
               <div className="space-y-1.5">
                 <Label>Assignee</Label>

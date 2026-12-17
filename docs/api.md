@@ -128,7 +128,7 @@ Mounted under `/organizations/:orgId/departments`. A workspace has at most 100.
 | `GET /people/:memberId`                         | `members.view`             | Person plus `access`: `editProfile` (`full`, `own`, null), `viewCapacity`, `manageCapacity`             |
 | `PATCH /people/:memberId`                       | see below                  | `{ designation?, skills?, departmentId?, reportingManagerId? }`                                         |
 | `GET /people/:memberId/capacity`                | `capacity.view` in scope   | `{ current, next, entries, canManage }`                                                                 |
-| `PUT /people/:memberId/capacity`                | `capacity.manage` in scope | `{ hoursPerWeek, effectiveFrom }`. Same date replaces that entry                                        |
+| `PUT /people/:memberId/capacity`                | `capacity.manage` in scope | `{ hoursPerWeek, effectiveFrom, workingDays? }`. Same date replaces that entry. `workingDays` are ISO weekdays, 1 is Monday; left out, a new entry is Monday to Friday and an existing one keeps its days |
 | `DELETE /people/:memberId/capacity/:capacityId` | `capacity.manage` in scope | Returns the new capacity                                                                                |
 
 Profile edits: owners and admins change everything for anyone. A person changes their own `designation` and `skills` only (viewers cannot edit). Sending `departmentId` or `reportingManagerId` for yourself without `people.manage` is `FIELD_NOT_ALLOWED` (403). A reporting manager must be in the workspace, cannot be the person, and cannot create a loop (`REPORTING_CYCLE`, 422). Skills are trimmed, de-duplicated ignoring case, at most 20, 40 characters each.
@@ -247,27 +247,47 @@ Codes added: `ISSUE_MERGED` (409), `MOVE_CHILD`, `SAME_PROJECT`, `MOVE_PEOPLE_CA
 
 Activity actions added: `issue.cloned|moved|merged|restored|purged`. A worker job (`purge-trash`, daily) deletes issues that have been in the trash more than 30 days, and logs each as `issue.purged` with no actor.
 
-## Phase 8A: collaboration
+## Phase 10 holidays
 
-All paths are under `/organizations/:orgId/issues/:issueRef` (an issue id or key). An issue the caller cannot see answers 404 on every one of them.
+All under `/organizations/:orgId/holidays`. Reading needs only membership (`members.view`); writing needs `holidays.manage` (owner, admin). Another workspace's ids are 404.
 
-| Endpoint | Permission | Notes |
+| Method and path | What |
+| --- | --- |
+| `GET /calendars` | Calendars, workspace first, with holiday counts |
+| `POST /calendars` | `{ name, teamId? }`. No `teamId` means the workspace calendar. 409 `HOLIDAY_CALENDAR_EXISTS` if that scope has one |
+| `PATCH /calendars/:calendarId` | Rename |
+| `DELETE /calendars/:calendarId` | Delete with its holidays |
+| `GET /calendars/:calendarId/holidays?year=` | `{ calendar, holidays }`, by date |
+| `POST /calendars/:calendarId/holidays` | `{ date, name, halfDay? }`. 409 `HOLIDAY_EXISTS` on a repeated date |
+| `POST /calendars/:calendarId/holidays/import` | `{ holidays: [...] }`, at most 400, all or nothing. Known dates are updated. Answer `{ created, updated, holidays }` |
+| `PATCH /holidays/:holidayId`, `DELETE /holidays/:holidayId` | Edit or remove |
+
+Codes: `HOLIDAY_CALENDAR_NOT_FOUND`, `HOLIDAY_NOT_FOUND` (404), `HOLIDAY_LIMIT` (409, 800 per calendar). Activity actions: `holiday_calendar.created|updated|deleted`, `holiday.created|updated|deleted|imported`.
+
+## Phase 10 time off
+
+All under `/organizations/:orgId/time-off`. Entries a person may not see are 404, never 403.
+
+| Method and path | What |
+| --- | --- |
+| `GET /?scope=mine\|review\|all&status=&memberId=&from=&to=` | `{ entries }`, newest first, at most 200. `mine` is the caller's own, `review` is entries the caller may decide (not their own), `all` is everything the caller may see |
+| `POST /` | Request time off for yourself: `{ startDate, endDate, halfDay?, type?, reason? }`. Not for viewers. 409 `TIME_OFF_OVERLAP` on a shared day |
+| `POST /:entryId/decision` | `{ decision: 'approved' \| 'rejected', note? }`. 403 for your own request unless you are owner or admin, 409 `TIME_OFF_DECIDED` if already decided |
+| `DELETE /:entryId` | Withdraw your own entry or revoke one you may decide |
+
+Each entry carries `canDecide` and `canCancel` for the caller. Who sees what: owner and admin everything; a team lead their own team; a reporting manager their reports (any role); everyone their own. Activity actions: `time_off.requested|approved|rejected|cancelled`.
+
+## Phase 10 workload
+
+Under `/organizations/:orgId/workload`. Another workspace's ids are never found.
+
+| Method and path | Needs | What |
 | --- | --- | --- |
-| `GET /comments?page&pageSize` | `members.view` | Top-level comments, oldest first, with replies and reactions. A deleted comment is a placeholder only while a live reply hangs under it |
-| `POST /comments` `{ body, parentId? }` | `comments.create` | `body` is an editor document. It is sanitized on save. One level of replies (`REPLY_TO_REPLY` 422). 409 on an archived project or merged issue |
-| `PATCH /comments/:id` `{ body }` | `comments.create`, author only | Keeps the old text in `comment_edits`. `COMMENT_CHANGED` (409) if edited at the same moment |
-| `DELETE /comments/:id` | `comments.create` | Author, or `comments.moderate` (owner, admin, the project's own manager). Soft delete |
-| `GET /comments/:id/history` | `members.view` | Every version, oldest first |
-| `GET /comments/mentionable?q=` | `comments.create` | Up to 8 people who can see the project |
-| `GET /reactions`, `PUT/DELETE /reactions/:emoji` | `members.view` / `reactions.create` | Reactions on the issue. `:emoji` is URL-encoded, one of 8 |
-| `PUT/DELETE /comments/:id/reactions/:emoji` | `reactions.create` | Reactions on a comment |
-| `GET/PUT/DELETE /subscription` | `members.view` | Following |
-| `GET /timeline?kinds&order&page&pageSize` | `members.view` | Comments, status, field and other activity merged in time order |
-| `GET /attachments` | `members.view` | Live files |
-| `POST /attachments?filename=` | `attachments.upload` | Body is the raw file, `Content-Type` its type. 415 for a type, name or content that is not allowed, 413 over 10 MB, 409 over 50 files |
-| `GET /attachments/:id/link` | `members.view` | `{ url, expiresAt }`, a signed link valid 5 minutes |
-| `GET /attachments/:id/content` | `members.view` | 302 to the signed link. For `<img>` and plain links |
-| `DELETE /attachments/:id` | `attachments.upload`, uploader, or `attachments.moderate` | Soft delete |
+| `GET /?range=week\|month&date=YYYY-MM-DD` | `workload.view` | `{ workload }`: the period (`from`, `to`), `scope`, `partialView`, `people[]`, `teams[]` and `assignees[]`. `date` is any day inside the period; omitted means today in the workspace time zone. A week is Monday to Sunday |
+| `GET /assign-check?assigneeId=&issueId=&estimateHours=&dueDate=` | `issues.assign` | `{ check }`: the assignee's projected utilization for the week of the due date (this week without one). Advice only: it never blocks |
 
-Codes added: `COMMENT_NOT_FOUND` (404), `REPLY_TO_REPLY` (422), `COMMENT_DELETED`, `TOO_MANY_REPLIES`, `TOO_MANY_EDITS`, `COMMENT_CHANGED`, `TOO_MANY_ATTACHMENTS` (409), `UNSUPPORTED_FILE_TYPE`, `FILE_EXTENSION_MISMATCH`, `FILE_CONTENT_MISMATCH` (415), `FILE_TOO_LARGE` (413), `EMPTY_FILE` (422), `ATTACHMENT_NOT_FOUND` (404), `STORAGE_NOT_CONFIGURED` (503). Activity actions added: `comment.created|edited|deleted`, `attachment.added|deleted`. A merge now copies comments and attachments to the target.
+Each person has `scheduledHours`, `holidayHours`, `leaveHours`, `availableHours`, `remainingHours`, `utilization` (null when no hours are available), `label` (`under`, `balanced`, `near`, `over`, `on_leave`, `no_capacity`) and five issue lists. `counted` is open, estimated work due in the period that has no open children; `unestimated` is the same without an estimate (never counted as zero); `noDueDate` is open work with no due date; `overdue` is open, childless work due before the period started, with each issue's `estimateHours` (null when there is none), shown but never part of `remainingHours` or `utilization`; `withOpenChildren` is open issues whose open children carry the work, listed and never counted, so a parent and its children never count twice. People are in alphabetical order, never ranked.
 
+Who is in `people`: owner and admin everyone who can hold work; a manager themselves and the people in projects they own, manage or belong to; a team lead themselves and the people in teams they lead; an employee only themselves. Viewers get 403. `teams` is filled only for owner, admin (all teams) and team lead (their teams), because a team total is shown only to someone who sees every member. Issues are limited to what the caller may see, so a private project's issues never appear to someone outside it (`partialView` says so).
+
+An issue being assigned that has open children adds no hours: `assign-check` answers `counts: false, reason: 'has_open_children'`. `assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.

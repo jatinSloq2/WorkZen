@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Role } from './permissions';
+import { workingDaysSchema } from './working-days';
 
 // ---------- Fields ----------
 
@@ -139,6 +140,8 @@ export const updateEmployeeProfileSchema = z
 export const setCapacitySchema = z.object({
   hoursPerWeek: hoursPerWeekSchema,
   effectiveFrom: dateOnlySchema,
+  /** ISO weekdays, 1 is Monday. Omitted means Monday to Friday for a new entry, unchanged for an existing one. */
+  workingDays: workingDaysSchema.optional(),
 });
 
 const pageSchema = z.coerce.number().int().min(1).max(100_000).default(1);
@@ -266,6 +269,8 @@ export type CapacityEntryDto = {
   hoursPerWeek: number;
   /** "YYYY-MM-DD". */
   effectiveFrom: string;
+  /** ISO weekdays, 1 is Monday. */
+  workingDays: number[];
   createdAt: string;
 };
 

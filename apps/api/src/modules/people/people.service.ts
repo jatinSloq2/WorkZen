@@ -9,7 +9,7 @@ import type {
   SetCapacityInput,
   UpdateEmployeeProfileInput,
 } from '@work/shared';
-import { can, scopeFor, todayIn } from '@work/shared';
+import { can, maskToWorkingDays, scopeFor, todayIn, workingDaysToMask } from '@work/shared';
 import { AppError, fieldError } from '../../lib/errors';
 import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
@@ -49,6 +49,7 @@ export const toCapacityEntry = (row: CapacityRow): CapacityEntryDto => ({
   id: row.id,
   hoursPerWeek: row.hoursPerWeek.toNumber(),
   effectiveFrom: dateOnly(row.effectiveFrom),
+  workingDays: maskToWorkingDays(row.workingDays),
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -289,6 +290,7 @@ export async function setCapacity(ctx: OrgContext, memberId: string, input: SetC
         hoursPerWeek: input.hoursPerWeek,
         effectiveFrom: new Date(`${input.effectiveFrom}T00:00:00.000Z`),
         createdById: user.id,
+        workingDays: input.workingDays ? workingDaysToMask(input.workingDays) : undefined,
       },
       tx,
     );
@@ -303,6 +305,7 @@ export async function setCapacity(ctx: OrgContext, memberId: string, input: SetC
         memberId: row.id,
         hoursPerWeek: input.hoursPerWeek,
         effectiveFrom: input.effectiveFrom,
+        ...(input.workingDays ? { workingDays: input.workingDays } : {}),
       },
     });
   });

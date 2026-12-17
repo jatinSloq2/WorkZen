@@ -24,7 +24,10 @@ export type ActivityInput = {
     | 'label'
     | 'custom_field'
     | 'comment'
-    | 'attachment';
+    | 'attachment'
+    | 'holiday_calendar'
+    | 'holiday'
+    | 'time_off';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

@@ -39,6 +39,7 @@ import {
 import { useCustomFields } from '@/features/custom-fields/hooks';
 import { useMe } from '@/features/auth/hooks';
 import { issuesApi } from './api';
+import { AssignCapacityHint } from '@/features/workload/assign-capacity-hint';
 import { AssigneeField } from './assignee-field';
 import { useIssueCache, useIssueMeta } from './hooks';
 import { LabelsPicker } from './labels-picker';
@@ -302,6 +303,13 @@ export function IssueFormDialog({
               placeholder="e.g. 3.5"
             />
           </div>
+          <AssignCapacityHint
+            assigneeId={assignee?.id}
+            estimateHours={
+              estimate.trim() === '' || Number.isNaN(Number(estimate)) ? null : Number(estimate)
+            }
+            dueDate={dueDate}
+          />
           <div className="space-y-1.5">
             <Label>Labels</Label>
             <LabelsPicker value={labelIds} onChange={setLabelIds} />

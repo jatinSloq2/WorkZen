@@ -155,6 +155,25 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 - `outbox_events`: transactional outbox for notifications (`type`, `payload`, `processed_at`).
 - `projects.review_required` and `projects.testing_required` (default true).
 
+## Phase 10 holidays
+
+- `holiday_calendars`: one workspace calendar (`team_id` NULL, `scope_key = 'org'`) and at most one per team (`scope_key = team id`). `scope_key` exists because MySQL unique indexes allow many NULLs; with it the database itself enforces "one of each". Foreign keys: `(organization_id, team_id) -> teams`, cascade, so a team calendar goes with its team.
+- `holidays`: `date` is a calendar date with no time zone, `half_day` takes off half of that day. Unique `(calendar_id, date)`. Foreign key `(organization_id, calendar_id) -> holiday_calendars`, cascade.
+- A person's holidays are the workspace calendar plus the calendars of every team they belong to. When both list the same date the day is off once (the larger reduction wins; see the calculation).
+- Migration `20270201000000_holidays`.
+
+## Phase 10 time off
+
+- `time_off_entries`: one row per request. `start_date` and `end_date` are calendar dates (both included), `half_day` only for a single day, `type` is vacation, sick, personal or other, `status` is pending, approved or rejected. Foreign key `(organization_id, member_id) -> organization_members`, cascade. `approver_id` is a plain optional link that becomes NULL if the approver leaves; the activity log keeps who decided.
+- Only `approved` rows reduce available hours. `listApprovedForMembers` in `modules/time-off/time-off.repository.ts` is the read the workload calculation uses.
+- Overlap rule: a person cannot have two pending or approved entries that share a day. A rejected entry does not block a new request.
+- Migration `20270202000000_time_off`.
+
+## Phase 10 working days
+
+- `employee_capacity.working_days` is a bit mask of ISO weekdays: Monday 1, Tuesday 2, Wednesday 4, Thursday 8, Friday 16, Saturday 32, Sunday 64. The migration `20270203000000_capacity_working_days` adds it with default 31, so every existing row becomes Monday to Friday. The API speaks arrays (`[1,2,3,4,5]`); `workingDaysToMask` and `maskToWorkingDays` in `packages/shared` convert.
+- Available hours spread the weekly hours evenly over the working days. Holidays and leave on a day that is not a working day take nothing off.
+
 ## Deleting
 
 Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.

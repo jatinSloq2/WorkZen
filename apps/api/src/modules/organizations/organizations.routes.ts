@@ -20,11 +20,14 @@ import { createTimelineRouter } from '../timeline/timeline.routes';
 import { createSubscriptionsRouter } from '../subscriptions/subscriptions.routes';
 import { createCustomFieldsRouter } from '../custom-fields/custom-fields.routes';
 import { createDepartmentsRouter } from '../departments/departments.routes';
+import { createHolidaysRouter } from '../holidays/holidays.routes';
 import { createIssuesRouter } from '../issues/issues.routes';
 import { createLabelsRouter } from '../labels/labels.routes';
 import { createPeopleRouter } from '../people/people.routes';
 import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
+import { createTimeOffRouter } from '../time-off/time-off.routes';
+import { createWorkloadRouter } from '../workload/workload.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
@@ -112,6 +115,9 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());
+  org.use('/holidays', createHolidaysRouter());
+  org.use('/time-off', createTimeOffRouter());
+  org.use('/workload', createWorkloadRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

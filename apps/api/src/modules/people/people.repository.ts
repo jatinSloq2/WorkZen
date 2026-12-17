@@ -124,6 +124,8 @@ export const upsertCapacity = (
     hoursPerWeek: number;
     effectiveFrom: Date;
     createdById: string;
+    /** Bit mask of ISO weekdays. Left out, a new entry is Monday to Friday and an existing one keeps its days. */
+    workingDays?: number;
   },
   db: Db = prisma,
 ) =>
@@ -132,7 +134,11 @@ export const upsertCapacity = (
       memberId_effectiveFrom: { memberId: data.memberId, effectiveFrom: data.effectiveFrom },
     },
     create: data,
-    update: { hoursPerWeek: data.hoursPerWeek, createdById: data.createdById },
+    update: {
+      hoursPerWeek: data.hoursPerWeek,
+      createdById: data.createdById,
+      ...(data.workingDays !== undefined ? { workingDays: data.workingDays } : {}),
+    },
   });
 
 export const deleteCapacity = (id: string, db: Db = prisma) =>
