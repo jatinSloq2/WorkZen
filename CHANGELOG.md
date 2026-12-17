@@ -1,5 +1,31 @@
 # Changelog
 
+## Phase 7, parts 2 to 5: board, quick create and shortcuts, command palette, dark mode
+
+- **Review and testing default to OFF until Phase 9** (migration `20261220000100_stages_default_off`; existing projects were switched off too). Nothing can write an approval before Phase 9, so Done would be unreachable. Phase 9 flips both defaults back to true. The `reviews` table is the one approval record; Phase 9 extends it.
+- **Kanban board** (project page, Board tab): a column per status from `GET /projects/:id/workflow`; native drag and drop (no new dependency); optimistic move, and when the server refuses, the card goes back and the reason is shown; filters for assignee, priority, label, epic, custom fields and text; swimlanes by assignee or epic; bulk select with the existing bulk bar; cards for epics are not drawn (epics are filters and lanes). Loads up to 500 issues and says so when it shows fewer.
+- **Without a mouse:** arrow keys between cards, Enter opens, S changes status through the palette, A assigns to you, X selects, Alt+Left/Right moves the card, and every card has a Move menu for touch and screen readers.
+- **One reason dialog** for the issue page status picker, the board, the palette and bulk status change. `REASON_REQUIRED` opens it and retries with the reason; cancelling changes nothing. Bulk asks once for all issues that need one.
+- **Quick create** at the top of the Backlog and To Do columns (a new issue can only start there). Enter adds and keeps the field open.
+- **Shortcuts**: C create, / search, ? help dialog, Ctrl/Cmd+K palette. They do not fire while typing or while a dialog or menu is open.
+- **Command palette**: jump to an issue or project (the server returns only what the person may see), create an issue, change status of the open issue (only moves the project allows), switch workspace, theme. Pages and actions are offered by role.
+- **Dark mode**: the design tokens already existed; the theme now follows the system by default, with Dark, Light and System in the account menu and the palette.
+- **API**: issue summaries carry `epic` (the parent or grandparent epic); the issue list takes `epicId` (everything under an epic at any depth).
+
+## Phase 7, part 1: workflow rules and status history
+
+- **Rules are data.** New `workflow_transitions` table: one row per allowed move, with `requires_reason` for moves back. Every workspace is seeded with the default moves (migration for existing ones, `seedIssueDefaults` for new ones). A missing row is a refused move.
+- **One transition path.** `applyTransition` now checks, in order: the move exists and the stage is not turned off, a reason where one is needed, the blocker hook, the review approval for Done, then the Phase 6 rules (open children, required custom fields). It updates the issue, writes `issue_status_history`, the activity entry and an `outbox_events` row in ONE transaction. The move only applies if the issue is still in the status the request saw (`ISSUE_CHANGED` 409 otherwise).
+- **History.** `issue_status_history` (who, when, why, from, to). Written on create and clone too, and backfilled for existing issues. `GET /issues/:ref/history`.
+- **Review and testing switches.** `projects.review_required` and `projects.testing_required` (on at first; switched to off by the next migration, see parts 2 to 5). Owners and admins change them in the project settings. A skipped stage cannot be entered and work bridges over it. When review is required, Done needs an approval.
+- **Approval record.** Minimal `reviews` table. Phase 7 only reads it: an approval counts until the work goes back to In Progress. Phase 9 adds the screens that write it.
+- **Blockers.** `hasOpenBlocker` in `workflows.hooks.ts` answers false until the Phase 9 `blockers` table exists. Move forward only; moving back is always allowed.
+- **Notifications.** Transactional outbox: the event row commits with the change, the API queues it after the commit, and a one-minute worker sweep finds any that were missed. Phase 7 only marks them processed; Phase 8 builds the notifications.
+- **Overdue** moved to `isOverdue` in the shared package (same rule: due date in the workspace time zone, never changes status), so it can be unit tested.
+- New endpoints: `GET /projects/:projectId/workflow` (columns, allowed moves, switches for the board), `GET /issues/:ref/history`. `POST /issues/:ref/transition` and the bulk status action accept `reason`.
+- Migration `20261220000000_workflow_rules`.
+- Choices: every project uses the workspace workflow until the Phase 19 builder (the switches are per project); Done can be reopened to In Progress with a reason; Testing failing back also needs a reason.
+
 ## Phase 6, parts 3 to 5: bulk actions, clone/move/merge, trash
 
 - **Bulk.** Tick issues in the list and change status, assignee, priority, labels or due date, move them, or send them to the trash. Up to 200 issues per request; each issue is checked on its own (visibility, `issues.bulk` scope, the normal rules) and the answer lists done, refused or failed per issue. Status changes use the same `applyTransition` as a single change.

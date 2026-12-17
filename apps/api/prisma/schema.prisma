@@ -29,6 +29,9 @@ model User {
   invitationsSent     Invitation[]         @relation("InvitationInviter")
   invitationsAccepted Invitation[]         @relation("InvitationAcceptor")
   activityLogs        ActivityLog[]
+  // Phase 7
+  statusChanges       IssueStatusHistory[] @relation("StatusHistoryActor")
+  reviewsDecided      Review[]             @relation("ReviewDecider")
 
   @@map("users")
 }
@@ -116,6 +119,9 @@ model Organization {
 
   // Phase 6
   customFields CustomFieldDefinition[]
+
+  // Phase 7
+  outboxEvents OutboxEvent[]
 
   @@map("organizations")
 }
@@ -370,6 +376,13 @@ model Project {
   /// Phase 6. When false, a parent issue cannot reach a Done status while it has open children.
   /// Only workspace owners and admins can turn it on.
   allowDoneWithOpenChildren Boolean @default(false) @map("allow_done_with_open_children")
+  /// Phase 7. When false, work skips In Review: nothing moves into it and the approval check is off.
+  /// Only workspace owners and admins can change it.
+  /// DEFAULT IS FALSE UNTIL PHASE 9. Nothing can write an approval before the review screens
+  /// exist, so Done would be unreachable. Phase 9 flips both defaults back to true in a new migration.
+  reviewRequired            Boolean @default(false) @map("review_required")
+  /// Phase 7. When false, work skips Testing. Same default note as reviewRequired.
+  testingRequired           Boolean @default(false) @map("testing_required")
   archivedAt     DateTime?         @map("archived_at")
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
@@ -493,8 +506,9 @@ model Workflow {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   statuses     IssueStatus[]
+  transitions  WorkflowTransition[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -512,6 +526,12 @@ model IssueStatus {
 
   workflow Workflow @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
   issues   Issue[]
+
+  // Phase 7
+  transitionsOut WorkflowTransition[] @relation("TransitionFrom")
+  transitionsIn  WorkflowTransition[] @relation("TransitionTo")
+  historyFrom    IssueStatusHistory[] @relation("HistoryFrom")
+  historyTo      IssueStatusHistory[] @relation("HistoryTo")
 
   @@unique([workflowId, name])
   @@unique([organizationId, id])
@@ -581,6 +601,9 @@ model Issue {
   mergedInto   Issue?              @relation("IssueMerged", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Cascade)
   mergedSources Issue[]            @relation("IssueMerged")
   aliases      IssueKeyAlias[]
+  // Phase 7
+  statusHistory IssueStatusHistory[]
+  reviews       Review[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -763,4 +786,97 @@ model CustomFieldValueOption {
   @@id([valueId, optionId])
   @@index([organizationId, optionId])
   @@map("custom_field_value_options")
+}
+
+// Phase 7: workflow rules, status history, the approval record and the notification outbox.
+//
+// Same rules as before: every link is a composite key that includes organization_id. Actors and
+// deciders point at users with ON DELETE SET NULL, like the activity log, so history outlives a
+// person.
+
+/// One allowed move between two statuses of a workflow. Rules are data: a missing row is a
+/// refused move. `requiresReason` is for moves back (review or testing sends work back).
+model WorkflowTransition {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  workflowId     String   @map("workflow_id") @db.Char(36)
+  fromStatusId   String   @map("from_status_id") @db.Char(36)
+  toStatusId     String   @map("to_status_id") @db.Char(36)
+  requiresReason Boolean  @default(false) @map("requires_reason")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  workflow     Workflow     @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
+  from         IssueStatus  @relation("TransitionFrom", fields: [organizationId, fromStatusId], references: [organizationId, id], onDelete: Cascade)
+  to           IssueStatus  @relation("TransitionTo", fields: [organizationId, toStatusId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([workflowId, fromStatusId, toStatusId])
+  @@index([organizationId, workflowId])
+  @@map("workflow_transitions")
+}
+
+/// Append-only. One row per status change: who, when, why. The first row of an issue has no
+/// `fromStatus`: it is the status the issue was created in.
+model IssueStatusHistory {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  issueId        String   @map("issue_id") @db.Char(36)
+  fromStatusId   String?  @map("from_status_id") @db.Char(36)
+  toStatusId     String   @map("to_status_id") @db.Char(36)
+  actorId        String?  @map("actor_id") @db.Char(36)
+  reason         String?  @db.VarChar(500)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  issue        Issue        @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  from         IssueStatus? @relation("HistoryFrom", fields: [organizationId, fromStatusId], references: [organizationId, id], onDelete: Restrict)
+  to           IssueStatus  @relation("HistoryTo", fields: [organizationId, toStatusId], references: [organizationId, id], onDelete: Restrict)
+  actor        User?        @relation("StatusHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, issueId, createdAt])
+  @@index([organizationId, toStatusId, createdAt])
+  @@index([actorId])
+  @@map("issue_status_history")
+}
+
+enum ReviewDecision {
+  approved
+  changes_requested
+}
+
+/// THE approval record. This is the only table for review decisions: Phase 9 extends it (reviewer,
+/// requested reviewers, review rounds) with new migrations and must not create a second one.
+/// Phase 9 adds the screens that write it. Phase 7 reads it: when a project requires review,
+/// Done needs an approval newer than the last time the work went back to In Progress.
+model Review {
+  id             String         @id @default(uuid()) @db.Char(36)
+  organizationId String         @map("organization_id") @db.Char(36)
+  issueId        String         @map("issue_id") @db.Char(36)
+  decision       ReviewDecision
+  decidedById    String?        @map("decided_by_id") @db.Char(36)
+  comment        String?        @db.VarChar(1000)
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  issue        Issue        @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  decidedBy    User?        @relation("ReviewDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, issueId, createdAt])
+  @@index([decidedById])
+  @@map("reviews")
+}
+
+/// Transactional outbox. A change writes a row here in its own transaction; a relay hands the row
+/// to the queue and the worker marks it processed. A row that was never relayed is found again by
+/// the sweep. Phase 8 turns these into notifications.
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  type           String    @db.VarChar(48)
+  payload        Json
+  createdAt      DateTime  @default(now()) @map("created_at")
+  processedAt    DateTime? @map("processed_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([processedAt, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("outbox_events")
 }

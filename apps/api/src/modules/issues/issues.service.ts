@@ -10,6 +10,8 @@ import type {
   IssueMetaDto,
   IssueCustomValueDto,
   IssueRefDto,
+  IssueStatusChangedEvent,
+  IssueStatusHistoryDto,
   IssueSummaryDto,
   TransitionIssueInput,
   UpdateIssueInput,
@@ -18,9 +20,11 @@ import {
   MAX_HIERARCHY_DEPTH,
   MAX_ISSUE_LINKS,
   MAX_SUBTASKS,
+  OUTBOX_ISSUE_STATUS_CHANGED,
   STARTING_CATEGORIES,
   can,
   isEpicType,
+  isOverdue,
   issueKey,
   parseIssueKey,
   progressOf,
@@ -28,12 +32,15 @@ import {
   todayIn,
 } from '@work/shared';
 import { AppError, fieldError, isUniqueViolation } from '../../lib/errors';
+import { relayOutboxEvent } from '../../jobs/outbox';
 import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
 import * as customFields from '../custom-fields/custom-fields.service';
 import { findMember } from '../members/members.repository';
+import * as workflows from '../workflows/workflows.service';
+import * as workflowsRepo from '../workflows/workflows.repository';
 import * as projectsRepo from '../projects/projects.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
 import { leadsATeamWith } from '../teams/teams.repository';
@@ -74,6 +81,14 @@ export const runsProject = (
 const person = (p: { id: string; user: { name: string } } | null) =>
   p ? { id: p.id, name: p.user.name } : null;
 
+/** The epic an issue belongs to: its parent, or its parent's parent. Null when it has none. */
+function epicOf(row: repo.IssueRow) {
+  const hit = [row.parent, row.parent?.parent].find((p) => p && isEpicType(p.type));
+  return hit
+    ? { id: hit.id, key: issueKey(row.project.key, hit.number), title: hit.title }
+    : null;
+}
+
 export function toSummary(
   row: repo.IssueRow,
   today: string,
@@ -98,11 +113,12 @@ export function toSummary(
     estimateHours: row.estimateHours === null ? null : row.estimateHours.toNumber(),
     labels: row.labels.map((l) => l.label).sort((a, b) => a.name.localeCompare(b.name)),
     parentId: row.parentId,
+    epic: epicOf(row),
     subtaskCount: row._count.subtasks,
     subtasksDone,
     progress: row._count.subtasks > 0 ? progressOf(subtasksDone, row._count.subtasks) : null,
     customValues,
-    overdue: due !== null && due < today && row.status.category !== 'done',
+    overdue: isOverdue(due, row.status.category, today),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -312,6 +328,10 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
         : []),
       ...(query.topLevel === '1' ? [{ parentId: null }] : []),
       ...(query.parentId ? [{ parentId: query.parentId }] : []),
+      // Everything under an epic, at any depth (its stories and their subtasks).
+      ...(query.epicId
+        ? [{ OR: [{ parentId: query.epicId }, { parent: { parentId: query.epicId } }] }]
+        : []),
       // Each cf=<fieldId>:<value> must hold; an unknown field or a bad value answers 422.
       ...customFilters,
     ],
@@ -593,6 +613,17 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
     );
     await repo.replaceLabels(organization.id, row.id, labelIds, tx);
     await customFields.save(tx, organization.id, row.id, fieldValues);
+    // The starting point of the status history: no "from", just where the issue began.
+    await workflowsRepo.insertHistory(
+      {
+        organizationId: organization.id,
+        issueId: row.id,
+        fromStatusId: null,
+        toStatusId: status.id,
+        actorId: user.id,
+      },
+      tx,
+    );
     const key = issueKey(project.key, number);
     await audit.record(tx, {
       organizationId: organization.id,
@@ -768,17 +799,34 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
  * The one place an issue's status changes, shared by the single and the bulk route. It takes an
  * issue the caller has already loaded and may edit. Returns false when nothing changed.
  *
- * Today any status of the workspace workflow can be reached from any other. Phase 7 narrows that
- * with transition rules and status history. Both belong here, so every route gets them.
+ * Rules, in order (workflows.service holds the first group):
+ *   1. the move exists in the workflow, and the project has not turned that stage off
+ *   2. a reason is given where the move needs one (a move back)
+ *   3. the issue is not blocked (hook until Phase 9)
+ *   4. Done has an approval when the project requires review
+ *   5. a parent has no open children, unless the project allows it (Phase 6)
+ *   6. every required custom field has a value (Phase 6)
+ * Then ONE transaction updates the issue, writes the history row, the activity entry and the
+ * outbox event for notifications. The outbox is handed to the queue after the commit.
  */
-export async function applyTransition(ctx: OrgContext, row: repo.IssueRow, statusId: string) {
+export async function applyTransition(
+  ctx: OrgContext,
+  row: repo.IssueRow,
+  statusId: string,
+  reason?: string,
+) {
   const { organization, user } = ctx;
-  const statuses = await repo.listDefaultStatuses(organization.id);
-  const target = statuses.find((s) => s.id === statusId);
-  if (!target) throw fieldError(422, 'VALIDATION_FAILED', 'statusId', 'Choose a status');
-  if (target.id === row.status.id) return false;
-
   const key = issueKey(row.project.key, row.number);
+  if (statusId === row.status.id) return false;
+
+  const { from, target, reason: cleanReason } = await workflows.assertMoveAllowed({
+    organizationId: organization.id,
+    issue: { id: row.id, key, statusId: row.status.id },
+    project: row.project,
+    targetStatusId: statusId,
+    reason,
+  });
+
   if (target.category === 'done' && !row.project.allowDoneWithOpenChildren) {
     const open = await repo.countOpenChildren(organization.id, row.id);
     if (open > 0) {
@@ -794,23 +842,87 @@ export async function applyTransition(ctx: OrgContext, row: repo.IssueRow, statu
   // Required custom fields must hold a value before the status can change.
   await customFields.assertFilledForTransition(ctx, row.project.id, row.id);
 
-  await prisma.$transaction(async (tx) => {
-    await repo.updateIssue(row.id, { statusId: target.id }, tx);
+  const event: IssueStatusChangedEvent = {
+    issueId: row.id,
+    key,
+    title: row.title,
+    projectId: row.project.id,
+    from: { id: from.id, name: from.name },
+    to: { id: target.id, name: target.name },
+    actorUserId: user.id,
+    reason: cleanReason,
+    assigneeId: row.assignee?.id ?? null,
+    reporterId: row.reporter?.id ?? null,
+    reviewerId: row.reviewer?.id ?? null,
+  };
+
+  const eventId = await prisma.$transaction(async (tx) => {
+    // Only moves the issue if it is still where this request saw it.
+    const moved = await repo.moveStatus(organization.id, row.id, from.id, target.id, tx);
+    if (!moved) {
+      throw new AppError(
+        409,
+        'ISSUE_CHANGED',
+        `${key} was changed by someone else. Reload it and try again`,
+      );
+    }
+    await workflowsRepo.insertHistory(
+      {
+        organizationId: organization.id,
+        issueId: row.id,
+        fromStatusId: from.id,
+        toStatusId: target.id,
+        actorId: user.id,
+        reason: cleanReason,
+      },
+      tx,
+    );
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,
       action: 'issue.transitioned',
       resourceType: 'issue',
       resourceId: row.id,
-      metadata: { key, title: row.title, from: row.status.name, to: target.name },
+      metadata: {
+        key,
+        title: row.title,
+        from: from.name,
+        to: target.name,
+        ...(cleanReason ? { reason: cleanReason } : {}),
+      },
     });
+    const outbox = await workflowsRepo.createOutboxEvent(
+      {
+        organizationId: organization.id,
+        type: OUTBOX_ISSUE_STATUS_CHANGED,
+        payload: event as unknown as Prisma.InputJsonValue,
+      },
+      tx,
+    );
+    return outbox.id;
   });
+  // After the commit. A failure here is harmless: the sweep finds the unprocessed event.
+  await relayOutboxEvent(eventId);
   return true;
+}
+
+/** The status history of an issue the caller can see, newest first. */
+export async function statusHistory(ctx: OrgContext, ref: string): Promise<IssueStatusHistoryDto[]> {
+  const row = await loadVisible(ctx, ref);
+  const rows = await workflowsRepo.listHistory(ctx.organization.id, row.id);
+  return rows.map((h) => ({
+    id: h.id,
+    from: h.from,
+    to: h.to,
+    actor: h.actor,
+    reason: h.reason,
+    createdAt: h.createdAt.toISOString(),
+  }));
 }
 
 export async function transition(ctx: OrgContext, ref: string, input: TransitionIssueInput) {
   const row = await loadForEdit(ctx, ref);
-  await applyTransition(ctx, row, input.statusId);
+  await applyTransition(ctx, row, input.statusId, input.reason);
   return get(ctx, row.id);
 }
 

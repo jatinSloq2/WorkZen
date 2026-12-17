@@ -5,6 +5,7 @@ import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { createRedis } from '../lib/redis';
 import { purgeExpiredAuthRecords, purgeTrashedIssues } from './cleanup';
+import { handleOutboxEvent, sweepOutbox } from './outbox';
 import { QUEUE_NAMES, type EmailJob } from './queues';
 
 const transport = nodemailer.createTransport({
@@ -29,14 +30,28 @@ async function main() {
     ),
   );
 
+  const eventsWorker = new Worker<{ outboxEventId: string }>(
+    QUEUE_NAMES.events,
+    async (job) => handleOutboxEvent(job.data.outboxEventId),
+    { connection: createRedis(), concurrency: 5 },
+  );
+  eventsWorker.on('failed', (job, err) =>
+    logger.warn({ jobId: job?.id, attempts: job?.attemptsMade, err: err.message }, 'Event job failed'),
+  );
+
   const maintenanceQueue = new Queue(QUEUE_NAMES.maintenance, { connection: createRedis() });
   await maintenanceQueue.upsertJobScheduler('purge-auth-records', { every: 24 * 60 * 60 * 1000 });
   await maintenanceQueue.upsertJobScheduler('purge-trash', { every: 24 * 60 * 60 * 1000 });
+  await maintenanceQueue.upsertJobScheduler('sweep-outbox', { every: 60 * 1000 });
   const maintenanceWorker = new Worker(
     QUEUE_NAMES.maintenance,
     async (job) => {
       if (job.name === 'purge-auth-records') {
         logger.info(await purgeExpiredAuthRecords(), 'Purged expired auth records');
+      }
+      if (job.name === 'sweep-outbox') {
+        const { queued } = await sweepOutbox();
+        if (queued > 0) logger.info({ queued }, 'Re-queued outbox events');
       }
       if (job.name === 'purge-trash') {
         logger.info(await purgeTrashedIssues(), 'Purged issues left in the trash');
@@ -49,7 +64,12 @@ async function main() {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Worker shutting down');
-    await Promise.all([emailWorker.close(), maintenanceWorker.close(), maintenanceQueue.close()]);
+    await Promise.all([
+      emailWorker.close(),
+      eventsWorker.close(),
+      maintenanceWorker.close(),
+      maintenanceQueue.close(),
+    ]);
     await prisma.$disconnect();
     process.exit(0);
   };

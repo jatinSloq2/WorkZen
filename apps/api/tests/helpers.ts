@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
-import { mailbox } from './fake-queues';
+import { mailbox, outboxJobs } from './fake-queues';
 
 export const ORIGIN = 'http://localhost:3000';
 export const PASSWORD = 'correct horse battery';
@@ -18,6 +18,7 @@ export async function resetDatabase() {
   await prisma.passwordReset.deleteMany();
   await prisma.user.deleteMany();
   mailbox.length = 0;
+  outboxJobs.length = 0;
 }
 
 /** A supertest agent that sends the Origin header a browser would. */
@@ -110,4 +111,34 @@ export async function activityActions(orgId: string) {
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   return rows.map((r) => r.action);
+}
+
+/**
+ * Phase 6 tests move issues between any two statuses. Phase 7 narrows that, so those tests call
+ * this first: every status may move to every other without a reason, and the projects skip review
+ * and testing. The Phase 7 rules themselves are tested in workflow.test.ts against the real rows.
+ * Safe to call again.
+ */
+export async function openRules(organizationId: string) {
+  const statuses = await prisma.issueStatus.findMany({
+    where: { organizationId },
+    select: { id: true, workflowId: true },
+  });
+  await prisma.workflowTransition.deleteMany({ where: { organizationId } });
+  await prisma.workflowTransition.createMany({
+    data: statuses.flatMap((a) =>
+      statuses
+        .filter((b) => b.id !== a.id && b.workflowId === a.workflowId)
+        .map((b) => ({
+          organizationId,
+          workflowId: a.workflowId,
+          fromStatusId: a.id,
+          toStatusId: b.id,
+        })),
+    ),
+  });
+  await prisma.project.updateMany({
+    where: { organizationId },
+    data: { reviewRequired: false, testingRequired: false },
+  });
 }

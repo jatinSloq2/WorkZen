@@ -185,7 +185,8 @@ Phase 6 part 1 (epics and hierarchy):
 
 | Method and path                     | Permission      | Notes                                                                                                                                                                                                                |
 | ----------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /issues/:issueRef/transition` | `issues.create` | `{ statusId }`. Any status of the workflow for now (Phase 7 adds rules). Refuses `OPEN_CHILDREN` (409) when moving a parent to Done while a child is open, unless the project allows it. Writes `issue.transitioned` |
+| `POST /issues/:issueRef/transition` | `issues.create` | `{ statusId, reason? }`. The workflow rules decide (Phase 7). 409 `TRANSITION_NOT_ALLOWED`, `STAGE_SKIPPED`, `ISSUE_BLOCKED`, `APPROVAL_REQUIRED`, `OPEN_CHILDREN`, `ISSUE_CHANGED`; 422 `REASON_REQUIRED` (field `reason`). Writes `issue.transitioned`, a history row and an outbox event in one transaction |
+| `GET /issues/:issueRef/history` | `members.view` | Status history, newest first: from, to, actor, reason, time |
 | `PATCH /issues/:issueRef`           | `issues.create` | Now also `parentId` (id, or null to detach). `GET /issues` now also takes `parentId`                                                                                                                                 |
 
 The hierarchy is epic (type `Epic`, icon `epic`) > story or task > subtask: at most 3 levels (`HIERARCHY_TOO_DEEP`, 422), an epic is always top level (`EPIC_CANNOT_HAVE_PARENT`, 422), a child lives in its parent's project, and an issue cannot go under itself or its own descendants (`HIERARCHY_LOOP`, 422). Issues carry `progress` (`{ total, done, percent }` of direct children in a Done status, null without children), calculated on read. The detail also has `level` and `canAddChildren`. `PATCH /projects/:id` accepts `allowDoneWithOpenChildren`, for owners and admins only.
@@ -193,6 +194,17 @@ The hierarchy is epic (type `Epic`, icon `epic`) > story or task > subtask: at m
 Codes: `ISSUE_NOT_FOUND` (404), `PROJECT_ARCHIVED` (409), `SUBTASK_LIMIT` (409), `ASSIGNEE_NOT_ELIGIBLE`, `ASSIGNEE_CANNOT_SEE_PROJECT`, `REVIEWER_NOT_ELIGIBLE`, `REVIEWER_CANNOT_SEE_PROJECT` (422), `LINK_TO_SELF` (422), `LINK_EXISTS`, `LINK_CYCLE`, `LINK_LIMIT` (409), `LINK_NOT_FOUND` (404), `LABEL_NAME_TAKEN`, `LABEL_LIMIT` (409), `LABEL_NOT_FOUND` (404). Projects and the overview now also report issue counts (`issueCount`, `issuesDone`, `myOpenIssueCount`).
 
 Activity actions added: `issue.created|updated|assigned|deleted`, `issue.link_added|link_removed`, `label.created|updated|deleted`. `issue.assigned` records `from` and `to`, so earlier assignees stay in the log.
+
+## Workflow (Phase 7)
+
+| Endpoint | Permission | Notes |
+| --- | --- | --- |
+| `GET /projects/:projectId/workflow` | `members.view` | `{ workflow: { statuses, moves, reviewRequired, testingRequired } }`. `moves` are the moves this project allows after the review and testing switches. The board uses it to refuse impossible drops early; the server still checks every move. 404 for a project the caller cannot see |
+| `PATCH /projects/:projectId` | `projects.manage` | Now also `reviewRequired` and `testingRequired`. Owners and admins only (403 otherwise) |
+
+`GET /issues` also takes `epicId` (everything under one epic, at any depth) and every issue summary has `epic: { id, key, title } | null`.
+
+Bulk status (`POST /issues/bulk`, `action: "status"`) takes an optional `reason`, used for every issue whose move needs one. Each issue answers `done` or `refused` with the code above.
 
 ## Custom fields (Phase 6, part 2)
 

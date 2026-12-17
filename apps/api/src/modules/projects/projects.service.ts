@@ -88,6 +88,8 @@ function toSummary(
     issueCount: issues.total,
     issuesDone: issues.done,
     allowDoneWithOpenChildren: row.allowDoneWithOpenChildren,
+    reviewRequired: row.reviewRequired,
+    testingRequired: row.testingRequired,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -316,6 +318,13 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
       'Only owners and admins can change whether parents may be Done with open children',
     );
   }
+  // Skipping review or testing weakens accountability, so it stays with owners and admins.
+  const stageChange =
+    (input.reviewRequired !== undefined && input.reviewRequired !== row.reviewRequired) ||
+    (input.testingRequired !== undefined && input.testingRequired !== row.testingRequired);
+  if (stageChange && !access.canChangeOwner) {
+    throw forbidden('Only owners and admins can turn the review or testing stage on or off');
+  }
   if (input.ownerId !== undefined && input.ownerId !== row.ownerId) {
     await resolveRunner(organization.id, input.ownerId, 'ownerId');
   }
@@ -386,6 +395,18 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
     input.allowDoneWithOpenChildren !== undefined &&
       input.allowDoneWithOpenChildren !== row.allowDoneWithOpenChildren,
     'done with open children',
+  );
+  set(
+    'reviewRequired',
+    input.reviewRequired,
+    input.reviewRequired !== undefined && input.reviewRequired !== row.reviewRequired,
+    'review stage',
+  );
+  set(
+    'testingRequired',
+    input.testingRequired,
+    input.testingRequired !== undefined && input.testingRequired !== row.testingRequired,
+    'testing stage',
   );
   set(
     'ownerId',

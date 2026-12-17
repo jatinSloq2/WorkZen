@@ -39,6 +39,8 @@ import { issuesApi } from '@/features/issues/api';
 import { AssigneeField } from '@/features/issues/assignee-field';
 import { IssueStatusBadge, TypeIcon } from '@/features/issues/badges';
 import { issueKey, useIssueCache, useIssueMeta } from '@/features/issues/hooks';
+import { useStatusChange } from '@/features/issues/status-change';
+import { ActiveIssue } from '@/features/workspace/actions';
 import { LabelsPicker } from '@/features/issues/labels-picker';
 import { LinksPanel } from '@/features/issues/links-panel';
 import { ParentField } from '@/features/issues/parent-field';
@@ -147,12 +149,8 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
       });
     },
   });
-  const transition = useMutation({
-    mutationFn: (statusId: string) => issuesApi.transition(organization.id, issue.id, { statusId }),
-    onSuccess: cache.set,
-    onError: (err) =>
-      toast.error(err instanceof ApiError ? err.message : 'Could not change status'),
-  });
+  // Moves that go back ask for a reason in the shared dialog, then retry (see useStatusChange).
+  const statusChange = useStatusChange(organization.id);
   const remove = useMutation({
     mutationFn: () => issuesApi.remove(organization.id, issue.id),
     onSuccess: () => {
@@ -179,6 +177,8 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
 
   return (
     <PageContainer>
+      {statusChange.dialog}
+      <ActiveIssue issue={issue} />
       <Link
         href={
           issue.parent
@@ -380,7 +380,8 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
                 <SelectField
                   id="d-status"
                   value={issue.status.id}
-                  onValueChange={(v) => transition.mutate(v)}
+                  disabled={statusChange.pending}
+                  onValueChange={(v) => void statusChange.change(issue.id, v)}
                   options={(meta.data?.statuses ?? [issue.status]).map((s) => ({
                     value: s.id,
                     label: s.name,

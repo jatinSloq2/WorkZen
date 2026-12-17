@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/lib/prisma';
-import { activityActions, addMember, createOrg, resetDatabase, signedInClient } from './helpers';
+import { activityActions, addMember, createOrg, resetDatabase, signedInClient, openRules } from './helpers';
 
 beforeEach(resetDatabase);
 
@@ -36,6 +36,7 @@ async function makeProject(s: S, key = 'WEB', extra: object = {}) {
 }
 
 async function meta(s: S) {
+  await openRules(s.org.id);
   const res = await s.owner.get(issues(s.org.id, '/meta')).expect(200);
   const data = res.body.data as {
     types: { id: string; name: string; icon: string }[];

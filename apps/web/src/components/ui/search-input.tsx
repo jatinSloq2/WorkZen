@@ -25,6 +25,8 @@ export function SearchInput({
       />
       <input
         type="search"
+        // The "/" shortcut focuses the first search box on the page.
+        data-shortcut-search
         aria-label={label}
         value={value}
         placeholder={placeholder}

@@ -2,13 +2,33 @@
 
 import * as React from 'react';
 import { Command } from 'cmdk';
-import { Building2, LogOut, MoonStar, Plus, Search, UserPlus, UserRound } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowRightLeft,
+  Building2,
+  FolderKanban,
+  Keyboard,
+  ListTodo,
+  LogOut,
+  MoonStar,
+  Plus,
+  Search,
+  UserPlus,
+  type LucideIcon,
+} from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { can, ROLE_LABELS } from '@work/shared';
+import { ROLE_LABELS } from '@work/shared';
 import { useSignOut } from '@/features/auth/hooks';
-import { NAV_SECTIONS, workspacePath } from '@/features/navigation/nav';
+import { issuesApi } from '@/features/issues/api';
+import { useStatusChange } from '@/features/issues/status-change';
+import { NAV_SECTIONS } from '@/features/navigation/nav';
 import { useOrganizations } from '@/features/organizations/hooks';
+import { projectsApi } from '@/features/projects/api';
+import { useProjectWorkflow } from '@/features/board/workflow';
+import { useWorkspaceActions } from '@/features/workspace/actions';
+import { buildPaletteItems, type PaletteGroup } from '@/features/workspace/palette-model';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { Kbd } from '@/components/ui/kbd';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
@@ -46,121 +66,173 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
 const itemClasses =
   'flex cursor-pointer items-center gap-3 rounded-button px-3 py-2.5 text-[13px] text-foreground data-[selected=true]:bg-hover [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground';
 
+const NAV_ICONS: Record<string, LucideIcon> = Object.fromEntries(
+  NAV_SECTIONS.flatMap((s) => s.items).map((i) => [i.id, i.icon]),
+);
+const ICONS: Record<string, LucideIcon> = {
+  ...NAV_ICONS,
+  status: ArrowRightLeft,
+  issue: ListTodo,
+  project: FolderKanban,
+  create: Plus,
+  invite: UserPlus,
+  keyboard: Keyboard,
+  theme: MoonStar,
+  'sign-out': LogOut,
+  org: Building2,
+};
+const GROUP_ORDER: PaletteGroup[] = [
+  'Change status',
+  'Issues',
+  'Projects',
+  'Go to',
+  'Actions',
+  'Switch workspace',
+];
+
+/**
+ * Server results (issues and projects that match the search) must not be filtered again by the
+ * palette; everything else is matched by its label and keywords.
+ */
+const filter = (value: string, search: string) =>
+  value.startsWith('server:') || value.toLowerCase().includes(search.toLowerCase()) ? 1 : 0;
+
 function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
   const router = useRouter();
   const { slug } = useParams<{ slug?: string }>();
   const { data: orgs } = useOrganizations();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { setTheme } = useTheme();
   const signOut = useSignOut();
+  const actions = useWorkspaceActions();
   const current = orgs?.find((o) => o.slug === slug);
+  const orgId = current?.id ?? '';
+  const [search, setSearch] = React.useState('');
+  const term = useDebouncedValue(search.trim());
+  const { change, dialog } = useStatusChange(orgId);
 
-  const run = (fn: () => void) => () => {
+  React.useEffect(() => {
+    if (!open) setSearch('');
+  }, [open]);
+
+  // The server only returns what this person may see, so nothing extra is filtered here.
+  const searching = open && Boolean(current) && term.length >= 2;
+  const issues = useQuery({
+    queryKey: ['palette', 'issues', orgId, term],
+    queryFn: () => issuesApi.list(orgId, { q: term, pageSize: 6 }),
+    enabled: searching,
+    staleTime: 15_000,
+  });
+  const projects = useQuery({
+    queryKey: ['palette', 'projects', orgId, term],
+    queryFn: () => projectsApi.list(orgId, { q: term, pageSize: 5 }),
+    enabled: searching,
+    staleTime: 15_000,
+  });
+  const active = actions.activeIssue;
+  const workflow = useProjectWorkflow(orgId, active?.projectId, open && Boolean(active));
+
+  const items = buildPaletteItems({
+    role: current?.role ?? null,
+    slug: current?.slug ?? null,
+    organizations: orgs ?? [],
+    activeIssue: current ? active : null,
+    statuses: workflow.data?.statuses ?? [],
+    moves: workflow.data?.moves ?? null,
+    issueHits: (issues.data?.items ?? []).map((i) => ({
+      key: i.key,
+      title: i.title,
+      statusName: i.status.name,
+    })),
+    projectHits: (projects.data?.items ?? []).map((p) => ({ id: p.id, key: p.key, name: p.name })),
+  });
+
+  const run = (item: (typeof items)[number]) => () => {
     setOpen(false);
-    fn();
+    const a = item.action;
+    switch (a.type) {
+      case 'navigate':
+        return router.push(a.href);
+      case 'create-issue':
+        return actions.openCreate();
+      case 'show-shortcuts':
+        return actions.setHelpOpen(true);
+      case 'theme':
+        return setTheme(a.value);
+      case 'new-workspace':
+        return router.push('/new-workspace');
+      case 'sign-out':
+        return void signOut();
+      case 'set-status':
+        return void change(a.issueId, a.statusId);
+    }
   };
 
   return (
-    <Command.Dialog
-      open={open}
-      onOpenChange={setOpen}
-      label="Command palette"
-      overlayClassName="fixed inset-0 z-50 bg-black/60 animate-fade-in"
-      contentClassName="fixed left-1/2 top-[15vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-dialog border-2 border-border-strong bg-elevated shadow-neo animate-pop-in"
-    >
-      <div className="flex items-center gap-3 border-b border-divider px-4">
-        <Search className="size-4 text-subtle" aria-hidden />
-        <Command.Input
-          placeholder="Search pages and actions"
-          className="h-12 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle"
-        />
-        <Kbd>Esc</Kbd>
-      </div>
-      <ScrollArea viewportClassName="max-h-[min(24rem,60dvh)]">
-        <Command.List className="p-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-subtle">
-          <Command.Empty className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-            Nothing matches that. Try a page name like Members.
-          </Command.Empty>
-
-          {current && (
-            <Command.Group heading="Go to">
-              {NAV_SECTIONS.flatMap((s) => s.items)
-                .filter((i) => i.enabled && (!i.permission || can(current.role, i.permission)))
-                .map((item) => (
-                  <Command.Item
-                    key={item.id}
-                    value={`go ${item.label}`}
-                    className={itemClasses}
-                    onSelect={run(() => router.push(workspacePath(current.slug, item.path)))}
-                  >
-                    <item.icon aria-hidden /> {item.label}
-                  </Command.Item>
-                ))}
-            </Command.Group>
-          )}
-
-          <Command.Group heading="Actions">
-            {current && can(current.role, 'members.manage') && (
-              <Command.Item
-                value="invite member"
-                className={itemClasses}
-                onSelect={run(() =>
-                  router.push(`${workspacePath(current.slug, '/members')}?invite=1`),
-                )}
-              >
-                <UserPlus aria-hidden /> Invite a member
-              </Command.Item>
-            )}
-            <Command.Item
-              value="create workspace"
-              className={itemClasses}
-              onSelect={run(() => router.push('/new-workspace'))}
-            >
-              <Plus aria-hidden /> Create a workspace
-            </Command.Item>
-            <Command.Item
-              value="profile account"
-              className={itemClasses}
-              onSelect={run(() => router.push('/profile'))}
-            >
-              <UserRound aria-hidden /> Your profile
-            </Command.Item>
-            <Command.Item
-              value="toggle theme dark light"
-              className={itemClasses}
-              onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))}
-            >
-              <MoonStar aria-hidden /> Switch to {resolvedTheme === 'light' ? 'dark' : 'light'}{' '}
-              theme
-            </Command.Item>
-            <Command.Item
-              value="sign out log out"
-              className={itemClasses}
-              onSelect={run(() => void signOut())}
-            >
-              <LogOut aria-hidden /> Sign out
-            </Command.Item>
-          </Command.Group>
-
-          {orgs && orgs.length > 1 && (
-            <Command.Group heading="Switch workspace">
-              {orgs
-                .filter((o) => o.slug !== slug)
-                .map((o) => (
-                  <Command.Item
-                    key={o.id}
-                    value={`switch ${o.name}`}
-                    className={itemClasses}
-                    onSelect={run(() => router.push(workspacePath(o.slug)))}
-                  >
-                    <Building2 aria-hidden /> {o.name}
-                    <span className="ml-auto text-xs text-subtle">{ROLE_LABELS[o.role]}</span>
-                  </Command.Item>
-                ))}
-            </Command.Group>
-          )}
-        </Command.List>
-      </ScrollArea>
-    </Command.Dialog>
+    <>
+      {dialog}
+      <Command.Dialog
+        open={open}
+        onOpenChange={setOpen}
+        label="Command palette"
+        filter={filter}
+        overlayClassName="fixed inset-0 z-50 bg-black/60 animate-fade-in"
+        contentClassName="fixed left-1/2 top-[15vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-dialog border-2 border-border-strong bg-elevated shadow-neo animate-pop-in"
+      >
+        <div className="flex items-center gap-3 border-b border-divider px-4">
+          <Search className="size-4 text-subtle" aria-hidden />
+          <Command.Input
+            value={search}
+            onValueChange={setSearch}
+            placeholder={
+              active ? `Change status of ${active.key}, or search` : 'Search issues, projects and actions'
+            }
+            className="h-12 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle"
+          />
+          <Kbd>Esc</Kbd>
+        </div>
+        <ScrollArea viewportClassName="max-h-[min(24rem,60dvh)]">
+          <Command.List className="p-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-subtle">
+            <Command.Empty className="px-3 py-8 text-center text-[13px] text-muted-foreground">
+              {searching && (issues.isFetching || projects.isFetching)
+                ? 'Searching'
+                : 'Nothing matches that. Try an issue key like WEB-12, or a page name.'}
+            </Command.Empty>
+            {GROUP_ORDER.map((group) => {
+              const inGroup = items.filter((i) => i.group === group);
+              if (inGroup.length === 0) return null;
+              return (
+                <Command.Group key={group} heading={group}>
+                  {inGroup.map((item) => {
+                    const Icon = ICONS[item.icon] ?? ListTodo;
+                    const fromServer = group === 'Issues' || group === 'Projects';
+                    return (
+                      <Command.Item
+                        key={item.id}
+                        value={`${fromServer ? 'server:' : ''}${item.id} ${item.label} ${item.keywords ?? ''}`}
+                        className={itemClasses}
+                        onSelect={run(item)}
+                      >
+                        <Icon aria-hidden /> {item.label}
+                        {item.hint && (
+                          <span className="ml-auto text-xs text-subtle">
+                            {item.group === 'Switch workspace' ? '' : item.hint}
+                          </span>
+                        )}
+                        {item.group === 'Switch workspace' && current && (
+                          <span className="ml-auto text-xs text-subtle">
+                            {ROLE_LABELS[orgs?.find((o) => `org-${o.id}` === item.id)?.role ?? 'viewer']}
+                          </span>
+                        )}
+                      </Command.Item>
+                    );
+                  })}
+                </Command.Group>
+              );
+            })}
+          </Command.List>
+        </ScrollArea>
+      </Command.Dialog>
+    </>
   );
 }

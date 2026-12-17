@@ -44,8 +44,9 @@ export function createIssuesRouter() {
   r.patch('/:issueRef', validateBody(updateIssueSchema), edit, c.update);
   // The assign rule depends on the target and the project, so the service applies it.
   r.post('/:issueRef/assign', validateBody(assignIssueSchema), edit, c.assign);
-  // Phase 6 keeps it minimal: any workflow status. Phase 7 adds the transition rules.
+  // Phase 7: the workflow rules decide. Refusals are 409 with a code, or 422 for a missing reason.
   r.post('/:issueRef/transition', validateBody(transitionIssueSchema), edit, c.transition);
+  r.get('/:issueRef/history', requirePermission('members.view'), c.statusHistory);
   r.delete('/:issueRef', edit, c.remove);
   r.post('/:issueRef/clone', validateBody(cloneIssueSchema), edit, c.clone);
   r.post('/:issueRef/move', validateBody(moveIssueSchema), edit, c.move);

@@ -64,6 +64,8 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
   const [owner, setOwner] = useState(project.owner);
   const [manager, setManager] = useState(project.manager);
   const [allowDone, setAllowDone] = useState(project.allowDoneWithOpenChildren ? 'yes' : 'no');
+  const [reviewStage, setReviewStage] = useState(project.reviewRequired ? 'on' : 'off');
+  const [testingStage, setTestingStage] = useState(project.testingRequired ? 'on' : 'off');
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -89,6 +91,10 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
       ...(project.access.canChangeOwner && owner ? { ownerId: owner.id } : {}),
       // Only owners and admins may set it, so it is not sent for anyone else.
       ...(project.access.canChangeOwner ? { allowDoneWithOpenChildren: allowDone === 'yes' } : {}),
+      // Skipping review or testing weakens accountability, so only owners and admins may do it.
+      ...(project.access.canChangeOwner
+        ? { reviewRequired: reviewStage === 'on', testingRequired: testingStage === 'on' }
+        : {}),
     });
     if (!parsed.success) {
       const next: Errors = {};
@@ -234,6 +240,37 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
                 When not allowed, an epic or task cannot be marked Done while it still has open
                 stories, tasks or subtasks.
               </p>
+            </div>
+          )}
+
+          {project.access.canChangeOwner && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-review">Review stage</Label>
+                <SelectField
+                  id="settings-review"
+                  value={reviewStage}
+                  disabled={locked}
+                  onValueChange={setReviewStage}
+                  options={[
+                    { value: 'on', label: 'On (Done needs an approval)' },
+                    { value: 'off', label: 'Off (skip In Review)' },
+                  ]}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-testing">Testing stage</Label>
+                <SelectField
+                  id="settings-testing"
+                  value={testingStage}
+                  disabled={locked}
+                  onValueChange={setTestingStage}
+                  options={[
+                    { value: 'on', label: 'On' },
+                    { value: 'off', label: 'Off (skip Testing)' },
+                  ]}
+                />
+              </div>
             </div>
           )}
 

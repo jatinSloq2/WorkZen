@@ -16,6 +16,7 @@ import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
+import { Board } from '@/features/board/board';
 import { IssueList } from '@/features/issues/issue-list';
 import { projectsApi } from '@/features/projects/api';
 import { PriorityBadge, StatusBadge, VisibilityBadge } from '@/features/projects/badges';
@@ -28,7 +29,7 @@ import { formatDate, formatDateOnly } from '@/lib/format';
 
 export function ProjectScreen() {
   const { projectId } = useParams<{ projectId: string }>();
-  const { organization } = useOrg();
+  const { organization, can } = useOrg();
   const back = workspacePath(organization.slug, '/projects');
 
   const project = useQuery({
@@ -104,6 +105,7 @@ export function ProjectScreen() {
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="issues">Issues</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
           {showSettings && <TabsTrigger value="settings">Settings</TabsTrigger>}
@@ -241,6 +243,10 @@ export function ProjectScreen() {
               </p>
             </BentoCard>
           </BentoGrid>
+        </TabsContent>
+
+        <TabsContent value="board" className="pt-5">
+          <Board projectId={p.id} canCreate={!archived && can('issues.create')} />
         </TabsContent>
 
         <TabsContent value="issues" className="pt-5">

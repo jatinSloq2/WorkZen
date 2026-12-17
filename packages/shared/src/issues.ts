@@ -3,6 +3,7 @@ import { customFieldValuesInputSchema, type IssueCustomValueDto } from './custom
 import { dateOnlySchema, nullableText } from './people';
 import { PROJECT_PRIORITIES, PROJECT_PRIORITY_LABELS, type ProjectPriority } from './projects';
 import type { PersonRefDto } from './projects';
+import { transitionReasonSchema } from './workflow';
 
 // ---------- Vocabulary ----------
 
@@ -80,7 +81,7 @@ const uuid = (message = 'Choose an option') => z.string({ required_error: messag
 const nullableId = z.string().uuid('Choose an option').nullable().optional();
 const nullableDate = dateOnlySchema.nullable().optional();
 
-const issueTitleSchema = z
+export const issueTitleSchema = z
   .string({ required_error: 'Enter a title' })
   .trim()
   .min(2, 'Use at least 2 characters')
@@ -174,6 +175,8 @@ export const assignIssueSchema = z.object({
 
 export const transitionIssueSchema = z.object({
   statusId: z.string({ required_error: 'Choose a status' }).uuid('Choose a status'),
+  /** Required by the server when the move goes back (review or testing sends work back). */
+  reason: transitionReasonSchema.optional(),
 });
 
 export const createIssueLinkSchema = z.object({
@@ -223,6 +226,8 @@ export const issueListQuerySchema = z.object({
   topLevel: z.enum(['1', '0']).optional(),
   /** The direct children of one issue, for example the stories of an epic. */
   parentId: z.string().uuid().optional(),
+  /** Everything under one epic at any depth: its stories and their subtasks. */
+  epicId: z.string().uuid().optional(),
   /** Custom-field filters, repeated: cf=<fieldId>:<value>. See customFilter(). */
   cf: z
     .union([z.string().max(300), z.array(z.string().max(300)).max(5)])
@@ -277,6 +282,8 @@ export type IssueSummaryDto = {
   estimateHours: number | null;
   labels: LabelDto[];
   parentId: string | null;
+  /** The epic this issue sits under (its parent or grandparent), or null. */
+  epic: { id: string; key: string; title: string } | null;
   /** Direct children: the stories of an epic, the subtasks of a task. */
   subtaskCount: number;
   subtasksDone: number;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { purgeTrashedIssues } from '../src/jobs/cleanup';
 import { prisma } from '../src/lib/prisma';
-import { activityActions, addMember, createOrg, resetDatabase, signedInClient } from './helpers';
+import { activityActions, addMember, createOrg, resetDatabase, signedInClient, openRules } from './helpers';
 
 beforeEach(resetDatabase);
 
@@ -52,6 +52,7 @@ async function issue(s: S, projectId: string, extra: object = {}, who = s.owner)
 const fetchIssue = async (s: S, ref: string) =>
   (await s.owner.get(issuesUrl(s, `/${ref}`)).expect(200)).body.data.issue as Issue;
 async function meta(s: S) {
+  await openRules(s.org.id);
   const m = (await s.owner.get(issuesUrl(s, '/meta')).expect(200)).body.data;
   return {
     done: m.statuses.find((x: { category: string }) => x.category === 'done') as { id: string },

@@ -109,6 +109,9 @@ export const updateProjectSchema = z
     managerId: nullableId,
     /** Only owners and admins may change it. See ProjectSummaryDto. */
     allowDoneWithOpenChildren: z.boolean().optional(),
+    /** Phase 7. Turning review or testing off skips that stage. Only owners and admins may change them. */
+    reviewRequired: z.boolean().optional(),
+    testingRequired: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: 'Change at least one field',
@@ -195,6 +198,10 @@ export type ProjectSummaryDto = {
   issuesDone: number;
   /** When false (the default) a parent issue cannot be Done while it has open children. */
   allowDoneWithOpenChildren: boolean;
+  /** Phase 7. When false the project skips In Review and the approval check. */
+  reviewRequired: boolean;
+  /** Phase 7. When false the project skips Testing. */
+  testingRequired: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

@@ -80,7 +80,7 @@ async function applyOne(ctx: OrgContext, row: repo.IssueRow, input: BulkIssuesIn
   switch (input.action) {
     case 'status': {
       if (!mayEdit) throw issues.forbidden();
-      await issues.applyTransition(ctx, row, input.statusId);
+      await issues.applyTransition(ctx, row, input.statusId, input.reason);
       return;
     }
     case 'assignee': {

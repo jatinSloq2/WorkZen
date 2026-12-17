@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/lib/prisma';
-import { activityActions, addMember, createOrg, resetDatabase, signedInClient } from './helpers';
+import { activityActions, addMember, createOrg, resetDatabase, signedInClient, openRules } from './helpers';
 
 beforeEach(resetDatabase);
 
@@ -248,6 +248,7 @@ describe('required fields', () => {
     // An issue that existed before the field became required cannot change status until filled.
     const old = await makeIssue(s, p.id, { customFields: { [req.id]: 'x' } });
     await prisma.customFieldValue.deleteMany({ where: { issueId: old.id } });
+    await openRules(s.org.id);
     const meta = (await s.owner.get(issuesUrl(s.org.id, '/meta')).expect(200)).body.data;
     const done = meta.statuses.find((x: { category: string }) => x.category === 'done');
     const blocked = await s.owner.post(issuesUrl(s.org.id, `/${old.id}/transition`), {

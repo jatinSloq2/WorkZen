@@ -10,6 +10,7 @@ import { Dialog, DialogTitle } from '@/components/ui/dialog';
 import { SheetContent } from '@/components/ui/sheet';
 import { useSignOut } from '@/features/auth/hooks';
 import { OrgProvider } from '@/features/organizations/org-context';
+import { WorkspaceActionsProvider, WorkspaceDialogs } from '@/features/workspace/actions';
 import { rememberWorkspace, useOrganizations } from '@/features/organizations/hooks';
 import { cn } from '@/lib/utils';
 import { SidebarContent } from './app-sidebar';
@@ -90,7 +91,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   let content = children;
   if (slug) {
     content = current ? (
-      <OrgProvider organization={current}>{children}</OrgProvider>
+      <OrgProvider organization={current}>
+        {children}
+        <WorkspaceDialogs />
+      </OrgProvider>
     ) : (
       <EmptyState
         icon={SearchX}
@@ -107,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
+    <WorkspaceActionsProvider>
     <CommandPaletteProvider>
       <a
         href="#main"
@@ -148,5 +153,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </CommandPaletteProvider>
+    </WorkspaceActionsProvider>
   );
 }

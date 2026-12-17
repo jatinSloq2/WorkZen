@@ -31,6 +31,8 @@ import { MemberPicker } from '@/features/teams/member-picker';
 import { ApiError } from '@/lib/api-client';
 import { issuesApi } from './api';
 import { useIssueCache, useIssueMeta } from './hooks';
+import { mergeBulkResults, needingReason } from './reason';
+import { useReasonPrompt } from './reason-dialog';
 
 /**
  * Appears above the list while issues are ticked. One action for all of them; the server checks
@@ -51,6 +53,7 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
   const [choosingAssignee, setChoosingAssignee] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<BulkResultDto>();
+  const reasonPrompt = useReasonPrompt();
 
   const projects = useQuery({
     queryKey: ['projects', organization.id, 'for-bulk-move'],
@@ -83,7 +86,21 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
   const payload = body();
 
   const run = useMutation({
-    mutationFn: (b: BulkIssuesInput) => issuesApi.bulk(organization.id, b),
+    mutationFn: async (b: BulkIssuesInput) => {
+      const first = await issuesApi.bulk(organization.id, b);
+      if (b.action !== 'status') return first;
+      // Issues that are moving back were refused only for want of a reason: ask once for all of
+      // them, then run those again. Cancelling leaves them refused, and the result says so.
+      const needReason = needingReason(first);
+      if (needReason.length === 0) return first;
+      const reason = await reasonPrompt.ask({
+        message: 'These issues are moving back.',
+        count: needReason.length,
+      });
+      if (reason === null) return first;
+      const second = await issuesApi.bulk(organization.id, { ...b, issueIds: needReason, reason });
+      return mergeBulkResults(first, second);
+    },
     onSuccess: (r) => {
       setResult(r);
       setConfirming(false);
@@ -100,6 +117,7 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
 
   return (
     <>
+      {reasonPrompt.dialog}
       <div
         role="region"
         aria-label="Bulk actions"

@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { StatusCategory } from '@work/shared';
+import { DEFAULT_TRANSITIONS } from '@work/shared';
 
 type Db = Prisma.TransactionClient;
 
@@ -42,5 +43,28 @@ export async function seedIssueDefaults(db: Db, organizationId: string) {
       ...s,
       position,
     })),
+  });
+  // The allowed moves are data too. Keep in step with the workflow_rules migration.
+  const statuses = await db.issueStatus.findMany({
+    where: { organizationId, workflowId: workflow.id },
+    select: { id: true, category: true },
+  });
+  const idOf = (category: StatusCategory) => statuses.find((s) => s.category === category)?.id;
+  await db.workflowTransition.createMany({
+    data: DEFAULT_TRANSITIONS.flatMap((t) => {
+      const fromStatusId = idOf(t.from);
+      const toStatusId = idOf(t.to);
+      return fromStatusId && toStatusId
+        ? [
+            {
+              organizationId,
+              workflowId: workflow.id,
+              fromStatusId,
+              toStatusId,
+              requiresReason: t.requiresReason,
+            },
+          ]
+        : [];
+    }),
   });
 }

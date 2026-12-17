@@ -44,6 +44,9 @@ export async function transition(req: Request, res: Response) {
   const body = req.body as TransitionIssueInput;
   ok(res, { issue: await service.transition(orgContext(req), ref(req), body) });
 }
+export async function statusHistory(req: Request, res: Response) {
+  ok(res, { history: await service.statusHistory(orgContext(req), ref(req)) });
+}
 export async function remove(req: Request, res: Response) {
   await service.remove(orgContext(req), ref(req));
   ok(res, { deleted: true });

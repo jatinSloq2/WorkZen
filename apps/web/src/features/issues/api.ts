@@ -40,6 +40,7 @@ export type IssueQuery = Partial<
     | 'overdue'
     | 'topLevel'
     | 'parentId'
+    | 'epicId'
     | 'cf'
     | 'sort'
     | 'order'

@@ -36,11 +36,13 @@ import { Kbd } from '@/components/ui/kbd';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useMe, useSignOut } from '@/features/auth/hooks';
 import { workspacePath } from '@/features/navigation/nav';
+import { useWorkspaceActions } from '@/features/workspace/actions';
 import { Breadcrumbs } from './breadcrumbs';
 import { useCommandPalette } from './command-palette';
 
 function CreateMenu({ org }: { org?: OrganizationSummaryDto }) {
   const router = useRouter();
+  const { openCreate } = useWorkspaceActions();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -58,9 +60,12 @@ function CreateMenu({ org }: { org?: OrganizationSummaryDto }) {
             <UserPlus className="size-4" aria-hidden /> Invite a member
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem disabled>
-          <ListChecks className="size-4" aria-hidden /> New issue (coming soon)
-        </DropdownMenuItem>
+        {org && can(org.role, 'issues.create') && (
+          <DropdownMenuItem onSelect={() => openCreate()}>
+            <ListChecks className="size-4" aria-hidden /> New issue
+            <Kbd className="ml-auto">C</Kbd>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled>
           <FolderKanban className="size-4" aria-hidden /> New project (coming soon)
         </DropdownMenuItem>

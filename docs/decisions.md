@@ -68,6 +68,21 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Types and workflows have no endpoints yet.** They are rows so the Phase 14 builder needs no migration.
 - **Hand-written migration** (`20261216000000_issues`) with a backfill for existing workspaces, applied to a fresh MariaDB 10.11 database in the tests.
 
+## Phase 7
+
+- **Rules are rows, switches are columns.** Allowed moves live in `workflow_transitions`; a project's review and testing switches are columns on the project. The effective moves are worked out by one pure function in the shared package, used by the server and the board.
+- **A skipped stage is bridged, not deleted.** With review off, In Progress goes to Testing. Issues already sitting in a skipped stage can still leave it.
+- **Approval, not a flag.** With review required, Done needs an approval newer than the last return to In Progress, so rework needs a new review.
+- **Blocked means a Phase 9 blocker.** A "blocked by" link is information only. `hasOpenBlocker` is the one place to change.
+- **Outbox instead of queueing inside the transaction.** Redis cannot join a database transaction. The row commits with the change; the queue is told afterwards; a sweep covers a missed hand-off.
+- **One workflow per workspace for now.** The builder arrives in Phase 19. Moving or cloning issues between projects relies on that.
+
+- **Review and testing are off by default until Phase 9.** Review on without any way to approve would make Done unreachable. Phase 9 flips the default back.
+- **The board is a view, the server is the rule.** Any drop is accepted by the screen; the server refuses invalid moves and the card returns. Drag and drop is native HTML5 (no library); the Move menu and keyboard cover touch and screen readers.
+- **Swimlanes group, they do not assign.** Dropping a card in another lane only changes its status.
+- **Quick create only in Backlog and To Do**, the only statuses an issue can start in.
+- **The palette is outside the workspace provider**, so shared actions (create dialog, help, open issue) live in a context above it.
+
 ## Web
 
 - **One shell, many pages.** `(app)/layout.tsx` gates on the session; `AppShell` renders navigation once.

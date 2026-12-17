@@ -11,6 +11,7 @@ import {
 import * as customFields from '../custom-fields/custom-fields.controller';
 import { requirePermission } from '../../middleware/organization';
 import { validateBody, validateQuery } from '../../middleware/validate';
+import * as workflows from '../workflows/workflows.controller';
 import * as c from './projects.controller';
 
 /**
@@ -25,6 +26,7 @@ export function createProjectsRouter() {
   r.get('/', requirePermission('members.view'), validateQuery(projectListQuerySchema), c.list);
   r.post('/', validateBody(createProjectSchema), requirePermission('projects.create'), c.create);
   r.get('/:projectId', requirePermission('members.view'), c.get);
+  r.get('/:projectId/workflow', requirePermission('members.view'), workflows.forProject);
   r.patch('/:projectId', validateBody(updateProjectSchema), manage, c.update);
   r.get(
     '/:projectId/custom-fields',

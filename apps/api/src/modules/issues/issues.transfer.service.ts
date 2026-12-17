@@ -16,6 +16,7 @@ import { findMember } from '../members/members.repository';
 import * as projectsRepo from '../projects/projects.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
 import * as repo from './issues.repository';
+import * as workflowsRepo from '../workflows/workflows.repository';
 import * as issues from './issues.service';
 
 /** Clone, move and merge. Each one checks the same visibility and permission rules as an edit. */
@@ -112,6 +113,16 @@ export async function clone(ctx: OrgContext, ref: string, input: CloneIssueInput
         tx,
       );
       await customFields.copyValues(tx, organization.id, src.id, copy.id);
+      await workflowsRepo.insertHistory(
+        {
+          organizationId: organization.id,
+          issueId: copy.id,
+          fromStatusId: null,
+          toStatusId: start.id,
+          actorId: ctx.user.id,
+        },
+        tx,
+      );
       return copy;
     };
 

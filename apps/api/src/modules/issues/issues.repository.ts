@@ -26,6 +26,8 @@ const summaryInclude = {
       ownerId: true,
       managerId: true,
       allowDoneWithOpenChildren: true,
+      reviewRequired: true,
+      testingRequired: true,
     },
   },
   type: { select: { id: true, name: true, icon: true } },
@@ -35,6 +37,18 @@ const summaryInclude = {
   reporter: person,
   labels: { select: { label: { select: { id: true, name: true, color: true } } } },
   _count: { select: { subtasks: { where: { deletedAt: null, mergedIntoId: null } } } },
+  // Two levels up are enough to find the epic: subtask > story > epic (maximum depth is three).
+  parent: {
+    select: {
+      id: true,
+      number: true,
+      title: true,
+      type: { select: { icon: true } },
+      parent: {
+        select: { id: true, number: true, title: true, type: { select: { icon: true } } },
+      },
+    },
+  },
 } satisfies Prisma.IssueInclude;
 
 export type IssueRow = Prisma.IssueGetPayload<{ include: typeof summaryInclude }>;
@@ -247,6 +261,25 @@ export const createIssue = (data: Prisma.IssueUncheckedCreateInput, db: Db = pri
 
 export const updateIssue = (id: string, data: Prisma.IssueUncheckedUpdateInput, db: Db = prisma) =>
   db.issue.update({ where: { id }, data, include: summaryInclude });
+
+/**
+ * Changes the status only if the issue is still in `fromStatusId`. Returns false when someone
+ * else moved it first, so two people dragging the same card cannot both win and the history
+ * never records a move that did not start where it says.
+ */
+export const moveStatus = async (
+  organizationId: string,
+  id: string,
+  fromStatusId: string,
+  toStatusId: string,
+  db: Db,
+) => {
+  const { count } = await db.issue.updateMany({
+    where: { id, organizationId, statusId: fromStatusId },
+    data: { statusId: toStatusId },
+  });
+  return count === 1;
+};
 
 export const replaceLabels = async (
   organizationId: string,

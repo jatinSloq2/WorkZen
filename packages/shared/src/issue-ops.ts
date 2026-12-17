@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ISSUE_PRIORITIES, type IssueRefDto } from './issues';
 import { dateOnlySchema } from './people';
+import { transitionReasonSchema } from './workflow';
 
 /** Bulk actions, clone, move, merge and trash (Phase 6, parts 3 to 5). */
 
@@ -40,7 +41,13 @@ const issueIds = z
 
 /** One request, one action for every chosen issue. The server checks each issue on its own. */
 export const bulkIssuesSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('status'), issueIds, statusId: uuid('Choose a status') }),
+  z.object({
+    action: z.literal('status'),
+    issueIds,
+    statusId: uuid('Choose a status'),
+    /** One reason for the whole batch. Issues whose move needs none ignore it. */
+    reason: transitionReasonSchema.optional(),
+  }),
   z.object({
     action: z.literal('assignee'),
     issueIds,
