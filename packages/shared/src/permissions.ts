@@ -129,6 +129,16 @@ export const PERMISSIONS = {
     team_lead: 'all',
     employee: 'all',
   },
+  // Attachments follow the same rules as comments: anyone who can write may add a file, the
+  // uploader removes their own, and owners, admins and a project's own manager remove any.
+  'attachments.upload': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+  },
+  'attachments.moderate': { owner: 'all', admin: 'all', manager: 'own' },
   'billing.manage': { owner: 'all' },
 } as const satisfies Record<string, Grants>;
 

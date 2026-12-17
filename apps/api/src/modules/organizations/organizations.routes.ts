@@ -13,7 +13,11 @@ import type { Limiters } from '../../middleware/rate-limit';
 import { requireAuth } from '../../middleware/require-auth';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as audit from '../audit/audit.controller';
+import { createAttachmentsRouter } from '../attachments/attachments.routes';
 import { createCommentsRouter } from '../comments/comments.routes';
+import { createReactionsRouter } from '../reactions/reactions.routes';
+import { createTimelineRouter } from '../timeline/timeline.routes';
+import { createSubscriptionsRouter } from '../subscriptions/subscriptions.routes';
 import { createCustomFieldsRouter } from '../custom-fields/custom-fields.routes';
 import { createDepartmentsRouter } from '../departments/departments.routes';
 import { createIssuesRouter } from '../issues/issues.routes';
@@ -101,6 +105,10 @@ export function createOrganizationsRouter(limit: Limiters) {
   // Comments live under an issue. Mounted before the issues router so Phase 7 changes to
   // issues.routes.ts do not touch it.
   org.use('/issues/:issueRef/comments', createCommentsRouter());
+  org.use('/issues/:issueRef/subscription', createSubscriptionsRouter());
+  org.use('/issues/:issueRef/timeline', createTimelineRouter());
+  org.use('/issues/:issueRef/attachments', createAttachmentsRouter());
+  org.use('/issues/:issueRef', createReactionsRouter());
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());

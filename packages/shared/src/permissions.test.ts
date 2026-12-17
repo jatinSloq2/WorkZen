@@ -205,6 +205,22 @@ const table: Record<string, Record<Role, string>> = {
     employee: 'all',
     viewer: '-',
   },
+  'attachments.upload': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+    viewer: '-',
+  },
+  'attachments.moderate': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'own',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
   'billing.manage': {
     owner: 'all',
     admin: '-',

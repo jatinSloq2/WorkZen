@@ -6,6 +6,9 @@ import type {
   CommentPageDto,
   CommentVersionDto,
   CreateCommentInput,
+  MentionableDto,
+  MentionableQuery,
+  ReactionSummaryDto,
   RichDoc,
   UpdateCommentInput,
 } from '@work/shared';
@@ -27,6 +30,8 @@ import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
 import * as issues from '../issues/issues.service';
 import type { IssueRow } from '../issues/issues.repository';
+import * as attachmentsRepo from '../attachments/attachments.repository';
+import * as reactionsRepo from '../reactions/reactions.repository';
 import * as repo from './comments.repository';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -112,17 +117,16 @@ async function visibleMentions(ctx: OrgContext, issue: IssueRow, ids: string[]) 
 
 /**
  * Turns a sanitized request body into what is stored: mentions of people who cannot see the
- * project become plain text, and images are dropped until attachments exist (Phase 8A part 5
- * passes the issue's own attachment ids here).
+ * project become plain text, and images that are not live image attachments of this issue are
+ * removed.
  */
-async function prepareBody(
-  ctx: OrgContext,
-  issue: IssueRow,
-  body: CreateCommentInput['body'],
-  allowedImages: ReadonlySet<string> = new Set(),
-) {
-  const mentions = await visibleMentions(ctx, issue, body.mentionIds);
-  const kept = keepRefs(body.doc, { mentions, images: allowedImages });
+async function prepareBody(ctx: OrgContext, issue: IssueRow, body: CreateCommentInput['body']) {
+  const [mentions, images] = await Promise.all([
+    visibleMentions(ctx, issue, body.mentionIds),
+    // An image must be a live image attachment of this very issue, never someone else's file.
+    attachmentsRepo.liveImageIds(ctx.organization.id, issue.id, body.imageIds),
+  ]);
+  const kept = keepRefs(body.doc, { mentions, images });
   const hasImage = JSON.stringify(kept.doc).includes('"type":"image"');
   if (kept.text.trim().length === 0 && !hasImage) {
     throw fieldError(422, 'VALIDATION_FAILED', 'body', 'Write something');
@@ -132,11 +136,21 @@ async function prepareBody(
 
 // ---------- DTOs ----------
 
-function toDto(
+type Reactions = Map<string, ReactionSummaryDto[]>;
+
+async function reactionsFor(ctx: OrgContext, ids: string[]): Promise<Reactions> {
+  return reactionsRepo.summarize(
+    await reactionsRepo.forTargets(ctx.organization.id, ids),
+    ctx.membership.id,
+  );
+}
+
+export function toDto(
   ctx: OrgContext,
   issue: IssueRow,
   c: repo.CommentRow,
   replies: repo.CommentRow[],
+  reactions: Reactions,
 ): CommentDto {
   const deleted = c.deletedAt !== null;
   return {
@@ -151,7 +165,8 @@ function toDto(
     createdAt: c.createdAt.toISOString(),
     copiedFrom: c.copiedFromKey,
     access: accessTo(ctx, issue, c),
-    replies: replies.map((r) => toDto(ctx, issue, r, [])),
+    reactions: deleted ? [] : (reactions.get(c.id) ?? []),
+    replies: replies.map((r) => toDto(ctx, issue, r, [], reactions)),
   };
 }
 
@@ -175,7 +190,8 @@ export async function list(
     const key = r.parentId as string;
     byParent.set(key, [...(byParent.get(key) ?? []), r]);
   }
-  const items = rows.map((r) => toDto(ctx, issue, r, byParent.get(r.id) ?? []));
+  const reactions = await reactionsFor(ctx, [...rows.map((r) => r.id), ...replies.map((r) => r.id)]);
+  const items = rows.map((r) => toDto(ctx, issue, r, byParent.get(r.id) ?? [], reactions));
   return pageOf(items, total, query.page, query.pageSize);
 }
 
@@ -277,7 +293,7 @@ export async function create(ctx: OrgContext, issueRef: string, input: CreateCom
     return row;
   });
 
-  return toDto(ctx, issue, created, []);
+  return toDto(ctx, issue, created, [], new Map());
 }
 
 export async function update(
@@ -299,7 +315,7 @@ export async function update(
   const body = await prepareBody(ctx, issue, input.body);
   // Saving the same text again is not an edit, so it leaves no empty entry in the history.
   if (JSON.stringify(readDoc(comment.body)) === JSON.stringify(body.doc)) {
-    return toDto(ctx, issue, comment, []);
+    return toDto(ctx, issue, comment, [], await reactionsFor(ctx, [comment.id]));
   }
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -347,7 +363,7 @@ export async function update(
     return (await repo.findComment(organization.id, issue.id, comment.id, tx))!;
   });
 
-  return toDto(ctx, issue, updated, []);
+  return toDto(ctx, issue, updated, [], await reactionsFor(ctx, [updated.id]));
 }
 
 export async function remove(ctx: OrgContext, issueRef: string, commentId: string) {
@@ -372,4 +388,27 @@ export async function remove(ctx: OrgContext, issueRef: string, commentId: strin
       metadata: { ...issueMeta(issue), moderated: !mine },
     });
   });
+}
+
+/**
+ * People who can be mentioned on this issue: members of this workspace whose name matches and who
+ * can see the project. A private project lists only its own people, its owner, its manager and
+ * admins, so the picker never offers someone the server would refuse.
+ */
+export async function mentionable(
+  ctx: OrgContext,
+  issueRef: string,
+  query: MentionableQuery,
+): Promise<MentionableDto[]> {
+  const issue = await loadIssueForWrite(ctx, issueRef);
+  const candidates = await repo.searchMembers(ctx.organization.id, query.q, 40);
+  const checked = await Promise.all(
+    candidates.map(async (m) =>
+      (await issues.seesProject(ctx.organization.id, issue.project.id, m)) ? m : null,
+    ),
+  );
+  return checked
+    .filter((m): m is NonNullable<typeof m> => m !== null)
+    .slice(0, 8)
+    .map((m) => ({ memberId: m.id, name: m.name }));
 }

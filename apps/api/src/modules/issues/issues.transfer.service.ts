@@ -11,6 +11,7 @@ import { AppError, fieldError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as attachmentsRepo from '../attachments/attachments.repository';
 import * as commentsRepo from '../comments/comments.repository';
 import * as customFields from '../custom-fields/custom-fields.service';
 import { findMember } from '../members/members.repository';
@@ -262,7 +263,7 @@ export async function move(ctx: OrgContext, ref: string, projectId: string) {
 /**
  * Merges `ref` (the source) into another issue of the same project (the target survives). The
  * links of the source that the caller can see are copied onto the target, and so are its live
- * comments (Phase 8A; attachments follow in part 5). The source becomes read-only and points at
+ * comments and attachments (Phase 8A). The source becomes read-only and points at
  * the target. A source with children is refused: merge or move them first.
  */
 export async function merge(ctx: OrgContext, ref: string, input: MergeIssueInput) {
@@ -335,11 +336,13 @@ export async function merge(ctx: OrgContext, ref: string, input: MergeIssueInput
       have += 1;
     }
     // Comments move over with the merge (v2: "comments, links and attachments are copied over").
+    const attachmentIds = await attachmentsRepo.copyToIssue(organization.id, source.id, target.id, tx);
     const comments = await commentsRepo.copyToIssue(
       organization.id,
       source.id,
       target.id,
       issueKey(source.project.key, source.number),
+      attachmentIds,
       tx,
     );
     await repo.updateIssue(source.id, { mergedIntoId: target.id, mergedAt: new Date() }, tx);
@@ -355,6 +358,7 @@ export async function merge(ctx: OrgContext, ref: string, input: MergeIssueInput
         into: { key: issueKey(target.project.key, target.number), title: target.title },
         links: copied,
         comments,
+        attachments: attachmentIds.size,
       },
     });
   });

@@ -29,6 +29,16 @@ const schema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   SMTP_SECURE: bool.default('false'),
   EMAIL_FROM: z.string().min(3).default('Workzen <no-reply@localhost>'),
+
+  // Private S3-compatible storage for attachments (Phase 8A). Without a bucket the API runs
+  // normally and uploads answer 503. For local MinIO: S3_ENDPOINT=http://localhost:9000.
+  S3_BUCKET: z.string().min(3).optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  // MinIO and most self-hosted stores need path-style URLs. AWS S3 works with either.
+  S3_FORCE_PATH_STYLE: bool.default('true'),
 });
 
 function load() {

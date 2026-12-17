@@ -35,8 +35,11 @@ services:
       - '1025:1025' # SMTP
       - '8025:8025' # web inbox: http://localhost:8025
 
-  # File storage is not used until attachments arrive (Phase 7), so this does not start by default.
-  # Start it later with: docker compose --profile storage up -d
+  # File storage for attachments (Phase 8A). Not started by default.
+  # Start it with: docker compose --profile storage up -d
+  # Then create the private bucket once, from the console at http://localhost:9001 (login
+  # minioadmin / minioadmin) or with: docker compose exec minio mc mb /data/work-platform
+  # Keep the bucket private: files are only ever reached through short-lived signed links.
   # Note: minio/minio is no longer published on Docker Hub. Switch to a maintained S3-compatible
   # image (or quay.io/minio/minio) before using it.
   minio:

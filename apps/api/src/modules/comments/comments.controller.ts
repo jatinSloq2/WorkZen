@@ -1,5 +1,10 @@
 import type { Request, Response } from 'express';
-import type { CommentListQuery, CreateCommentInput, UpdateCommentInput } from '@work/shared';
+import type {
+  CommentListQuery,
+  CreateCommentInput,
+  MentionableQuery,
+  UpdateCommentInput,
+} from '@work/shared';
 import { ok } from '../../lib/http';
 import { orgContext } from '../../middleware/organization';
 import { parsedQuery } from '../../middleware/validate';
@@ -25,4 +30,9 @@ export async function remove(req: Request, res: Response) {
 }
 export async function history(req: Request, res: Response) {
   ok(res, { versions: await service.history(orgContext(req), issueRef(req), commentId(req)) });
+}
+export async function mentionable(req: Request, res: Response) {
+  ok(res, {
+    people: await service.mentionable(orgContext(req), issueRef(req), parsedQuery<MentionableQuery>(req)),
+  });
 }

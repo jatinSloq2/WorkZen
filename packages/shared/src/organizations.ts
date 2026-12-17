@@ -207,6 +207,8 @@ export const ACTIVITY_ACTIONS = {
   'comment.created': 'Wrote a comment',
   'comment.edited': 'Edited a comment',
   'comment.deleted': 'Deleted a comment',
+  'attachment.added': 'Attached a file',
+  'attachment.deleted': 'Removed an attachment',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

@@ -39,6 +39,26 @@ export async function listTopLevel(
   return { rows, total };
 }
 
+/** Live comments of an issue in time order, replies included, for the activity timeline. */
+export async function listLive(
+  organizationId: string,
+  issueId: string,
+  order: 'asc' | 'desc',
+  take: number,
+) {
+  const where = { organizationId, issueId, deletedAt: null };
+  const [rows, total] = await Promise.all([
+    prisma.comment.findMany({
+      where,
+      include,
+      orderBy: [{ createdAt: order }, { id: order }],
+      take,
+    }),
+    prisma.comment.count({ where }),
+  ]);
+  return { rows, total };
+}
+
 export const listReplies = (organizationId: string, issueId: string, parentIds: string[]) =>
   parentIds.length === 0
     ? Promise.resolve([] as CommentRow[])
@@ -116,6 +136,17 @@ export const findMembers = (organizationId: string, ids: string[]) =>
         select: { id: true, role: true },
       });
 
+/** Members whose name contains `q`, by name. The caller still checks who can see the project. */
+export async function searchMembers(organizationId: string, q: string, take: number) {
+  const rows = await prisma.organizationMember.findMany({
+    where: { organizationId, ...(q ? { user: { name: { contains: q } } } : {}) },
+    select: { id: true, role: true, user: { select: { name: true } } },
+    orderBy: { user: { name: 'asc' } },
+    take,
+  });
+  return rows.map((r) => ({ id: r.id, role: r.role, name: r.user.name }));
+}
+
 /** Makes the stored mentions of a comment exactly `memberIds`. */
 export async function replaceMentions(
   organizationId: string,
@@ -159,6 +190,20 @@ export const ensureSubscriptions = (
 
 // ---------- Merge ----------
 
+/** Points each image node at the copy of its attachment. An image with no copy is dropped. */
+function remapImages(value: Prisma.InputJsonValue, ids: ReadonlyMap<string, string>): Prisma.InputJsonValue {
+  const visit = (node: unknown): unknown[] => {
+    if (typeof node !== 'object' || node === null) return [node];
+    const n = node as { type?: string; attrs?: { attachmentId?: string }; content?: unknown[] };
+    if (n.type === 'image') {
+      const next = ids.get(String(n.attrs?.attachmentId));
+      return next ? [{ ...n, attrs: { ...n.attrs, attachmentId: next } }] : [];
+    }
+    return Array.isArray(n.content) ? [{ ...n, content: n.content.flatMap(visit) }] : [n];
+  };
+  return (visit(value)[0] ?? value) as Prisma.InputJsonValue;
+}
+
 const asJson = (v: Prisma.JsonValue): Prisma.InputJsonValue =>
   (typeof v === 'string' ? JSON.parse(v) : v) as Prisma.InputJsonValue;
 
@@ -173,6 +218,8 @@ export async function copyToIssue(
   fromIssueId: string,
   toIssueId: string,
   fromKey: string,
+  /** Old attachment id to the id of its copy, so pictures in a copied comment still load. */
+  attachmentIds: ReadonlyMap<string, string>,
   db: Db,
 ) {
   const rows = await db.comment.findMany({
@@ -189,7 +236,7 @@ export async function copyToIssue(
       issueId: toIssueId,
       parentId: r.parentId ? (ids.get(r.parentId) ?? null) : null,
       authorId: r.authorId,
-      body: asJson(r.body),
+      body: remapImages(asJson(r.body), attachmentIds),
       bodyText: r.bodyText,
       editedAt: r.editedAt,
       copiedFromKey: fromKey,

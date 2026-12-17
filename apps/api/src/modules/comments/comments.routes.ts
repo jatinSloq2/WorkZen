@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { commentListQuerySchema, createCommentSchema, updateCommentSchema } from '@work/shared';
+import {
+  commentListQuerySchema,
+  createCommentSchema,
+  mentionableQuerySchema,
+  updateCommentSchema,
+} from '@work/shared';
 import { requirePermission } from '../../middleware/organization';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as c from './comments.controller';
@@ -17,6 +22,8 @@ export function createCommentsRouter() {
   const write = requirePermission('comments.create');
 
   r.get('/', requirePermission('members.view'), validateQuery(commentListQuerySchema), c.list);
+  // Before the :commentId routes, so "mentionable" is never read as a comment id.
+  r.get('/mentionable', write, validateQuery(mentionableQuerySchema), c.mentionable);
   r.post('/', validateBody(createCommentSchema), write, c.create);
   r.get('/:commentId/history', requirePermission('members.view'), c.history);
   r.patch('/:commentId', validateBody(updateCommentSchema), write, c.update);

@@ -23,7 +23,8 @@ export type ActivityInput = {
     | 'issue'
     | 'label'
     | 'custom_field'
-    | 'comment';
+    | 'comment'
+    | 'attachment';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

@@ -72,6 +72,15 @@ export async function signedInClient(email = 'ada@example.com', name = 'Ada Love
 
 type Client = ReturnType<typeof client>;
 
+/** Posts raw bytes, as an upload does: the file is the body and its type is the Content-Type. */
+export function rawPost(c: Client, path: string, body: Buffer, contentType: string) {
+  return c.agent
+    .post(`/api/v1${path}`)
+    .set({ Origin: ORIGIN })
+    .set('Content-Type', contentType)
+    .send(body);
+}
+
 /** Creates a workspace and returns its summary. The caller becomes the owner. */
 export async function createOrg(c: Client, name = 'Acme Studio', extra: object = {}) {
   const res = await c.post('/organizations', { name, ...extra }).expect(201);

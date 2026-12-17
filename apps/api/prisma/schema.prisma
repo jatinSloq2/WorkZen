@@ -159,6 +159,8 @@ model OrganizationMember {
   mentionsOfMe        Mention[]           @relation("MentionedMember")
   reactions           Reaction[]
   issueSubscriptions  IssueSubscription[]
+  attachmentsUploaded Attachment[]        @relation("AttachmentUploader")
+  attachmentsDeleted  Attachment[]        @relation("AttachmentDeletedBy")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -594,6 +596,7 @@ model Issue {
   mentions      Mention[]
   reactions     Reaction[]
   subscriptions IssueSubscription[]
+  attachments   Attachment[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -913,4 +916,36 @@ model IssueSubscription {
   @@unique([issueId, memberId])
   @@index([organizationId, memberId])
   @@map("issue_subscriptions")
+}
+
+/// A file attached to an issue. The bytes live in private object storage under `storage_key`;
+/// this row is what makes them visible, and every read goes through the issue's own permission
+/// check. A merge copies rows (new id, same storage_key, copied_from_id set), so a key can be
+/// shared: never delete an object while another row still points at its key.
+model Attachment {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  issueId        String    @map("issue_id") @db.Char(36)
+  uploadedById   String?   @map("uploaded_by_id") @db.Char(36)
+  /// The name shown to people, cleaned of paths and control characters.
+  filename       String    @db.VarChar(255)
+  contentType    String    @map("content_type") @db.VarChar(127)
+  size           Int
+  storageKey     String    @map("storage_key") @db.VarChar(255)
+  /// Set on a row copied by a merge: the attachment it was copied from. Informational.
+  copiedFromId   String?   @map("copied_from_id") @db.Char(36)
+  deletedAt      DateTime? @map("deleted_at")
+  deletedById    String?   @map("deleted_by_id") @db.Char(36)
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  issue      Issue               @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  uploadedBy OrganizationMember? @relation("AttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  deletedBy  OrganizationMember? @relation("AttachmentDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, issueId, createdAt])
+  @@index([storageKey])
+  @@index([uploadedById])
+  @@index([deletedById])
+  @@map("attachments")
 }
