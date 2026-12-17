@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REACTION_EMOJIS } from '@work/shared';
 import { prisma } from '../src/lib/prisma';
-import { addMember, createOrg, resetDatabase, signedInClient } from './helpers';
+import { addMember, createOrg, openRules, resetDatabase, signedInClient } from './helpers';
 
 beforeEach(resetDatabase);
 
@@ -243,6 +243,8 @@ describe('timeline', () => {
 
   it('merges comments, status changes, field changes and other activity in time order', async () => {
     const { s, i } = await withIssue();
+    // Backlog to In Progress in one move breaks a Phase 7 rule, so open the rules first.
+    await openRules(s.org.id);
     const meta = (await s.owner.get(`${base(s)}/issues/meta`).expect(200)).body.data;
     const inProgress = meta.statuses.find((x: { category: string }) => x.category === 'in_progress') as { id: string };
 

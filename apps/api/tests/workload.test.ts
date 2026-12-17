@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/lib/prisma';
-import { addMember, createOrg, resetDatabase, signedInClient } from './helpers';
+import { addMember, createOrg, openRules, resetDatabase, signedInClient } from './helpers';
 
 beforeEach(resetDatabase);
 
@@ -195,6 +195,8 @@ describe('the numbers, worked by hand', () => {
       estimateHours: 9,
       dueDate: '2027-02-10',
     });
+    // Backlog to Done in one move is a Phase 7 rule violation, so open the rules first.
+    await openRules(s.org.id);
     const statuses = (await s.owner.get(`${s.base}/issues/meta`).expect(200)).body.data
       .statuses as { id: string; category: string }[];
     await s.owner
@@ -249,6 +251,8 @@ describe('the numbers, worked by hand', () => {
     expect(check).toMatchObject({ counts: false, reason: 'has_open_children', warn: false });
 
     // Once both children are Done the parent is an ordinary issue: 30 of 40 is 75%.
+    // Backlog to Done in one move is a Phase 7 rule violation, so open the rules first.
+    await openRules(s.org.id);
     const statuses = (await s.owner.get(`${s.base}/issues/meta`).expect(200)).body.data
       .statuses as { id: string; category: string }[];
     const doneId = statuses.find((x) => x.category === 'done')!.id;
