@@ -8,4 +8,6 @@ export * from './organizations';
 export * from './people';
 export * from './projects';
 export * from './time-off';
+export * from './working-days';
+export * from './workload';
 export * from './permissions';

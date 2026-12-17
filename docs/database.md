@@ -161,6 +161,11 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 - Overlap rule: a person cannot have two pending or approved entries that share a day. A rejected entry does not block a new request.
 - Migration `20270202000000_time_off`.
 
+## Phase 10 working days
+
+- `employee_capacity.working_days` is a bit mask of ISO weekdays: Monday 1, Tuesday 2, Wednesday 4, Thursday 8, Friday 16, Saturday 32, Sunday 64. The migration `20270203000000_capacity_working_days` adds it with default 31, so every existing row becomes Monday to Friday. The API speaks arrays (`[1,2,3,4,5]`); `workingDaysToMask` and `maskToWorkingDays` in `packages/shared` convert.
+- Available hours spread the weekly hours evenly over the working days. Holidays and leave on a day that is not a working day take nothing off.
+
 ## Deleting
 
 Deleting an organization cascades to projects and everything in them, but **issues must be deleted first**: an issue's type and status are `RESTRICT`, so the database refuses otherwise (see Phase 5 details). Deleting an organization otherwise cascades to and to members, invitations, the activity log, departments, teams and everything people-related. Removing a member deletes their team memberships, profile, skills and capacity, and clears the reporting manager of anyone who reported to them. Deleting a user cascades to sessions, tokens and memberships, and nulls out their `actor_id` and invitation references. There is no delete endpoint yet; data deletion arrives with Phase 11.

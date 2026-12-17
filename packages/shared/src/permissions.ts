@@ -132,6 +132,15 @@ export const PERMISSIONS = {
     team_lead: 'team',
     employee: 'own',
   },
+  // Workload. Owner and admin see everyone, a manager the people in the projects they belong to,
+  // a team lead their team, an employee only themselves. Viewers have no workload.
+  'workload.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'self',
+  },
   'billing.manage': { owner: 'all' },
 } as const satisfies Record<string, Grants>;
 

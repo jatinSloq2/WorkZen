@@ -37,6 +37,7 @@ import { findMember } from '../members/members.repository';
 import * as projectsRepo from '../projects/projects.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
 import { leadsATeamWith } from '../teams/teams.repository';
+import { capacityNote } from '../workload/workload.service';
 import * as repo from './issues.repository';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -745,6 +746,8 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
     input.assigneeId,
     row.assignee?.id ?? null,
   );
+  // Phase 10: note the new assignee's projected workload in the log. It never blocks the change.
+  const capacity = target ? await capacityNote(ctx, row.id, target.id) : null;
   await prisma.$transaction(async (tx) => {
     await repo.updateIssue(row.id, { assigneeId: target?.id ?? null }, tx);
     await audit.record(tx, {
@@ -758,6 +761,7 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
         title: row.title,
         from: row.assignee ? { id: row.assignee.id, name: row.assignee.user.name } : null,
         to: target ? { id: target.id, name: target.user.name } : null,
+        ...(capacity ? { capacity } : {}),
       },
     });
   });

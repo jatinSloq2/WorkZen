@@ -68,15 +68,66 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Types and workflows have no endpoints yet.** They are rows so the Phase 14 builder needs no migration.
 - **Hand-written migration** (`20261216000000_issues`) with a backfill for existing workspaces, applied to a fresh MariaDB 10.11 database in the tests.
 
-## Phase 10 (in progress; the full handoff is added when the phase ends)
+## Phase 10: workload with holidays and leave
 
-- **Calendars combine per member through `listHolidaysForMember`.** A person's holidays are the workspace calendar plus the calendar of every team they belong to. Later work that needs "which holidays apply to this person" must call `listHolidaysForMember` (`modules/holidays/holidays.repository.ts`) and not rebuild the rule. When the same date comes from more than one calendar it counts once, and the larger portion wins (a full day beats a half day); portions are never added. Holidays on days the person does not work are ignored.
-- **One workspace calendar, one per team**, enforced by `scope_key`. A team calendar is deleted with its team.
-- **Half-day holidays** exist (`holidays.half_day`).
-- **Capacity gets working days.** `employee_capacity.working_days` is added in Part 3; existing rows default to Monday to Friday.
-- **Time off is not an HRMS.** No balances, accrual or payroll. Entries are `pending`, `approved` or `rejected`; only approved entries reduce available hours.
-- **Who decides leave.** Owner and admin for anyone (including themselves); a team lead for people in teams they lead; a person's reporting manager, whatever their role. Nobody else decides their own request. A person outside the approver's reach gets 404, not 403.
-- **Cancelling.** The person may withdraw their own entry in any status; an approver may revoke one they could decide. Both are logged as `time_off.cancelled`.
+**What was built**
+
+- Holiday calendars and holidays (`modules/holidays`): one workspace calendar and at most one per team, add, edit, remove, import, half-day holidays. Settings, Holidays screen.
+- Time off (`modules/time-off`): request, approve or reject, withdraw or revoke. No balances, no accrual, no payroll. Time off screen with a "To review" list for approvers.
+- `employee_capacity.working_days` (bit mask, default Monday to Friday), editable in the capacity card.
+- The calculation, as pure functions in `packages/shared/src/workload.ts`.
+- Workload API and screen (`modules/workload`, `features/workload`): per person and per team, week and month, with the issues behind every number, and reassign from the screen through the existing assign endpoint.
+- Assign warning: `GET /workload/assign-check` and the `AssignCapacityHint` component, shown in the issue form and, as a confirm step, on the issue page.
+- Permissions `holidays.manage`, `timeoff.request`, `timeoff.approve`, `workload.view`, in the shared list, its test table and `docs/permissions.md`.
+- Migrations `20270201000000_holidays`, `20270202000000_time_off`, `20270203000000_capacity_working_days`.
+
+**Key choices**
+
+- **Calendars combine per member through `listHolidaysForMember`.** A person's holidays are the workspace calendar plus the calendar of every team they belong to. Later work that needs "which holidays apply to this person" must call it (`modules/holidays/holidays.repository.ts`) and not rebuild the rule. A date that comes from more than one calendar counts once and the larger portion wins (a full day beats a half day); portions are never added. A holiday that falls inside approved leave also counts once. Holidays and leave on days the person does not work are ignored.
+- **Available hours** = weekly hours spread over the working days, minus holidays, minus approved leave. Only `approved` leave counts. The capacity entry in force on each day is used, so a change in the middle of a period is exact.
+- **Utilization** = remaining estimated hours due in the period / available hours x 100. Below 70 under capacity, 70 to 90 balanced, above 90 to 100 near capacity, above 100 over capacity. The comparison uses whole hundredths of an hour so 70, 90 and 100 land exactly where the plan puts them.
+- **"On leave"** when capacity exists but no hours are left. **"No capacity set"** when no capacity entry has started in the period; it is not leave, and the person is left out of team totals (counted in `withoutCapacity`).
+- **Remaining work** is open (not Done) issues due in the period with an estimate above zero. An issue with no estimate, or an estimate of zero, is listed as unestimated and never counted as zero. Open issues with no due date belong to no period; they are listed apart.
+- **Periods** are Monday to Sunday weeks and calendar months. "Today" is the date in the organization's time zone (`currentAnchor`), so a Sunday evening in UTC can already be Monday for the workspace.
+- **Who sees what.** Owner and admin everyone; manager the people in projects they own, manage or belong to (including through teams); team lead their team; employee themselves; viewers none. Team totals only for people who see every member of the team (owner, admin, team lead). People are listed alphabetically and never ranked.
+- **Private projects.** Issues are read with `visibleIssues` for the person looking, so a manager or team lead who cannot open a private project never sees its issues, keys or titles, and their view of someone's numbers can understate it. `partialView` tells the screen to say so; it is a fixed statement for non-admin roles, so it reveals nothing about hidden work.
+- **Leave approval.** Owner and admin for anyone, themselves included; a team lead for people in teams they lead; a person's reporting manager whatever their role. Nobody else decides their own request. A person outside the approver's reach gets 404, not 403. A person may withdraw their own entry in any status; an approver may revoke one they could decide. Both are logged as `time_off.cancelled`. Two pending or approved entries cannot share a day.
+- **Assign warning.** `assign-check` projects the new assignee's week (the week of the due date, or this week with none). It adds the issue's hours only when it has an estimate and is due in that week, and says why when it does not. It warns at near or over capacity and never blocks. A caller who may not see the assignee's workload gets the band only. The existing assign flow got one small edit: it records the projected band in the activity entry, best effort, and never fails because of it.
+- **Time zones for dates.** Holidays, leave and due dates are plain calendar dates with no time zone.
+
+**Functions later work must reuse**
+
+- `computeWorkload`, `combineWorkloads`, `projectAssignment`, `utilizationLabel`, `periodFor`, `shiftAnchor`, `currentAnchor` (`packages/shared/src/workload.ts`).
+- `workingDaysToMask`, `maskToWorkingDays` (`packages/shared/src/working-days.ts`).
+- `listHolidaysForMember` (holidays repository) and `listApprovedForMembers` (time-off repository) for the inputs.
+- `checkAssignCapacity` and `capacityNote` (`modules/workload/workload.service.ts`); `AssignCapacityHint` on the web.
+- `approvalScope` (`modules/time-off/time-off.service.ts`) for "whose leave may this person decide".
+
+**Known gaps**
+
+- Overdue open issues (due before the period) are in no period, so they are in no number. A later "overdue work" view should surface them.
+- An epic or parent with its own estimate and children with estimates are all counted, so the same work can be counted twice. Teams that estimate parents should leave the parent blank.
+- A half-day holiday and a half-day leave on the same date count as one half, not a full day.
+- There is no "request on behalf of someone else" and no notification when leave is requested or decided; Phase 8 notifications should add both.
+- The workload screen reads every visible person in one request; for a very large workspace it needs paging.
+- Holidays are loaded per person (`listHolidaysForMember` once each). Fine for tens of people; batch it if workspaces grow.
+- The unauthorised-viewer band for `assign-check` shows the band, which still hints at load; hide it too if that matters.
+- Bulk assign (Phase 6/7 code) is untouched and does not warn.
+
+**Commands to run**
+
+```
+pnpm install
+pnpm --filter api exec prisma generate
+pnpm db:deploy
+pnpm -r typecheck
+pnpm lint
+pnpm --filter @work/shared test
+pnpm --filter api test -- holidays time-off workload people
+pnpm --filter api test
+```
+
+`prisma migrate dev` may offer a small follow-up migration because the SQL is hand-written, as `docs/development.md` describes; accept it. Run the full API suite once, because Phase 10 touched `people`, `issues` (assign) and `organizations` (routes).
 
 ## Web
 

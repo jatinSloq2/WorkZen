@@ -1,7 +1,14 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MAX_WEEKLY_HOURS, setCapacitySchema, todayIn, type CapacityEntryDto } from '@work/shared';
+import {
+  DEFAULT_WORKING_DAYS,
+  MAX_WEEKLY_HOURS,
+  WEEKDAY_NAMES,
+  setCapacitySchema,
+  todayIn,
+  type CapacityEntryDto,
+} from '@work/shared';
 import { Clock, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -36,11 +43,16 @@ export function CapacityCard({ memberId, name }: { memberId: string; name: strin
 
   const [hours, setHours] = useState('');
   const [from, setFrom] = useState(() => todayIn(organization.timezone));
-  const [errors, setErrors] = useState<{ hoursPerWeek?: string; effectiveFrom?: string }>({});
+  const [days, setDays] = useState<number[]>(DEFAULT_WORKING_DAYS);
+  const [errors, setErrors] = useState<{
+    hoursPerWeek?: string;
+    effectiveFrom?: string;
+    workingDays?: string;
+  }>({});
   const [formError, setFormError] = useState<string>();
 
   const set = useMutation({
-    mutationFn: (body: { hoursPerWeek: number; effectiveFrom: string }) =>
+    mutationFn: (body: { hoursPerWeek: number; effectiveFrom: string; workingDays?: number[] }) =>
       peopleApi.setCapacity(organization.id, memberId, body),
     onSuccess: (data) => {
       queryClient.setQueryData(key, data);
@@ -65,6 +77,7 @@ export function CapacityCard({ memberId, name }: { memberId: string; name: strin
     const parsed = setCapacitySchema.safeParse({
       hoursPerWeek: hours.trim() === '' ? undefined : Number(hours),
       effectiveFrom: from,
+      workingDays: days,
     });
     if (!parsed.success) {
       const next: typeof errors = {};
@@ -151,6 +164,36 @@ export function CapacityCard({ memberId, name }: { memberId: string; name: strin
                     )}
                   </div>
                 </div>
+                <fieldset className="space-y-1.5">
+                  <legend className="text-[13px] font-semibold">Working days</legend>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                    {WEEKDAY_NAMES.map((day, i) => {
+                      const n = i + 1;
+                      return (
+                        <label key={day} className="flex items-center gap-1.5 text-[13px]">
+                          <input
+                            type="checkbox"
+                            className="size-4 rounded border-border"
+                            checked={days.includes(n)}
+                            onChange={(e) =>
+                              setDays((cur) =>
+                                e.target.checked ? [...cur, n].sort() : cur.filter((d) => d !== n),
+                              )
+                            }
+                          />
+                          {day.slice(0, 3)}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.workingDays && (
+                    <p className="text-[13px] text-danger">{errors.workingDays}</p>
+                  )}
+                  <p className="text-[13px] text-muted-foreground">
+                    Weekly hours are spread over these days. Holidays and leave on other days take
+                    nothing off.
+                  </p>
+                </fieldset>
                 <p className="text-[13px] text-muted-foreground">
                   An entry with the same date replaces the old one.
                 </p>
@@ -182,6 +225,9 @@ export function CapacityCard({ memberId, name }: { memberId: string; name: strin
                       <span className="tabular-nums">
                         <span className="font-semibold">{formatHours(e.hoursPerWeek)} h</span> from{' '}
                         {formatDateOnly(e.effectiveFrom)}
+                        <span className="ml-2 text-muted-foreground">
+                          {e.workingDays.map((d) => WEEKDAY_NAMES[d - 1]!.slice(0, 3)).join(' ')}
+                        </span>
                       </span>
                       <span className="flex items-center gap-2">
                         <Badge

@@ -325,6 +325,8 @@ model EmployeeCapacity {
   memberId       String   @map("member_id") @db.Char(36)
   hoursPerWeek   Decimal  @map("hours_per_week") @db.Decimal(5, 2)
   effectiveFrom  DateTime @map("effective_from") @db.Date
+  /// Phase 10. Bit mask of ISO weekdays: Monday is 1, Tuesday 2 ... Sunday 64. 31 is Monday to Friday.
+  workingDays    Int      @default(31) @map("working_days") @db.UnsignedTinyInt
   createdById    String?  @map("created_by_id") @db.Char(36)
   createdAt      DateTime @default(now()) @map("created_at")
 

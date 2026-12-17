@@ -128,7 +128,7 @@ Mounted under `/organizations/:orgId/departments`. A workspace has at most 100.
 | `GET /people/:memberId`                         | `members.view`             | Person plus `access`: `editProfile` (`full`, `own`, null), `viewCapacity`, `manageCapacity`             |
 | `PATCH /people/:memberId`                       | see below                  | `{ designation?, skills?, departmentId?, reportingManagerId? }`                                         |
 | `GET /people/:memberId/capacity`                | `capacity.view` in scope   | `{ current, next, entries, canManage }`                                                                 |
-| `PUT /people/:memberId/capacity`                | `capacity.manage` in scope | `{ hoursPerWeek, effectiveFrom }`. Same date replaces that entry                                        |
+| `PUT /people/:memberId/capacity`                | `capacity.manage` in scope | `{ hoursPerWeek, effectiveFrom, workingDays? }`. Same date replaces that entry. `workingDays` are ISO weekdays, 1 is Monday; left out, a new entry is Monday to Friday and an existing one keeps its days |
 | `DELETE /people/:memberId/capacity/:capacityId` | `capacity.manage` in scope | Returns the new capacity                                                                                |
 
 Profile edits: owners and admins change everything for anyone. A person changes their own `designation` and `skills` only (viewers cannot edit). Sending `departmentId` or `reportingManagerId` for yourself without `people.manage` is `FIELD_NOT_ALLOWED` (403). A reporting manager must be in the workspace, cannot be the person, and cannot create a loop (`REPORTING_CYCLE`, 422). Skills are trimmed, de-duplicated ignoring case, at most 20, 40 characters each.
@@ -264,3 +264,18 @@ All under `/organizations/:orgId/time-off`. Entries a person may not see are 404
 | `DELETE /:entryId` | Withdraw your own entry or revoke one you may decide |
 
 Each entry carries `canDecide` and `canCancel` for the caller. Who sees what: owner and admin everything; a team lead their own team; a reporting manager their reports (any role); everyone their own. Activity actions: `time_off.requested|approved|rejected|cancelled`.
+
+## Phase 10 workload
+
+Under `/organizations/:orgId/workload`. Another workspace's ids are never found.
+
+| Method and path | Needs | What |
+| --- | --- | --- |
+| `GET /?range=week\|month&date=YYYY-MM-DD` | `workload.view` | `{ workload }`: the period (`from`, `to`), `scope`, `partialView`, `people[]`, `teams[]` and `assignees[]`. `date` is any day inside the period; omitted means today in the workspace time zone. A week is Monday to Sunday |
+| `GET /assign-check?assigneeId=&issueId=&estimateHours=&dueDate=` | `issues.assign` | `{ check }`: the assignee's projected utilization for the week of the due date (this week without one). Advice only: it never blocks |
+
+Each person has `scheduledHours`, `holidayHours`, `leaveHours`, `availableHours`, `remainingHours`, `utilization` (null when no hours are available), `label` (`under`, `balanced`, `near`, `over`, `on_leave`, `no_capacity`) and three issue lists: `counted` (open, estimated, due in the period), `unestimated` (due in the period, no estimate: never counted as zero) and `noDueDate`. People are in alphabetical order, never ranked.
+
+Who is in `people`: owner and admin everyone who can hold work; a manager themselves and the people in projects they own, manage or belong to; a team lead themselves and the people in teams they lead; an employee only themselves. Viewers get 403. `teams` is filled only for owner, admin (all teams) and team lead (their teams), because a team total is shown only to someone who sees every member. Issues are limited to what the caller may see, so a private project's issues never appear to someone outside it (`partialView` says so).
+
+`assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.

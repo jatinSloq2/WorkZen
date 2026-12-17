@@ -206,6 +206,14 @@ const table: Record<string, Record<Role, string>> = {
     employee: 'own',
     viewer: '-',
   },
+  'workload.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'self',
+    viewer: '-',
+  },
   'billing.manage': {
     owner: 'all',
     admin: '-',
