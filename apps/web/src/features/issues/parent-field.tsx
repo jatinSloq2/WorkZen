@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
-import { ApiError } from '@/lib/api-client';
+import type { ApiError } from '@/lib/api-client';
 import { issuesApi } from './api';
 import { useIssueCache } from './hooks';
 

@@ -87,11 +87,14 @@ ALTER TABLE `outbox_events` ADD CONSTRAINT `outbox_events_organization_id_fkey` 
 -- Seed: the default transitions for every workflow that already exists. Workspaces created later
 -- get the same rows from seedIssueDefaults. Keep both lists in step with DEFAULT_TRANSITIONS in
 -- packages/shared/src/workflow.ts.
+-- The temporary table needs the same charset and collation as the real tables: without them it gets
+-- the server default (utf8mb4_0900_ai_ci), and comparing its columns to `issue_statuses.category`
+-- fails with error 1267 (illegal mix of collations).
 CREATE TEMPORARY TABLE `_default_transitions` (
     `from_category` VARCHAR(16) NOT NULL,
     `to_category` VARCHAR(16) NOT NULL,
     `requires_reason` BOOLEAN NOT NULL
-);
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 INSERT INTO `_default_transitions` (`from_category`, `to_category`, `requires_reason`) VALUES
     ('backlog', 'todo', false),
     ('todo', 'backlog', false),

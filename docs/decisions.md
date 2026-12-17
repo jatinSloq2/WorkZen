@@ -82,6 +82,7 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Swimlanes group, they do not assign.** Dropping a card in another lane only changes its status.
 - **Quick create only in Backlog and To Do**, the only statuses an issue can start in.
 - **The palette is outside the workspace provider**, so shared actions (create dialog, help, open issue) live in a context above it.
+- **Every hand-written migration declares `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` on each `CREATE TABLE`**, temporary tables included. Without it MySQL uses its own default (`utf8mb4_0900_ai_ci`) and any join or comparison with an existing table fails with error 1267. Copy the closing line from a Prisma-generated migration.
 
 ## Web
 

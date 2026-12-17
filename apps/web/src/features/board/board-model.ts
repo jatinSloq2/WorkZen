@@ -3,7 +3,6 @@ import {
   isEpicType,
   type IssueStatusDto,
   type IssueSummaryDto,
-  type WorkflowStatusDto,
 } from '@work/shared';
 import { messageOf, ReasonCancelled, runWithReason, type AskReason } from '@/features/issues/reason';
 
@@ -97,7 +96,7 @@ export async function performMove(args: {
 }
 
 /** The status next to `current` in the workflow (delta -1 or +1), or null at the ends. */
-export function neighbourStatus<T extends WorkflowStatusDto>(
+export function neighbourStatus<T extends { id: string }>(
   statuses: T[],
   currentId: string,
   delta: -1 | 1,
