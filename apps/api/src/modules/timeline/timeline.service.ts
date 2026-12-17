@@ -19,8 +19,8 @@ import * as reactionsRepo from '../reactions/reactions.repository';
 /**
  * The issue timeline is a merge of sources, each already sorted. A source returns its newest
  * `take` entries and how many it has in all, so the merged page is exact however the sources
- * interleave. Phase 7 adds `issue_status_history` as one more source in `SOURCES` (see
- * docs/decisions.md); until then status changes come from the `issue.transitioned` audit rows.
+ * interleave. Status changes come from `issue_status_history` (who, when, reason); the
+ * `issue.transitioned` audit rows are left out here so a change is never listed twice.
  */
 export type TimelineSource = {
   kinds: readonly TimelineKind[];
@@ -45,16 +45,12 @@ const asObject = (value: unknown): Record<string, unknown> => {
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const named = (v: unknown) => str(asObject(v).name);
 
-/** What each audit action means on a timeline. Anything not listed is left off. */
+/**
+ * What each audit action means on a timeline. Anything not listed is left off. `issue.transitioned`
+ * is deliberately absent: status changes are read from `issue_status_history` (`historySource`).
+ */
 const ACTIONS: Record<string, { kind: Exclude<TimelineKind, 'comment'>; describe: (m: Record<string, unknown>) => { summary: string; changes: TimelineChangeDto[] } }> = {
   'issue.created': { kind: 'activity', describe: () => ({ summary: 'created this issue', changes: [] }) },
-  'issue.transitioned': {
-    kind: 'status',
-    describe: (m) => ({
-      summary: `moved this from ${str(m.from) ?? 'a previous status'} to ${str(m.to) ?? 'a new status'}`,
-      changes: [{ field: 'Status', from: str(m.from), to: str(m.to) }],
-    }),
-  },
   'issue.updated': {
     kind: 'field',
     describe: (m) => {
@@ -134,14 +130,61 @@ const commentSource: TimelineSource = {
         actor: r.author ? { id: r.author.id, name: r.author.user.name } : null,
         comment: comments.toDto(ctx, issue, r, [], reactions),
         summary: null,
+        reason: null,
         changes: [],
       })),
     };
   },
 };
 
+/**
+ * Status changes, from the history table that every transition writes in its own transaction.
+ * A row with no "from" is where the issue began (create, clone, the Phase 7 backfill): the
+ * `issue.created` and `issue.cloned` entries already say that, so it is not a change and is left out.
+ */
+const historySource: TimelineSource = {
+  kinds: ['status'],
+  async fetch(ctx, issue, { order, take, kinds }) {
+    if (!kinds.includes('status')) return { entries: [], total: 0 };
+    const where: Prisma.IssueStatusHistoryWhereInput = {
+      organizationId: ctx.organization.id,
+      issueId: issue.id,
+      fromStatusId: { not: null },
+    };
+    const [rows, total] = await Promise.all([
+      prisma.issueStatusHistory.findMany({
+        where,
+        include: {
+          from: { select: { name: true } },
+          to: { select: { name: true } },
+          actor: { select: { id: true, name: true } },
+        },
+        orderBy: [{ createdAt: order }, { id: order }],
+        take,
+      }),
+      prisma.issueStatusHistory.count({ where }),
+    ]);
+    return {
+      total,
+      entries: rows.map((r) => {
+        const from = r.from?.name ?? null;
+        return {
+          id: `status:${r.id}`,
+          kind: 'status' as const,
+          at: r.createdAt.toISOString(),
+          actor: r.actor ? { id: r.actor.id, name: r.actor.name } : null,
+          comment: null,
+          summary: `moved this from ${from ?? 'a previous status'} to ${r.to.name}`,
+          reason: r.reason,
+          changes: [{ field: 'Status', from, to: r.to.name }],
+        };
+      }),
+    };
+  },
+};
+
 const activitySource: TimelineSource = {
-  kinds: ['status', 'field', 'activity'],
+  kinds: ['field', 'activity'],
   async fetch(ctx, issue, { order, take, kinds }) {
     const actions = Object.entries(ACTIONS)
       .filter(([, a]) => kinds.includes(a.kind))
@@ -184,6 +227,7 @@ const activitySource: TimelineSource = {
           actor: r.actor ? { id: r.actor.id, name: r.actor.name } : null,
           comment: null,
           summary,
+          reason: null,
           changes: described.changes,
         };
       }),
@@ -191,7 +235,7 @@ const activitySource: TimelineSource = {
   },
 };
 
-export const SOURCES: TimelineSource[] = [commentSource, activitySource];
+export const SOURCES: TimelineSource[] = [commentSource, historySource, activitySource];
 
 export async function list(ctx: OrgContext, issueRef: string, query: TimelineQuery) {
   const issue = await issues.loadVisible(ctx, issueRef);

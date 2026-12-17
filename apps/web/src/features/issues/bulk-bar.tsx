@@ -28,6 +28,7 @@ import { SelectField } from '@/components/ui/select';
 import { useOrg } from '@/features/organizations/org-context';
 import { projectsApi } from '@/features/projects/api';
 import { MemberPicker } from '@/features/teams/member-picker';
+import { BulkAssignCapacityHint } from '@/features/workload/bulk-assign-hint';
 import { ApiError } from '@/lib/api-client';
 import { issuesApi } from './api';
 import { useIssueCache, useIssueMeta } from './hooks';
@@ -217,6 +218,9 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
               </>
             )}
           </span>
+        )}
+        {action === 'assignee' && assignee && (
+          <BulkAssignCapacityHint assignee={assignee} issueIds={ids} />
         )}
         <span className="ml-auto flex gap-2">
           <Button

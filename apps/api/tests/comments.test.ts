@@ -1,14 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/lib/prisma';
 import {
   activityActions,
   addMember,
   createOrg,
-  resetDatabase,
+  resetDatabase, resetKeepingUsers,
   signedInClient,
 } from './helpers';
 
-beforeEach(resetDatabase);
+// The accounts of this file are made once and reused; every test still gets fresh workspaces.
+beforeAll(resetDatabase);
+beforeEach(resetKeepingUsers);
 
 async function setup() {
   const owner = await signedInClient('owner@example.com', 'Olive Owner');

@@ -1,6 +1,9 @@
 import type {
   AssignCheckDto,
   AssignCheckQuery,
+  BulkAssignCheckDto,
+  BulkAssignCheckInput,
+  BulkAssignWeekDto,
   CapacityEntry,
   WorkloadDto,
   WorkloadIssue,
@@ -199,6 +202,13 @@ export async function get(ctx: OrgContext, query: WorkloadQuery): Promise<Worklo
   };
 }
 
+/** Whether the caller may see this person's hours and percentages, not just the band. */
+async function seesDetail(ctx: OrgContext, memberId: string): Promise<boolean> {
+  if (memberId === ctx.membership.id) return true;
+  const { people } = await reach(ctx).catch(() => ({ people: [] as { id: string }[] }));
+  return people.some((p) => p.id === memberId);
+}
+
 /**
  * The capacity check for assigning. It reads and warns; it never refuses, and the assign flow
  * saves whatever the caller decides. The period is the week of the issue's due date, or this
@@ -242,11 +252,7 @@ export async function checkAssignCapacity(
     : false;
   const projected = projectAssignment(current, { estimateHours, dueDate, hasOpenChildren });
 
-  let detailed = member.id === membership.id;
-  if (!detailed) {
-    const { people } = await reach(ctx).catch(() => ({ people: [] }));
-    detailed = people.some((p) => p.id === member.id);
-  }
+  const detailed = await seesDetail(ctx, member.id);
   return {
     member: { id: member.id, name: member.user.name },
     from: period.from,
@@ -261,6 +267,101 @@ export async function checkAssignCapacity(
     availableHours: detailed ? current.availableHours : null,
     projectedRemainingHours: detailed ? projected.projectedRemainingHours : null,
     warn: projected.label === 'near' || projected.label === 'over',
+  };
+}
+
+/**
+ * The capacity check for a bulk assign, shown before saving. One person takes up to 200 issues, so
+ * the hours of every chosen issue are added week by week (the week of each due date), not checked
+ * one at a time: three 20 hour issues in the same week are 60 hours, not three separate 20s. It
+ * builds on the same pieces as `checkAssignCapacity` (`load` and `projectAssignment`), so the two
+ * agree on what counts. It reads and warns; it never refuses, and the bulk change runs as before.
+ */
+export async function checkBulkAssign(
+  ctx: OrgContext,
+  input: BulkAssignCheckInput,
+): Promise<BulkAssignCheckDto> {
+  const { organization, membership } = ctx;
+  if (!scopeFor(membership.role, 'issues.assign')) {
+    throw new AppError(403, 'FORBIDDEN', 'You do not have permission to do this');
+  }
+  const member = await repo.findWorker(organization.id, input.assigneeId);
+  if (!member) {
+    throw fieldError(422, 'VALIDATION_FAILED', 'assigneeId', 'Choose someone from this workspace');
+  }
+
+  // Issues the caller cannot see are left out, the same as the bulk change would refuse them.
+  const rows = await repo.findIssuesForBulkCheck(
+    organization.id,
+    [...new Set(input.issueIds)],
+    viewerOf(ctx),
+  );
+  const alreadyTheirs = rows.filter((r) => r.assigneeId === member.id).length;
+  const incoming = rows.filter((r) => r.assigneeId !== member.id);
+  const parents = await repo.parentsWithOpenChildren(
+    organization.id,
+    incoming.map((r) => r.id),
+  );
+
+  // Only an open, estimated issue with a due date and no open subtasks adds hours, the same rule
+  // as `projectAssignment`. Everything else is counted apart.
+  type Add = { estimateHours: number; dueDate: string };
+  const byWeek = new Map<string, { period: { from: string; to: string }; adds: Add[] }>();
+  let notCounted = 0;
+  for (const r of incoming) {
+    const estimateHours = r.estimateHours ? r.estimateHours.toNumber() : 0;
+    const dueDate = r.dueDate ? isoOf(r.dueDate) : null;
+    if (r.status.category === 'done' || dueDate === null || estimateHours <= 0 || parents.has(r.id)) {
+      notCounted += 1;
+      continue;
+    }
+    const period = periodFor('week', dueDate);
+    const group = byWeek.get(period.from) ?? { period, adds: [] };
+    group.adds.push({ estimateHours, dueDate });
+    byWeek.set(period.from, group);
+  }
+
+  const detailed = await seesDetail(ctx, member.id);
+  const weeks: BulkAssignWeekDto[] = [];
+  for (const { period, adds } of [...byWeek.values()].sort((a, b) =>
+    a.period.from.localeCompare(b.period.from),
+  )) {
+    const { results } = await load(ctx, [member.id], period);
+    const current = results.get(member.id)!;
+    // Add the issues one after another, so each sees the hours the earlier ones brought.
+    let running: Parameters<typeof projectAssignment>[0] = current;
+    let last: ReturnType<typeof projectAssignment> | null = null;
+    for (const add of adds) {
+      last = projectAssignment(running, { ...add, hasOpenChildren: false });
+      running = { ...running, remainingHours: last.projectedRemainingHours, label: last.label };
+    }
+    if (!last) continue;
+    weeks.push({
+      from: period.from,
+      to: period.to,
+      issues: adds.length,
+      addedHours: adds.reduce((sum, a) => sum + a.estimateHours, 0),
+      currentLabel: current.label,
+      projectedLabel: last.label,
+      currentUtilization: detailed ? current.utilization : null,
+      projectedUtilization: detailed ? last.utilization : null,
+      availableHours: detailed ? current.availableHours : null,
+      projectedRemainingHours: detailed ? last.projectedRemainingHours : null,
+      warn: last.label === 'near' || last.label === 'over',
+    });
+  }
+
+  const overWeeks = weeks.filter((w) => w.projectedLabel === 'over').length;
+  const nearWeeks = weeks.filter((w) => w.projectedLabel === 'near').length;
+  return {
+    member: { id: member.id, name: member.user.name },
+    detailed,
+    alreadyTheirs,
+    notCounted,
+    weeks,
+    overWeeks,
+    nearWeeks,
+    warn: overWeeks + nearWeeks > 0,
   };
 }
 

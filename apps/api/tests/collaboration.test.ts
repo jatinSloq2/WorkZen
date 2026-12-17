@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { REACTION_EMOJIS } from '@work/shared';
 import { prisma } from '../src/lib/prisma';
-import { addMember, createOrg, openRules, resetDatabase, signedInClient } from './helpers';
+import { addMember, createOrg, openRules, resetDatabase, resetKeepingUsers, signedInClient } from './helpers';
 
-beforeEach(resetDatabase);
+// The accounts of this file are made once and reused; every test still gets fresh workspaces.
+beforeAll(resetDatabase);
+beforeEach(resetKeepingUsers);
 
 async function setup() {
   const owner = await signedInClient('owner@example.com', 'Olive Owner');
@@ -221,6 +223,7 @@ describe('timeline', () => {
     summary: string | null;
     actor: { name: string } | null;
     comment: { id: string; deleted: boolean } | null;
+    reason: string | null;
     changes: { field: string; from: string | null; to: string | null }[];
   };
   const timeline = async (s: S, id: string, query = '', who: S['owner'] = s.owner) =>
@@ -237,6 +240,14 @@ describe('timeline', () => {
       orderBy: { createdAt: 'desc' },
     });
     await prisma.activityLog.update({ where: { id: log.id }, data: { createdAt: at(n) } });
+  };
+  /** Status changes live in issue_status_history. The row without a "from" is where the issue began. */
+  const stampStatus = async (issueId: string, n: number) => {
+    const row = await prisma.issueStatusHistory.findFirstOrThrow({
+      where: { issueId, fromStatusId: { not: null } },
+      orderBy: { createdAt: 'desc' },
+    });
+    await prisma.issueStatusHistory.update({ where: { id: row.id }, data: { createdAt: at(n) } });
   };
   const stampComment = (id: string, n: number) =>
     prisma.comment.update({ where: { id }, data: { createdAt: at(n) } });
@@ -255,7 +266,7 @@ describe('timeline', () => {
     const first = await commentOn(s, i.id, s.employee.client, 'First thoughts');
     await stampComment(first.id, 3);
     await s.owner.post(issueUrl(s, i.id, '/transition'), { statusId: inProgress.id }).expect(200);
-    await stampLog(i.id, 'issue.transitioned', 4);
+    await stampStatus(i.id, 4);
     await s.owner.post(issueUrl(s, i.id, '/assign'), { assigneeId: s.employee.membershipId }).expect(200);
     await stampLog(i.id, 'issue.assigned', 5);
     const second = await commentOn(s, i.id, s.other.client, 'Second thoughts');
@@ -271,12 +282,52 @@ describe('timeline', () => {
     ]);
     expect(status.summary).toContain('moved this from');
     expect(status.actor?.name).toBe('Olive Owner');
+    expect(status.id.startsWith('status:')).toBe(true);
+    expect(status.reason).toBeNull();
     expect(asc.items.find((e) => e.summary?.startsWith('assigned this to Eli'))).toBeDefined();
     expect(asc.items.find((e) => e.kind === 'comment')!.actor?.name).toBe('Eli Employee');
     expect(asc.items.filter((e) => e.comment).map((e) => e.comment!.id)).toEqual([first.id, second.id]);
 
     const desc = await timeline(s, i.id);
     expect(desc.items.map((e) => e.id)).toEqual(asc.items.map((e) => e.id).reverse());
+  });
+
+  it('shows a status change once, with who, when and the reason, read from the history', async () => {
+    const { s, i } = await withIssue();
+    await openRules(s.org.id);
+    const meta = (await s.owner.get(`${base(s)}/issues/meta`).expect(200)).body.data;
+    const byCategory = (c: string) =>
+      (meta.statuses.find((x: { category: string }) => x.category === c) as { id: string }).id;
+    await s.owner
+      .post(issueUrl(s, i.id, '/transition'), { statusId: byCategory('todo') })
+      .expect(200);
+    await s.owner
+      .post(issueUrl(s, i.id, '/transition'), {
+        statusId: byCategory('in_progress'),
+        reason: 'Picked up after planning',
+      })
+      .expect(200);
+
+    const res = await timeline(s, i.id, '?order=asc');
+    const statuses = res.items.filter((e) => e.kind === 'status');
+    // Two moves, two entries: none is doubled by the audit row, and the starting row is not a move.
+    expect(statuses).toHaveLength(2);
+    expect(statuses.every((e) => e.id.startsWith('status:'))).toBe(true);
+    expect(res.items.some((e) => e.id.startsWith('activity:') && e.kind === 'status')).toBe(false);
+    expect(statuses[0]).toMatchObject({ reason: null, actor: { name: 'Olive Owner' } });
+    expect(statuses[1]).toMatchObject({
+      reason: 'Picked up after planning',
+      actor: { name: 'Olive Owner' },
+    });
+    expect(statuses[1]!.changes).toEqual([
+      { field: 'Status', from: statuses[0]!.changes[0]!.to, to: expect.any(String) },
+    ]);
+    // The same two moves through the kind filter, counted exactly.
+    const only = await timeline(s, i.id, '?kinds=status');
+    expect(only.total).toBe(2);
+    expect(only.items.map((e) => e.kind)).toEqual(['status', 'status']);
+    // The audit rows are still written, they are just not read by the timeline.
+    expect(await prisma.activityLog.count({ where: { resourceId: i.id, action: 'issue.transitioned' } })).toBe(2);
   });
 
   it('filters by kind and paginates exactly across sources', async () => {
