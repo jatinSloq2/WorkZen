@@ -108,6 +108,34 @@ describe('who may approve', () => {
       approver: { name: 'Mia Manager' },
     });
     expect(await activityActions(s.org.id)).toContain('time_off.approved');
+    // The person sees the decision and its note.
+    const mine = (await s.bob.client.get(path(s.org.id)).expect(200)).body.data.entries;
+    expect(mine[0]).toMatchObject({ status: 'approved', decisionNote: 'ok' });
+  });
+
+  it('refuses an approver from another organization, whatever their role there', async () => {
+    const s = await setup();
+    const entry = await ask(s, s.ann);
+    // Grace owns Other Co and is only an employee in Acme. Zed belongs to Acme not at all.
+    const grace = await signedInClient('grace@example.com', 'Grace Hopper');
+    const graceOrg = await createOrg(grace, 'Other Co');
+    await addMember(s.owner, s.org.id, 'grace@example.com', 'employee', 'Grace Hopper', grace);
+    const zed = await signedInClient('zed@example.com', 'Zed Stranger');
+    const zedOrg = await createOrg(zed, 'Zed Co');
+
+    const attempts = [
+      [grace, s.org.id], // her Acme path: not her report, not her team
+      [grace, graceOrg.id], // her own workspace: the entry is not there
+      [zed, s.org.id], // no membership in Acme
+      [zed, zedOrg.id],
+    ] as const;
+    for (const [who, orgId] of attempts) {
+      await who.post(path(orgId, `/${entry.id}/decision`), { decision: 'approved' }).expect(404);
+      await who.delete(path(orgId, `/${entry.id}`)).expect(404);
+    }
+    const row = await prisma.timeOffEntry.findUniqueOrThrow({ where: { id: entry.id } });
+    expect(row).toMatchObject({ status: 'pending', approverId: null, decidedAt: null });
+    expect(await activityActions(s.org.id)).not.toContain('time_off.approved');
   });
 
   it('lets a team lead decide for their own team only', async () => {

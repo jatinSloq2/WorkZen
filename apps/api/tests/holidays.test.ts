@@ -63,6 +63,23 @@ describe('holiday calendars', () => {
       .expect(422);
   });
 
+  it('renames a calendar for owners and admins only, and logs it', async () => {
+    const s = await setup();
+    const cal = await orgCalendar(s);
+    const url = base(s.org.id, `/calendars/${cal.id}`);
+    const renamed = (await s.admin.client.patch(url, { name: 'India holidays' }).expect(200)).body
+      .data.calendar;
+    expect(renamed).toMatchObject({ id: cal.id, name: 'India holidays', team: null });
+    expect(await activityActions(s.org.id)).toContain('holiday_calendar.updated');
+
+    await s.admin.client.patch(url, { name: 'x' }).expect(422);
+    for (const who of [s.manager, s.lead, s.employee, s.viewer]) {
+      await who.client.patch(url, { name: 'Not allowed' }).expect(403);
+    }
+    const list = (await s.employee.client.get(base(s.org.id, '/calendars')).expect(200)).body.data;
+    expect(list.calendars[0].name).toBe('India holidays');
+  });
+
   it('deletes a team calendar with its team', async () => {
     const s = await setup();
     await s.owner

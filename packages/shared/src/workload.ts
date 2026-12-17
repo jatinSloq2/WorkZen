@@ -10,6 +10,10 @@ import { dateOnlySchema, todayIn } from './people';
  *
  * Every date is a plain "YYYY-MM-DD". Which calendar day "today" is comes from the organization's
  * time zone, in `periodFor` and `todayIn`; the calculation itself never looks at a clock.
+ *
+ * Only the leaves of the work tree carry hours: an issue with open children is not counted, its
+ * children are, so a parent and its children never count twice. Open work due before the period
+ * is listed as overdue, with its estimate, and is never added to the utilization.
  */
 
 // ---------- Dates ----------
@@ -124,6 +128,11 @@ export type WorkloadIssue = {
   dueDate: string | null;
   /** Finished work is never remaining work. */
   done: boolean;
+  /**
+   * At least one child issue is still open. The work then sits in the children, so this issue
+   * is listed apart and adds no hours, whatever its own estimate says.
+   */
+  hasOpenChildren: boolean;
 };
 
 export type WorkloadInput<T extends WorkloadIssue> = {
@@ -155,6 +164,13 @@ export type WorkloadResult<T extends WorkloadIssue> = {
   unestimated: T[];
   /** Open issues with no due date. They belong to no period, so they are only listed. */
   noDueDate: T[];
+  /**
+   * Open, childless issues due before the period started. They carry their own estimate (or none)
+   * and are listed so they are never hidden, but they are not part of `remainingHours`.
+   */
+  overdue: T[];
+  /** Open issues whose open children carry the work. Listed, never counted. */
+  withOpenChildren: T[];
 };
 
 const isEstimated = (i: WorkloadIssue) => i.estimateHours !== null && i.estimateHours > 0;
@@ -205,12 +221,18 @@ export function computeWorkload<T extends WorkloadIssue>(
   const counted: T[] = [];
   const unestimated: T[] = [];
   const noDueDate: T[] = [];
+  const overdue: T[] = [];
+  const withOpenChildren: T[] = [];
   let remaining = 0;
   for (const issue of input.issues) {
     if (issue.done) continue;
-    if (issue.dueDate === null) {
+    if (issue.hasOpenChildren) {
+      withOpenChildren.push(issue);
+    } else if (issue.dueDate === null) {
       noDueDate.push(issue);
-    } else if (issue.dueDate >= from && issue.dueDate <= to) {
+    } else if (issue.dueDate < from) {
+      overdue.push(issue);
+    } else if (issue.dueDate <= to) {
       if (isEstimated(issue)) {
         counted.push(issue);
         remaining += issue.estimateHours!;
@@ -236,6 +258,8 @@ export function computeWorkload<T extends WorkloadIssue>(
     counted,
     unestimated,
     noDueDate,
+    overdue,
+    withOpenChildren,
   };
 }
 
@@ -265,6 +289,8 @@ export function combineWorkloads(
   };
 }
 
+export type AssignReason = 'has_open_children' | 'no_due_date' | 'outside_period' | 'no_estimate';
+
 /**
  * What the assignee's week or month looks like if one more issue is added. Only an estimated
  * issue due inside the period adds hours; anything else leaves the numbers as they are and says why.
@@ -274,16 +300,17 @@ export function projectAssignment(
     WorkloadResult<WorkloadIssue>,
     'from' | 'to' | 'availableHours' | 'remainingHours' | 'label'
   >,
-  issue: { estimateHours: number | null; dueDate: string | null },
+  issue: { estimateHours: number | null; dueDate: string | null; hasOpenChildren?: boolean },
 ): {
   counts: boolean;
-  reason: 'no_due_date' | 'outside_period' | 'no_estimate' | null;
+  reason: AssignReason | null;
   projectedRemainingHours: number;
   utilization: number | null;
   label: UtilizationLabel;
 } {
-  let reason: 'no_due_date' | 'outside_period' | 'no_estimate' | null = null;
-  if (issue.dueDate === null) reason = 'no_due_date';
+  let reason: AssignReason | null = null;
+  if (issue.hasOpenChildren) reason = 'has_open_children';
+  else if (issue.dueDate === null) reason = 'no_due_date';
   else if (issue.dueDate < current.from || issue.dueDate > current.to) reason = 'outside_period';
   else if (issue.estimateHours === null || issue.estimateHours <= 0) reason = 'no_estimate';
 
@@ -345,6 +372,10 @@ export type WorkloadPersonDto = WorkloadNumbersDto & {
   counted: WorkloadIssueDto[];
   unestimated: WorkloadIssueDto[];
   noDueDate: WorkloadIssueDto[];
+  /** Open, due before the period started. Shown with their estimates; not in the utilization. */
+  overdue: WorkloadIssueDto[];
+  /** Open issues whose open children carry the work, so they add nothing themselves. */
+  withOpenChildren: WorkloadIssueDto[];
 };
 
 export type WorkloadTeamDto = {
@@ -381,7 +412,7 @@ export type AssignCheckDto = {
   detailed: boolean;
   /** Whether this issue adds hours at all, and why not. */
   counts: boolean;
-  reason: 'no_due_date' | 'outside_period' | 'no_estimate' | null;
+  reason: AssignReason | null;
   currentLabel: UtilizationLabel;
   currentUtilization: number | null;
   projectedLabel: UtilizationLabel;

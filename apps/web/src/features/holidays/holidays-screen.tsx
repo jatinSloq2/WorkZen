@@ -21,6 +21,7 @@ import { holidaysApi, holidaysKey } from './api';
 import { CalendarDialog } from './calendar-dialog';
 import { HolidayFormDialog } from './holiday-form-dialog';
 import { ImportHolidaysDialog } from './import-holidays-dialog';
+import { RenameCalendarDialog } from './rename-calendar-dialog';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
@@ -38,6 +39,7 @@ export function HolidaysScreen() {
   const [importing, setImporting] = useState(false);
   const [removing, setRemoving] = useState<HolidayDto | null>(null);
   const [removingCalendar, setRemovingCalendar] = useState(false);
+  const [renamingCalendar, setRenamingCalendar] = useState(false);
 
   const calendars = useQuery({
     queryKey: [...holidaysKey(organization.id), 'calendars'],
@@ -218,6 +220,14 @@ export function HolidaysScreen() {
                 <button
                   type="button"
                   className="underline"
+                  onClick={() => setRenamingCalendar(true)}
+                >
+                  Rename this calendar
+                </button>
+                {' · '}
+                <button
+                  type="button"
+                  className="underline"
                   onClick={() => setRemovingCalendar(true)}
                 >
                   Delete this calendar
@@ -244,6 +254,13 @@ export function HolidaysScreen() {
           open
           onOpenChange={(o) => !o && setImporting(false)}
           calendarId={current.id}
+          onSaved={refresh}
+        />
+      )}
+      {current && renamingCalendar && (
+        <RenameCalendarDialog
+          calendar={current}
+          onClose={() => setRenamingCalendar(false)}
           onSaved={refresh}
         />
       )}

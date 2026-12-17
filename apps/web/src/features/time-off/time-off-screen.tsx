@@ -22,6 +22,7 @@ import { useOrg } from '@/features/organizations/org-context';
 import { ApiError } from '@/lib/api-client';
 import { formatDateOnly } from '@/lib/format';
 import { timeOffApi, timeOffKey } from './api';
+import { RejectDialog } from './reject-dialog';
 import { RequestTimeOffDialog } from './request-time-off-dialog';
 
 const statusTone: Record<TimeOffStatus, 'warning' | 'success' | 'danger'> = {
@@ -101,7 +102,17 @@ export function TimeOffScreen() {
       key: 'decision',
       header: 'Decided by',
       hideBelow: 'md',
-      cell: (e) => e.approver?.name ?? 'Waiting',
+      cell: (e) =>
+        e.approver ? (
+          <span>
+            {e.approver.name}
+            {e.decisionNote && (
+              <span className="block text-muted-foreground">&ldquo;{e.decisionNote}&rdquo;</span>
+            )}
+          </span>
+        ) : (
+          'Waiting'
+        ),
     },
     {
       key: 'actions',
@@ -251,18 +262,14 @@ export function TimeOffScreen() {
           refresh();
         }}
       />
-      <ConfirmationDialog
-        open={rejecting !== null}
-        onOpenChange={(o) => !o && setRejecting(null)}
-        title="Reject this request?"
-        description={rejecting ? `${rejecting.member.name}, ${dates(rejecting)}.` : ''}
-        confirmLabel="Reject request"
-        onConfirm={async () => {
-          await timeOffApi.decide(organization.id, rejecting!.id, { decision: 'rejected' });
-          toast.success('Time off rejected');
-          refresh();
-        }}
-      />
+      {rejecting && (
+        <RejectDialog
+          entry={rejecting}
+          dates={dates(rejecting)}
+          onClose={() => setRejecting(null)}
+          onDone={refresh}
+        />
+      )}
     </PageContainer>
   );
 }

@@ -73,6 +73,8 @@ async function workload(s: S, who: { client: typeof s.owner }, qs = WEEK) {
       counted: { key: string }[];
       unestimated: { key: string }[];
       noDueDate: { key: string }[];
+      overdue: { key: string; estimateHours: number | null }[];
+      withOpenChildren: { key: string }[];
     }[];
     teams: {
       team: { name: string };
@@ -170,6 +172,93 @@ describe('the numbers, worked by hand', () => {
       label: 'over',
     });
     expect(a.key).toBe('WEB-1');
+  });
+
+  it('lists overdue work apart, with its estimate, and never counts it', async () => {
+    const s = await setup();
+    await issue(s, s.web.id, 'This week', {
+      assigneeId: s.ann.membershipId,
+      estimateHours: 20,
+      dueDate: '2027-03-04',
+    });
+    const late = await issue(s, s.web.id, 'Late and estimated', {
+      assigneeId: s.ann.membershipId,
+      estimateHours: 6,
+      dueDate: '2027-02-26',
+    });
+    const lateNone = await issue(s, s.web.id, 'Late, no estimate', {
+      assigneeId: s.ann.membershipId,
+      dueDate: '2027-02-20',
+    });
+    const done = await issue(s, s.web.id, 'Late but finished', {
+      assigneeId: s.ann.membershipId,
+      estimateHours: 9,
+      dueDate: '2027-02-10',
+    });
+    const statuses = (await s.owner.get(`${s.base}/issues/meta`).expect(200)).body.data
+      .statuses as { id: string; category: string }[];
+    await s.owner
+      .post(`${s.base}/issues/${done.id}/transition`, {
+        statusId: statuses.find((x) => x.category === 'done')!.id,
+      })
+      .expect(200);
+
+    // 20 of 40 is 50%. The 6 overdue hours are not added, and the unestimated one is not zero.
+    for (const who of [s.admin, s.manager]) {
+      const ann = forPerson(await workload(s, who), s.ann.membershipId);
+      expect(ann).toMatchObject({ remainingHours: 20, utilization: 50, label: 'under' });
+      expect(ann.counted).toHaveLength(1);
+      expect(ann.overdue).toEqual([
+        expect.objectContaining({ key: lateNone.key, estimateHours: null }),
+        expect.objectContaining({ key: late.key, estimateHours: 6 }),
+      ]);
+    }
+  });
+
+  it('counts a parent through its children and never twice', async () => {
+    const s = await setup();
+    const parent = await issue(s, s.web.id, 'Parent', {
+      assigneeId: s.ann.membershipId,
+      estimateHours: 30,
+      dueDate: '2027-03-03',
+    });
+    const child = (title: string, estimateHours: number, dueDate: string) =>
+      issue(s, s.web.id, title, {
+        parentId: parent.id,
+        assigneeId: s.ann.membershipId,
+        estimateHours,
+        dueDate,
+      });
+    const c1 = await child('Child one', 10, '2027-03-02');
+    const c2 = await child('Child two', 8, '2027-03-04');
+
+    // 10 + 8 = 18 of 40 is 45%. Counting the parent's 30 too would have been 120%.
+    let ann = forPerson(await workload(s, s.admin), s.ann.membershipId);
+    expect(ann).toMatchObject({ remainingHours: 18, utilization: 45, label: 'under' });
+    expect(ann.counted.map((i) => i.key).sort()).toEqual([c1.key, c2.key].sort());
+    expect(ann.withOpenChildren.map((i) => i.key)).toEqual([parent.key]);
+
+    // The warning does not add a parent's hours either.
+    const check = (
+      await s.admin.client
+        .get(
+          `${s.base}/workload/assign-check?assigneeId=${s.bob.membershipId}&issueId=${parent.id}`,
+        )
+        .expect(200)
+    ).body.data.check;
+    expect(check).toMatchObject({ counts: false, reason: 'has_open_children', warn: false });
+
+    // Once both children are Done the parent is an ordinary issue: 30 of 40 is 75%.
+    const statuses = (await s.owner.get(`${s.base}/issues/meta`).expect(200)).body.data
+      .statuses as { id: string; category: string }[];
+    const doneId = statuses.find((x) => x.category === 'done')!.id;
+    for (const c of [c1, c2]) {
+      await s.owner.post(`${s.base}/issues/${c.id}/transition`, { statusId: doneId }).expect(200);
+    }
+    ann = forPerson(await workload(s, s.admin), s.ann.membershipId);
+    expect(ann).toMatchObject({ remainingHours: 30, utilization: 75, label: 'balanced' });
+    expect(ann.counted.map((i) => i.key)).toEqual([parent.key]);
+    expect(ann.withOpenChildren).toEqual([]);
   });
 
   it('shows on leave, not a percentage, when the whole week is off', async () => {

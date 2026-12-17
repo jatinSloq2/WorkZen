@@ -80,10 +80,14 @@ async function load(
   const [capacity, leave, issues, holidays] = await Promise.all([
     repo.listCapacity(organization.id, memberIds, to),
     listApprovedForMembers(organization.id, memberIds, from, to),
-    repo.listOpenIssues(organization.id, memberIds, from, to, viewerOf(ctx)),
+    repo.listOpenIssues(organization.id, memberIds, to, viewerOf(ctx)),
     // The one rule for which holidays apply to a person lives in listHolidaysForMember.
     Promise.all(memberIds.map((id) => listHolidaysForMember(organization.id, id, from, to))),
   ]);
+  const parents = await repo.parentsWithOpenChildren(
+    organization.id,
+    issues.map((i) => i.id),
+  );
   const scope = scopeFor(ctx.membership.role, 'issues.assign');
   const canReassign = scope === 'all' || scope === 'team' || scope === 'project';
 
@@ -103,6 +107,7 @@ async function load(
         estimateHours: i.estimateHours ? i.estimateHours.toNumber() : null,
         dueDate: i.dueDate ? isoOf(i.dueDate) : null,
         done: false,
+        hasOpenChildren: parents.has(i.id),
         dto: {
           id: i.id,
           key: issueKey(i.project.key, i.number),
@@ -164,6 +169,8 @@ export async function get(ctx: OrgContext, query: WorkloadQuery): Promise<Worklo
       counted: dtos(r.counted),
       unestimated: dtos(r.unestimated),
       noDueDate: dtos(r.noDueDate),
+      overdue: dtos(r.overdue),
+      withOpenChildren: dtos(r.withOpenChildren),
     };
   });
 
@@ -230,7 +237,10 @@ export async function checkAssignCapacity(
     issue ? { issueId: issue.id } : undefined,
   );
   const current = results.get(member.id)!;
-  const projected = projectAssignment(current, { estimateHours, dueDate });
+  const hasOpenChildren = issue
+    ? (await repo.parentsWithOpenChildren(organization.id, [issue.id])).has(issue.id)
+    : false;
+  const projected = projectAssignment(current, { estimateHours, dueDate, hasOpenChildren });
 
   let detailed = member.id === membership.id;
   if (!detailed) {

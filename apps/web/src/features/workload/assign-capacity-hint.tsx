@@ -8,6 +8,8 @@ import { formatDateOnly, formatHours } from '@/lib/format';
 import { workloadApi } from './api';
 
 const REASON_TEXT = {
+  has_open_children:
+    'This issue has open subtasks, so its hours are counted on the subtasks, not here.',
   no_due_date: 'This issue has no due date, so it adds no hours to a week or month.',
   outside_period: 'This issue is due in another week, so it adds no hours to this one.',
   no_estimate: 'This issue has no estimate, so it adds no hours. Add one to see its effect.',

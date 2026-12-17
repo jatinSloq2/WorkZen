@@ -5,6 +5,7 @@ import type {
   HolidayInput,
   ImportHolidaysInput,
   ImportHolidaysResult,
+  UpdateHolidayCalendarInput,
   UpdateHolidayInput,
 } from '@work/shared';
 import { api, queryString } from '@/lib/api-client';
@@ -19,6 +20,11 @@ export const holidaysApi = {
   createCalendar: (orgId: string, body: CreateHolidayCalendarInput) =>
     api<{ calendar: HolidayCalendarDto }>(`${base(orgId)}/calendars`, {
       method: 'POST',
+      body,
+    }).then((r) => r.calendar),
+  renameCalendar: (orgId: string, calendarId: string, body: UpdateHolidayCalendarInput) =>
+    api<{ calendar: HolidayCalendarDto }>(`${base(orgId)}/calendars/${calendarId}`, {
+      method: 'PATCH',
       body,
     }).then((r) => r.calendar),
   removeCalendar: (orgId: string, calendarId: string) =>

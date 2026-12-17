@@ -133,6 +133,7 @@ function PersonCard({
               {person.unestimated.length > 0
                 ? `${person.unestimated.length} unestimated`
                 : 'All due work estimated'}
+              {person.overdue.length > 0 && ` · ${person.overdue.length} overdue`}
               {person.noDueDate.length > 0 && ` · ${person.noDueDate.length} with no due date`}
             </span>
           </span>
@@ -162,7 +163,12 @@ function PersonCard({
               their work with. An admin or their team lead can set it on their profile.
             </Alert>
           )}
-          {person.counted.length + person.unestimated.length + person.noDueDate.length === 0 && (
+          {person.counted.length +
+            person.unestimated.length +
+            person.noDueDate.length +
+            person.overdue.length +
+            person.withOpenChildren.length ===
+            0 && (
             <p className="text-[13px] text-muted-foreground">
               No open work to show for this period.
             </p>
@@ -177,6 +183,18 @@ function PersonCard({
             title="Unestimated"
             note="Due in this period but not estimated. Listed here, not counted as zero hours."
             issues={person.unestimated}
+            onReassign={onReassign}
+          />
+          <IssueList
+            title="Overdue (not in this period)"
+            note="Open and due before this period started. Shown with their estimates, and not counted in the hours above."
+            issues={person.overdue}
+            onReassign={onReassign}
+          />
+          <IssueList
+            title="Counted through their subtasks"
+            note="These have open subtasks, so the work is counted on the subtasks and never twice."
+            issues={person.withOpenChildren}
             onReassign={onReassign}
           />
           <IssueList

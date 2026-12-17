@@ -74,14 +74,15 @@ export const listCapacity = (organizationId: string, memberIds: string[], to: Da
   });
 
 /**
- * Open work for these people that matters to a period: due inside it, or with no due date. Only
+ * Open work for these people that matters to a period: due inside it, due before it (overdue),
+ * or with no due date. Only
  * issues the viewer may see (`visibleIssues`), so a private project's issues never reach someone
  * outside it. Archived projects, merged duplicates and finished work are left out.
  */
 export const listOpenIssues = (
   organizationId: string,
   assigneeIds: string[],
-  from: Date,
+  /** Last day of the period. Everything due on or before it that is still open is read. */
   to: Date,
   viewer: { role: string; membershipId: string },
 ) =>
@@ -94,7 +95,8 @@ export const listOpenIssues = (
           mergedIntoId: null,
           project: { archivedAt: null },
           status: { category: { not: 'done' } },
-          OR: [{ dueDate: { gte: from, lte: to } }, { dueDate: null }],
+          // Due after the period matters to a later one, so it is not read here.
+          OR: [{ dueDate: { lte: to } }, { dueDate: null }],
         },
         visibleIssues(viewer.role, viewer.membershipId),
       ],
@@ -111,6 +113,29 @@ export const listOpenIssues = (
     },
     orderBy: [{ dueDate: 'asc' }, { project: { key: 'asc' } }, { number: 'asc' }],
   });
+
+/**
+ * Which of these issues still have an open child: a child that is not Done, not in the trash and
+ * not merged away. Those parents carry no hours of their own; their children do.
+ */
+export async function parentsWithOpenChildren(
+  organizationId: string,
+  parentIds: string[],
+): Promise<Set<string>> {
+  if (parentIds.length === 0) return new Set();
+  const rows = await prisma.issue.findMany({
+    where: {
+      organizationId,
+      parentId: { in: parentIds },
+      deletedAt: null,
+      mergedIntoId: null,
+      status: { category: { not: 'done' } },
+    },
+    select: { parentId: true },
+    distinct: ['parentId'],
+  });
+  return new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : [])));
+}
 
 export const findIssueForCheck = (
   organizationId: string,

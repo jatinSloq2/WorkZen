@@ -22,8 +22,13 @@ const FULL: CapacityEntry = {
   workingDays: [1, 2, 3, 4, 5],
 };
 const WEEK = { from: '2027-03-01', to: '2027-03-07' };
-const issue = (id: string, estimateHours: number | null, dueDate: string | null, done = false) =>
-  ({ id, estimateHours, dueDate, done }) satisfies WorkloadIssue;
+const issue = (
+  id: string,
+  estimateHours: number | null,
+  dueDate: string | null,
+  done = false,
+  hasOpenChildren = false,
+) => ({ id, estimateHours, dueDate, done, hasOpenChildren }) satisfies WorkloadIssue;
 
 const run = (over: Partial<Parameters<typeof computeWorkload>[0]> = {}) =>
   computeWorkload({ ...WEEK, capacity: [FULL], holidays: [], leave: [], issues: [], ...over });
@@ -225,6 +230,123 @@ describe('remaining work and unestimated issues', () => {
       availableHours: 16,
       remainingHours: 12,
       utilization: 75,
+      label: 'balanced',
+    });
+  });
+});
+
+describe('overdue work', () => {
+  // The reference week starts on 2027-03-01, so anything open and due earlier is overdue.
+  const issues = [
+    issue('a', 20, '2027-03-04'), // counted: 20
+    issue('edge-in', 2, '2027-03-01'), // first day of the week: counted, 2
+    issue('late-6', 6, '2027-02-26'), // overdue, estimated
+    issue('late-none', null, '2027-02-20'), // overdue, no estimate
+    issue('late-edge', 3, '2027-02-28'), // the last day before the week: overdue
+    issue('late-done', 9, '2027-02-10', true), // finished: nowhere
+  ];
+
+  it('lists open work due before the period, with its estimate, apart from the numbers', () => {
+    const r = run({ issues });
+    expect(r.overdue.map((i) => i.id)).toEqual(['late-6', 'late-none', 'late-edge']);
+    expect(r.overdue.map((i) => i.estimateHours)).toEqual([6, null, 3]);
+    expect(r.counted.map((i) => i.id)).toEqual(['a', 'edge-in']);
+  });
+
+  it('leaves utilization exactly as it is without the overdue work: 22 of 40 is 55%', () => {
+    const withOverdue = run({ issues });
+    const without = run({ issues: issues.filter((i) => !i.id.startsWith('late')) });
+    expect(withOverdue).toMatchObject({ remainingHours: 22, utilization: 55, label: 'under' });
+    expect(withOverdue.remainingHours).toBe(without.remainingHours);
+    expect(withOverdue.utilization).toBe(without.utilization);
+    // Counting the 9 estimated overdue hours would have made it 31 of 40, 77.5%, balanced.
+    expect(withOverdue.label).not.toBe('balanced');
+  });
+
+  it('never turns an unestimated overdue issue into zero hours, and never hides it', () => {
+    const r = run({ issues: [issue('late-none', null, '2027-02-20')] });
+    expect(r.overdue).toHaveLength(1);
+    expect(r.overdue[0]!.estimateHours).toBeNull();
+    expect(r.remainingHours).toBe(0);
+    expect(r.unestimated).toEqual([]);
+  });
+
+  it('shows the same overdue work for a later period, and none for the period it falls in', () => {
+    const next = run({ from: '2027-03-08', to: '2027-03-14', issues });
+    // Everything open and due before 8 March is overdue for that week, including this week's issues.
+    expect(next.overdue.map((i) => i.id)).toEqual([
+      'a',
+      'edge-in',
+      'late-6',
+      'late-none',
+      'late-edge',
+    ]);
+    expect(next.remainingHours).toBe(0);
+  });
+});
+
+describe('parents and their children', () => {
+  // A parent with an estimate of 30 and two open subtasks of 10 and 8, plus a plain task of 4.
+  const tree = [
+    issue('parent', 30, '2027-03-03', false, true),
+    issue('child-1', 10, '2027-03-02'),
+    issue('child-2', 8, '2027-03-04'),
+    issue('plain', 4, '2027-03-05'),
+  ];
+
+  it('counts the children and not the parent: 10 + 8 + 4 = 22 of 40 is 55%', () => {
+    const r = run({ issues: tree });
+    expect(r.remainingHours).toBe(22);
+    expect(r.utilization).toBe(55);
+    expect(r.label).toBe('under');
+    expect(r.counted.map((i) => i.id)).toEqual(['child-1', 'child-2', 'plain']);
+    expect(r.withOpenChildren.map((i) => i.id)).toEqual(['parent']);
+    // Counting the parent too would have been 52 of 40: 130%, over capacity.
+  });
+
+  it('counts the parent as an ordinary issue once its children are finished: 30 of 40 is 75%', () => {
+    const r = run({
+      issues: [
+        issue('parent', 30, '2027-03-03'),
+        issue('child-1', 10, '2027-03-02', true),
+        issue('child-2', 8, '2027-03-04', true),
+      ],
+    });
+    expect(r).toMatchObject({ remainingHours: 30, utilization: 75, label: 'balanced' });
+    expect(r.withOpenChildren).toEqual([]);
+  });
+
+  it('keeps a parent with open children out of every other list as well', () => {
+    const r = run({
+      issues: [
+        issue('no-estimate', null, '2027-03-03', false, true),
+        issue('late', 5, '2027-02-20', false, true),
+        issue('undated', 5, null, false, true),
+      ],
+    });
+    expect(r.withOpenChildren.map((i) => i.id)).toEqual(['no-estimate', 'late', 'undated']);
+    expect([r.counted, r.unestimated, r.overdue, r.noDueDate].map((l) => l.length)).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(r.remainingHours).toBe(0);
+  });
+
+  it('does not add a finished parent anywhere', () => {
+    const r = run({ issues: [issue('p', 30, '2027-03-03', true, true)] });
+    expect(r.withOpenChildren).toEqual([]);
+    expect(r.remainingHours).toBe(0);
+  });
+
+  it('adds nothing when the issue being assigned has open children', () => {
+    const now = run({ issues: tree }); // 22 of 40
+    expect(
+      projectAssignment(now, { estimateHours: 12, dueDate: '2027-03-05', hasOpenChildren: true }),
+    ).toMatchObject({ counts: false, reason: 'has_open_children', projectedRemainingHours: 22 });
+    // The same issue as a leaf adds its 12 hours: 34 of 40 is 85%, balanced.
+    expect(projectAssignment(now, { estimateHours: 12, dueDate: '2027-03-05' })).toMatchObject({
+      counts: true,
+      projectedRemainingHours: 34,
+      utilization: 85,
       label: 'balanced',
     });
   });
