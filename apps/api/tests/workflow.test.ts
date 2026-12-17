@@ -312,14 +312,21 @@ describe('review-required Done', () => {
 describe('projects that turn stages off', () => {
   it('only owners and admins may change the switches', async () => {
     const s = await setup();
-    const p = await project(s);
-    const refused = await s.manager.client.patch(`${base(s.org.id)}/projects/${p.id}`, {
-      reviewRequired: false,
-    });
+    // The manager runs this project, so they may edit it; the stage switches are still not theirs.
+    const p = await project(s, 'WEB', { managerId: s.manager.membershipId });
+    const url = `${base(s.org.id)}/projects/${p.id}`;
+    await s.manager.client.patch(url, { name: 'Renamed by the manager' }).expect(200);
+    const refused = await s.manager.client.patch(url, { reviewRequired: false });
     expect(refused.status).toBe(403);
-    const ok = await s.admin.client
-      .patch(`${base(s.org.id)}/projects/${p.id}`, { testingRequired: false })
-      .expect(200);
+    expect(refused.body.message).toMatch(/review or testing/);
+    const refusedTesting = await s.manager.client.patch(url, { testingRequired: false });
+    expect(refusedTesting.status).toBe(403);
+    expect(await prisma.project.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({
+      reviewRequired: true,
+      testingRequired: true,
+    });
+
+    const ok = await s.admin.client.patch(url, { testingRequired: false }).expect(200);
     expect(ok.body.data.project).toMatchObject({ reviewRequired: true, testingRequired: false });
   });
 
@@ -392,47 +399,48 @@ describe('bulk status change', () => {
     const p = await project(s);
     const ids = await statusIds(s);
     const ok = await issue(s, p.id, { title: 'Fine' });
-    const second = await issue(s, p.id, { title: 'Also fine' });
+    const alsoFine = await issue(s, p.id, { title: 'Also fine' });
     const back = await issue(s, p.id, { title: 'Needs reason' });
     await walk(s, ok.id, ['todo']);
-    await walk(s, second.id, ['todo']);
+    await walk(s, alsoFine.id, ['todo']);
     await walk(s, back.id, ['todo', 'in_progress', 'in_review']);
 
-    // First batch: To Do > In Progress works for two issues; the third is In Review, and moving
-    // it back needs a reason. Second batch: nobody can jump straight to Done.
-    const first = await s.owner
+    // Batch one: To Do > In Progress works for two issues; the last one is In Review, and moving
+    // it back needs a reason. Batch two: nobody can jump straight to Done. Batch three: the same
+    // move as batch one for the last issue, now with a reason.
+    const toInProgress = await s.owner
       .post(issuesUrl(s, '/bulk'), {
         action: 'status',
-        issueIds: [ok.id, second.id, back.id],
+        issueIds: [ok.id, alsoFine.id, back.id],
         statusId: ids.in_progress,
       })
       .expect(200);
-    const r1 = first.body.data.results as { issueId: string; outcome: string; code?: string }[];
-    expect(r1.find((r) => r.issueId === ok.id)?.outcome).toBe('done');
-    expect(r1.find((r) => r.issueId === second.id)?.outcome).toBe('done');
-    expect(r1.find((r) => r.issueId === back.id)).toMatchObject({
+    const firstResults = toInProgress.body.data.results as { issueId: string; outcome: string; code?: string }[];
+    expect(firstResults.find((r) => r.issueId === ok.id)?.outcome).toBe('done');
+    expect(firstResults.find((r) => r.issueId === alsoFine.id)?.outcome).toBe('done');
+    expect(firstResults.find((r) => r.issueId === back.id)).toMatchObject({
       outcome: 'refused',
       code: 'REASON_REQUIRED',
     });
 
-    const second = await s.owner
+    const toDone = await s.owner
       .post(issuesUrl(s, '/bulk'), {
         action: 'status',
-        issueIds: [ok.id, second.id, back.id],
+        issueIds: [ok.id, alsoFine.id, back.id],
         statusId: ids.done,
       })
       .expect(200);
-    const r2 = second.body.data.results as { issueId: string; outcome: string; code?: string }[];
-    expect(r2.every((r) => r.outcome === 'refused')).toBe(true);
-    expect(r2.map((r) => r.code).sort()).toEqual([
+    const doneResults = toDone.body.data.results as { issueId: string; outcome: string; code?: string }[];
+    expect(doneResults.every((r) => r.outcome === 'refused')).toBe(true);
+    expect(doneResults.map((r) => r.code).sort()).toEqual([
       'TRANSITION_NOT_ALLOWED',
       'TRANSITION_NOT_ALLOWED',
       'TRANSITION_NOT_ALLOWED',
     ]);
-    expect(second.body.data.summary).toEqual({ done: 0, refused: 3, failed: 0 });
+    expect(toDone.body.data.summary).toEqual({ done: 0, refused: 3, failed: 0 });
 
     // One shared reason covers every issue whose move needs one.
-    const third = await s.owner
+    const withReason = await s.owner
       .post(issuesUrl(s, '/bulk'), {
         action: 'status',
         issueIds: [back.id],
@@ -440,7 +448,7 @@ describe('bulk status change', () => {
         reason: 'Review found gaps',
       })
       .expect(200);
-    expect(third.body.data.summary.done).toBe(1);
+    expect(withReason.body.data.summary).toEqual({ done: 1, refused: 0, failed: 0 });
     expect((await historyOf(ok.id)).at(-1)!.to.category).toBe('in_progress');
   });
 
