@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AUTOSTOP_AFTER_MINUTES, workDateOf } from '@work/shared';
 import { autoStopTimers } from '../src/jobs/timers';
 import { prisma } from '../src/lib/prisma';
-import { annsIssue, backdateTimer, eventsOf, logsUrl, makeIssue, timerUrl, world } from './accountability-helpers';
+import { annsIssue, backdateTimer, eventsOf, logsUrl, makeIssue, timerUrl, world, type Client } from './accountability-helpers';
 import { activityActions, resetDatabase } from './helpers';
 
 beforeEach(resetDatabase);
 
 type W = Awaited<ReturnType<typeof world>>;
-const start = (w: W, who: { post: Function }, issueId: string) => who.post(timerUrl(w), { issueId });
+const start = (w: W, who: Client, issueId: string) => who.post(timerUrl(w), { issueId });
 
 describe('starting and stopping', () => {
   it('starts a timer, shows it in the state, and stops it into a work log', async () => {

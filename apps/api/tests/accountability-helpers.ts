@@ -1,6 +1,9 @@
 import { todayIn } from '@work/shared';
 import { prisma } from '../src/lib/prisma';
-import { addMember, createOrg, signedInClient } from './helpers';
+import { addMember, createOrg, signedInClient, type client } from './helpers';
+
+/** The signed-in test client type (the same one `signedInClient` returns). */
+export type Client = ReturnType<typeof client>;
 
 /**
  * Shared setup for the Phase 9 tests. One workspace with every role:

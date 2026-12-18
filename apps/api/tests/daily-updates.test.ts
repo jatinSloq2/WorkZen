@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/lib/prisma';
-import { annsIssue, makeIssue, privateProject, today, world } from './accountability-helpers';
+import { annsIssue, makeIssue, privateProject, today, world, type Client } from './accountability-helpers';
 import { resetDatabase } from './helpers';
 
 beforeEach(resetDatabase);
@@ -8,7 +8,7 @@ beforeEach(resetDatabase);
 type W = Awaited<ReturnType<typeof world>>;
 const me = (w: W, rest = '') => `${w.base}/daily-updates/me${rest}`;
 const feed = (w: W, rest = '') => `${w.base}/daily-updates${rest}`;
-const save = (w: W, who: { put: Function }, body: object) => who.put(me(w), body);
+const save = (w: W, who: Client, body: object) => who.put(me(w), body);
 const yesterday = (w: W) => {
   const d = new Date(`${today(w)}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() - 1);

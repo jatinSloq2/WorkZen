@@ -257,15 +257,15 @@ export function WorkLogPanel({ issue }: { issue: IssueDetailDto }) {
       description="Logged time is for accuracy. It never changes the estimate."
       action={<IssueTimerButton issue={issue} />}
     >
-      {q.isPending ? (
-        <LoadingState label="Loading time" />
-      ) : q.isError ? (
+      {q.isError ? (
         <Alert variant="error">
           Could not load time.{' '}
           <button type="button" className="font-semibold underline" onClick={() => q.refetch()}>
             Try again
           </button>
         </Alert>
+      ) : q.isPending || !data ? (
+        <LoadingState label="Loading time" />
       ) : (
         <div className="space-y-3">
           <p className="text-[13px] tabular-nums">

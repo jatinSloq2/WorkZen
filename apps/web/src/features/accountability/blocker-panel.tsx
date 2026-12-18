@@ -127,15 +127,15 @@ export function BlockerPanel({ issue }: { issue: IssueDetailDto }) {
       description="A blocked issue cannot move forward until its blockers are resolved. It can still move back."
       action={data?.blocked ? <Badge tone="danger">Blocked</Badge> : undefined}
     >
-      {q.isPending ? (
-        <LoadingState label="Loading blockers" />
-      ) : q.isError ? (
+      {q.isError ? (
         <Alert variant="error">
           Could not load blockers.{' '}
           <button type="button" className="font-semibold underline" onClick={() => q.refetch()}>
             Try again
           </button>
         </Alert>
+      ) : q.isPending || !data ? (
+        <LoadingState label="Loading blockers" />
       ) : (
         <div className="space-y-3">
           {data.blockers.length === 0 ? (

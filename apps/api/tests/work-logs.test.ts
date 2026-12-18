@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayIn } from '@work/shared';
 import { prisma } from '../src/lib/prisma';
-import { annsIssue, logsUrl, makeIssue, today, world } from './accountability-helpers';
+import { annsIssue, logsUrl, makeIssue, today, world, type Client } from './accountability-helpers';
 import { activityActions, resetDatabase } from './helpers';
 
 beforeEach(resetDatabase);
@@ -13,7 +13,7 @@ const yesterday = (w: W) => {
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 };
-const log = async (w: W, who: { post: Function }, issueId: string, body: object = { minutes: 90 }) =>
+const log = async (w: W, who: Client, issueId: string, body: object = { minutes: 90 }) =>
   (await who.post(logsUrl(w, issueId), body).expect(201)).body.data.workLog as {
     id: string;
     minutes: number;

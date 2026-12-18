@@ -97,15 +97,15 @@ export function ReviewPanel({ issue }: { issue: IssueDetailDto }) {
   const data = panel.data;
   return (
     <BentoCard span={12} title="Review" description="Every decision shows who made it, when and why.">
-      {panel.isPending ? (
-        <LoadingState label="Loading review" />
-      ) : panel.isError ? (
+      {panel.isError ? (
         <Alert variant="error">
           Could not load the review.{' '}
           <button type="button" className="font-semibold underline" onClick={() => panel.refetch()}>
             Try again
           </button>
         </Alert>
+      ) : panel.isPending || !data ? (
+        <LoadingState label="Loading review" />
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-[13px]">

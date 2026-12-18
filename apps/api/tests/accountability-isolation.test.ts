@@ -10,6 +10,7 @@ import {
   timerUrl,
   toInReview,
   world,
+  type Client,
 } from './accountability-helpers';
 import { resetDatabase } from './helpers';
 
@@ -45,8 +46,10 @@ function endpoints(w: W, issueId: string, logId: string, blockerId: string) {
   ] as [string, string, object?][];
 }
 
-const call = (c: Record<string, Function>, [method, path, body]: [string, string, object?]) =>
-  method === 'get' || method === 'delete' ? c[method]!(path) : c[method]!(path, body);
+const call = (c: Client, [method, path, body]: [string, string, object?]) =>
+  method === 'get' || method === 'delete'
+    ? c[method](path)
+    : c[method as 'post' | 'put' | 'patch'](path, body);
 
 describe('another workspace', () => {
   it("answers 404 to a stranger on every Phase 9 endpoint and changes nothing", async () => {

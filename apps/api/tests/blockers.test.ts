@@ -9,13 +9,14 @@ import {
   toInProgress,
   transition,
   world,
+  type Client,
 } from './accountability-helpers';
 import { activityActions, resetDatabase } from './helpers';
 
 beforeEach(resetDatabase);
 
 type W = Awaited<ReturnType<typeof world>>;
-const raise = (w: W, who: { post: Function }, issueId: string, reason = 'Waiting for the design') =>
+const raise = (w: W, who: Client, issueId: string, reason = 'Waiting for the design') =>
   who.post(blockersUrl(w, issueId), { reason });
 
 describe('raise and resolve', () => {
@@ -186,7 +187,7 @@ describe('dashboard', () => {
     const open = await annsIssue(w, toInProgress);
     await raise(w, w.owner, open.id, 'Open blocker');
 
-    const totals = async (who: { get: Function }) => ({
+    const totals = async (who: Client) => ({
       list: (await who.get(`${w.base}/blockers`).expect(200)).body.data.total as number,
       sum: (await who.get(`${w.base}/blockers/summary?groupBy=project`).expect(200)).body.data.openTotal as number,
     });

@@ -11,12 +11,13 @@ import {
   toInReview,
   transition,
   world,
+  type Client,
 } from './accountability-helpers';
 import { activityActions, resetDatabase } from './helpers';
 
 beforeEach(resetDatabase);
 
-const decide = (w: Awaited<ReturnType<typeof world>>, who: { post: Function }, id: string, body: object) =>
+const decide = (w: Awaited<ReturnType<typeof world>>, who: Client, id: string, body: object) =>
   who.post(reviewUrl(w, id, '/decision'), body);
 
 describe('submit for review', () => {
@@ -78,7 +79,7 @@ describe('submit for review', () => {
 });
 
 describe('who may decide', () => {
-  const approvers: [string, (w: Awaited<ReturnType<typeof world>>) => { post: Function }, number][] = [
+  const approvers: [string, (w: Awaited<ReturnType<typeof world>>) => Client, number][] = [
     ['owner', (w) => w.owner, 201],
     ['admin', (w) => w.admin.client, 201],
     ['manager of the project', (w) => w.manager.client, 201],
