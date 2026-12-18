@@ -11,6 +11,7 @@ import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
 import { dateOf, isoOf } from '../holidays/holidays.repository';
+import * as notify from '../notifications/notifications.events';
 import * as repo from './time-off.repository';
 
 const notFound = () => new AppError(404, 'TIME_OFF_NOT_FOUND', 'Time off entry not found');
@@ -97,7 +98,10 @@ export async function request(ctx: OrgContext, input: RequestTimeOffInput) {
     );
   }
   const scope = await approvalScope(ctx);
-  return prisma.$transaction(async (tx) => {
+  // Phase 8B: who will be asked, and the event that tells them, relayed after the commit.
+  const approverIds = await notify.approverIdsFor(organization.id, membership.id);
+  const outboxIds: string[] = [];
+  const dto = await prisma.$transaction(async (tx) => {
     const row = await repo.createEntry(
       {
         organizationId: organization.id,
@@ -118,8 +122,21 @@ export async function request(ctx: OrgContext, input: RequestTimeOffInput) {
       resourceId: row.id,
       metadata: { start: input.startDate, end: input.endDate, type: input.type },
     });
+    outboxIds.push(
+      ...(await notify.recordTimeOffRequested(tx, {
+        organizationId: organization.id,
+        actorId: membership.id,
+        entryId: row.id,
+        memberId: membership.id,
+        approverIds,
+        startDate: input.startDate,
+        endDate: input.endDate,
+      })),
+    );
     return toDto(row, ctx, scope);
   });
+  await notify.relayEvents(outboxIds);
+  return dto;
 }
 
 /** An entry the caller may neither see nor decide gets the same 404 as one that does not exist. */
@@ -141,7 +158,8 @@ export async function decide(ctx: OrgContext, entryId: string, input: DecideTime
   if (row.status !== 'pending') {
     throw new AppError(409, 'TIME_OFF_DECIDED', `This request was already ${row.status}`);
   }
-  return prisma.$transaction(async (tx) => {
+  const outboxIds: string[] = []; // Phase 8B
+  const dto = await prisma.$transaction(async (tx) => {
     const updated = await repo.decideEntry(
       row.id,
       {
@@ -164,8 +182,21 @@ export async function decide(ctx: OrgContext, entryId: string, input: DecideTime
         end: isoOf(row.endDate),
       },
     });
+    outboxIds.push(
+      ...(await notify.recordTimeOffDecided(tx, {
+        organizationId: organization.id,
+        actorId: membership.id,
+        entryId: row.id,
+        memberId: row.memberId,
+        decision: input.decision,
+        startDate: isoOf(row.startDate),
+        endDate: isoOf(row.endDate),
+      })),
+    );
     return toDto(updated, ctx, scope);
   });
+  await notify.relayEvents(outboxIds);
+  return dto;
 }
 
 export async function cancel(ctx: OrgContext, entryId: string) {

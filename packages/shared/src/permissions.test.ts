@@ -262,6 +262,15 @@ const table: Record<string, Record<Role, string>> = {
     employee: '-',
     viewer: '-',
   },
+  // Phase 8B
+  'notifications.use': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+    viewer: 'all',
+  },
 };
 
 describe('permission matrix', () => {

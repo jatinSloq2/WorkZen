@@ -116,3 +116,11 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 
 Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
 
+
+## Phase 8B notifications
+
+| Permission | owner | admin | manager | team lead | employee | viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `notifications.use` (own inbox, own preferences) | all | all | all | all | all | all |
+
+The permission only opens a person's own inbox. What a notification may show is decided separately, every time it is created, listed, pushed or emailed: the person must still be an active member, and must still be able to open the issue's project (`visibleProjects`, the same rule as everywhere). A time-off notification is shown only while the person still reaches the requester (owner, admin, the reporting manager, or a lead of the requester's team). A person who loses access keeps the old rows in the database but never sees them, and no email or push is sent for them. The unsubscribe endpoint is public: the single-use token is the credential.

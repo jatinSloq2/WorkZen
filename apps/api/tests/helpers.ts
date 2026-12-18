@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
-import { mailbox, outboxJobs } from './fake-queues';
+import { mailbox, notificationEmailJobs, notificationPushes, outboxJobs } from './fake-queues';
 
 export const ORIGIN = 'http://localhost:3000';
 export const PASSWORD = 'correct horse battery';
@@ -24,6 +24,8 @@ async function clearWorkspaces() {
   await prisma.passwordReset.deleteMany();
   mailbox.length = 0;
   outboxJobs.length = 0;
+  notificationEmailJobs.length = 0;
+  notificationPushes.length = 0;
 }
 
 export async function resetDatabase() {
