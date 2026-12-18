@@ -28,6 +28,7 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as notify from '../notifications/notifications.events';
 import * as issues from '../issues/issues.service';
 import type { IssueRow } from '../issues/issues.repository';
 import * as attachmentsRepo from '../attachments/attachments.repository';
@@ -258,6 +259,7 @@ export async function create(ctx: OrgContext, issueRef: string, input: CreateCom
 
   const body = await prepareBody(ctx, issue, input.body);
 
+  const outboxIds: string[] = []; // Phase 8B: notification events, relayed after the commit
   const created = await prisma.$transaction(async (tx) => {
     const row = await repo.createComment(
       {
@@ -290,8 +292,18 @@ export async function create(ctx: OrgContext, issueRef: string, input: CreateCom
       resourceId: row.id,
       metadata: { ...issueMeta(issue), parentId: input.parentId ?? null },
     });
+    outboxIds.push(
+      ...(await notify.recordCommentEvents(tx, {
+        organizationId: organization.id,
+        issueId: issue.id,
+        actorId: membership.id,
+        commentId: row.id,
+        mentionedIds: body.mentionIds.filter((id) => id !== membership.id),
+      })),
+    );
     return row;
   });
+  await notify.relayEvents(outboxIds);
 
   return toDto(ctx, issue, created, [], new Map());
 }
@@ -318,7 +330,9 @@ export async function update(
     return toDto(ctx, issue, comment, [], await reactionsFor(ctx, [comment.id]));
   }
 
+  const outboxIds: string[] = []; // Phase 8B: only people newly named by this edit are mentioned
   const updated = await prisma.$transaction(async (tx) => {
+    const mentionedBefore = await notify.mentionedBefore(tx, organization.id, comment.id);
     const changed = await repo.updateBodyIfUnchanged(
       organization.id,
       comment.id,
@@ -360,8 +374,19 @@ export async function update(
       resourceId: comment.id,
       metadata: { ...issueMeta(issue), version: comment.editCount + 2 },
     });
+    outboxIds.push(
+      ...(await notify.recordNewMentions(tx, {
+        organizationId: organization.id,
+        issueId: issue.id,
+        actorId: membership.id,
+        commentId: comment.id,
+        mentionedIds: body.mentionIds,
+        before: mentionedBefore,
+      })),
+    );
     return (await repo.findComment(organization.id, issue.id, comment.id, tx))!;
   });
+  await notify.relayEvents(outboxIds);
 
   return toDto(ctx, issue, updated, [], await reactionsFor(ctx, [updated.id]));
 }

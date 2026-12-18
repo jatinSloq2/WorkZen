@@ -185,3 +185,15 @@ Deleting an organization cascades to projects and everything in them, but **issu
 ## Planned (from project.md)
 
 Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).
+
+## Phase 8B notifications
+
+Migrations `20270301000000_notifications`, `20270302000000_notification_email`, `20270303000000_notification_digests`.
+
+- `notifications`: one row per person and event. Holds ids, `kind`, `data` (small JSON, no issue or comment text), `in_app`, `by_email`, `read_at`, `dedupe_key`, `digest_run_id`. Unique `(member_id, dedupe_key)` makes a replayed event harmless. Index `(member_id, read_at, created_at)` serves the inbox and the badge. Composite FKs `(organization_id, member_id)`, `(organization_id, issue_id)`; actor and subject links are single-column `ON DELETE SET NULL`.
+- `notification_preferences`: one row per member: per-kind overrides (JSON), quiet hours with time zone, digest choice.
+- `notification_deliveries`: one email per notification. Status `pending`, `sending`, `sent`, `dead`, `skipped`, with `attempts`, `last_error` and `sent_at`.
+- `notification_unsubscribe_tokens`: `token_hash` unique, target (a kind or `digest`), `expires_at`, `used_at`.
+- `notification_digest_runs`: one per (member, frequency, period key), unique. Status like a delivery; an empty period is recorded as `skipped`.
+
+The queue is the existing `outbox_events`. There is no second queue table.

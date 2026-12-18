@@ -69,6 +69,8 @@ export function createLimiters(settings: RateLimitSettings) {
     }),
     previewInvitation: make({ name: 'invite-preview', windowMs: HOUR, limit: 30 }),
     acceptInvitation: make({ name: 'invite-accept', windowMs: HOUR, limit: 20 }),
+    // Phase 8B: the no-login unsubscribe link.
+    unsubscribe: make({ name: 'unsubscribe', windowMs: HOUR, limit: 30 }),
   };
 }
 

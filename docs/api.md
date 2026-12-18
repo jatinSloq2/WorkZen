@@ -291,3 +291,20 @@ Each person has `scheduledHours`, `holidayHours`, `leaveHours`, `availableHours`
 Who is in `people`: owner and admin everyone who can hold work; a manager themselves and the people in projects they own, manage or belong to; a team lead themselves and the people in teams they lead; an employee only themselves. Viewers get 403. `teams` is filled only for owner, admin (all teams) and team lead (their teams), because a team total is shown only to someone who sees every member. Issues are limited to what the caller may see, so a private project's issues never appear to someone outside it (`partialView` says so).
 
 An issue being assigned that has open children adds no hours: `assign-check` answers `counts: false, reason: 'has_open_children'`. `assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.
+
+## Phase 8B notifications
+
+Under `/organizations/:orgId/notifications`, all needing `notifications.use`. Every row is re-checked for access on every read, so another workspace's or a private project's notification is never returned or counted.
+
+| Method and path | What |
+| --- | --- |
+| `GET /?page=&pageSize=&filter=all\|unread` | `{ items, page, pageSize, total, unread }`. `items[]`: `id`, `kind`, `summary`, `readAt`, `createdAt`, `actor`, `issue` (key, title, projectName) and `href`. Text is built at read time from the live issue. Trashed issues are hidden |
+| `GET /unread-count` | `{ unread }`, visible rows only |
+| `POST /:id/read` | `{ unread }`. A row the caller cannot see is a 404 |
+| `POST /read-all` | `{ unread }`. Marks only rows the caller can see |
+| `GET /preferences` | `{ preferences }`: per kind `{ inApp, email }`, `quietHours` `{ enabled, start, end, timezone }`, `digest` (`off`, `daily`, `weekly`) and `organizationTimezone` |
+| `PUT /preferences` | Partial update of `kinds`, `quietHours` or `digest`; returns `{ preferences }` |
+
+Public, rate limited (30 an hour): `POST /api/v1/notifications/unsubscribe { token }` returns `{ result: { target, label } }`. The token is single use, valid 30 days, stored only as a SHA-256 hash, and turns off email for one kind (or the digest). A used, expired or unknown token gives the same 400.
+
+Socket.IO on the API origin, path `/socket.io`: the session cookie is the credential and the `Origin` must equal `WEB_ORIGIN`. A connection joins only the room `user:<userId>`. Events: `notification:new` (`{ organizationId, notification }`) and `notification:unread` (`{ organizationId, unread }`). The server re-checks access before each push. The web app polls the unread count every minute and on focus instead.

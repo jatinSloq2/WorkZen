@@ -243,3 +243,43 @@ If `pnpm db:migrate` reports drift and lists migrations that are in the database
 - **Workspace routes live under `/w/<slug>`** so they never collide with `/login`, `/profile` and friends.
 - **Native `<select>`** for roles, time zones and filters: accessible everywhere and keyboard friendly, styled to match inputs.
 - **Not-yet-built navigation is shown greyed out**, not hidden, so the target structure from DESIGN.md is visible while building. One constant turns it off.
+
+## Phase 8B: notifications
+
+### What was built
+
+- Tables, module `modules/notifications` (routes, controller, service, repository, validators, plus access, fanout, handlers, events, email, digest, reminders, realtime), pure helpers and Zod schemas in `packages/shared/src/notifications.ts`, the permission `notifications.use`.
+- Web: bell and badge in the top bar, Inbox screen, Settings > Notifications, public `/unsubscribe` page.
+- Worker: outbox handlers (`dispatchNotificationEvent` called from `handleOutboxEvent`), queue `notification-email`, repeatable jobs for deadline reminders (30 min), digests (15 min), a sweep of stuck emails (5 min) and token purge (daily).
+- Socket.IO server (`realtime/`), attached in `server.ts`.
+
+### Event contract (shared with Phase 9, do not rename)
+
+`review.requested {reviewerIds}`, `review.approved {reviewId}`, `review.changes_requested {reviewId}`, `blocker.raised {blockerId}`, `blocker.resolved {blockerId}`, `timer.autostopped {memberId, workLogId}`. Every payload also has `organizationId`, `issueId`, `actorId` (a member id). New in this phase: `comment.created`, `mention.created`, `issue.assigned`, `time_off.requested {approverIds}`, `time_off.decided {decision}`. The existing `issue.status_changed` keeps its `actorUserId`. The outbox row's `organizationId` is the authority; the payload's is not trusted.
+
+### Choices
+
+- Review and blocker are one kind each; `data.event` says which. `review.requested` goes only to `reviewerIds`.
+- Recipients: subscribers, assignee, reporter, reviewers, minus the actor. A mentioned person gets `mention`, not also `comment`. Assignment goes to the new assignee only. `timer.autostopped` goes to the stopped member.
+- No text is stored. The summary is built on read from the live issue, after the access check.
+- Access is checked when creating, and on every read, push and email. Losing access to a private project hides old rows and stops email and push.
+- Quiet by default: in-app on for everything; email on only for mention, assignment, review, and time-off kinds. Quiet hours delay email only (inbox and push stay immediate), default off, evaluated in the person's chosen zone (default: the workspace zone).
+- A digest (daily at 08:00, weekly from Monday 08:00, local) replaces instant email. Empty digests are skipped.
+- Reminders: assignee only, from 08:00 workspace-local, once per issue per member per day (`dl:<issueId>:<date>`), overdue repeats daily, never changes status.
+- Email: BullMQ job per row, 5 attempts, exponential backoff from 5 s, claim by compare-and-set so a retry never sends twice, `dead` after the last attempt, stable Message-ID. Unsubscribe confirm page requires a click so link scanners cannot spend the token.
+- Realtime: the worker publishes ids only on Redis; the API process re-checks access, then emits to `user:<id>` only (never a project room). The web app uses polling plus refetch on focus, not a socket client.
+
+### Reuse later
+
+`createNotifications` (the only way to create one), `accessWhere` and `visibleProjectIds` (notifications.access), `record*` and `relayEvents` (notifications.events, call inside the transaction, relay after commit), `authenticateSocket`, and the pure helpers in `packages/shared/src/notifications.ts`.
+
+### Known gaps
+
+- Small duplicate window if the worker dies between the SMTP send and the database update (the stable Message-ID lets mail clients collapse it).
+- Web has no live socket client; the bell can lag up to a minute.
+- A real Socket.IO connection is not covered by tests; the authenticator and the push check are.
+- Inbox shows no grouping and no per-project mute.
+
+### Merge-conflict risks
+
+`schema.prisma` (back-relations on OrganizationMember, Issue, Project, and models at the end), shared `index.ts` and `permissions.ts` (appended), `organizations.routes.ts`, `jobs/worker.ts`, `jobs/queues.ts`, `jobs/outbox.ts`, `server.ts`, `app.ts`, comments, issues and time-off services, `tests/helpers.ts`, `tests/fake-queues.ts`, `topbar.tsx`, `nav.ts` and `middleware.ts`. Phase 9 migrations must sort after `20270303000000`.

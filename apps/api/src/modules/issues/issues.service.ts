@@ -37,6 +37,7 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as notify from '../notifications/notifications.events';
 import * as customFields from '../custom-fields/custom-fields.service';
 import { findMember } from '../members/members.repository';
 import * as workflows from '../workflows/workflows.service';
@@ -590,6 +591,7 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
   const fieldValues = await customFields.prepare(ctx, project.id, input.customFields);
   customFields.assertRequiredOnCreate(fieldValues);
 
+  const outboxIds: string[] = []; // Phase 8B: assignment event, relayed after the commit
   const id = await prisma.$transaction(async (tx) => {
     const number = await repo.nextIssueNumber(project.id, tx);
     const row = await repo.createIssue(
@@ -648,9 +650,19 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
           to: { id: assignee.id, name: assignee.user.name },
         },
       });
+      outboxIds.push(
+        ...(await notify.recordAssigned(tx, {
+          organizationId: organization.id,
+          issueId: row.id,
+          actorId: membership.id,
+          fromId: null,
+          toId: assignee.id,
+        })),
+      );
     }
     return row.id;
   });
+  await notify.relayEvents(outboxIds);
   return get(ctx, id);
 }
 
@@ -779,8 +791,18 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
   );
   // Phase 10: note the new assignee's projected workload in the log. It never blocks the change.
   const capacity = target ? await capacityNote(ctx, row.id, target.id) : null;
+  const outboxIds: string[] = []; // Phase 8B
   await prisma.$transaction(async (tx) => {
     await repo.updateIssue(row.id, { assigneeId: target?.id ?? null }, tx);
+    outboxIds.push(
+      ...(await notify.recordAssigned(tx, {
+        organizationId: organization.id,
+        issueId: row.id,
+        actorId: ctx.membership.id,
+        fromId: row.assignee?.id ?? null,
+        toId: target?.id ?? null,
+      })),
+    );
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,
@@ -796,6 +818,7 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
       },
     });
   });
+  await notify.relayEvents(outboxIds);
   return get(ctx, row.id);
 }
 

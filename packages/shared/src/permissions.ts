@@ -171,6 +171,9 @@ export const PERMISSIONS = {
     employee: 'self',
   },
   'billing.manage': { owner: 'all' },
+  // Phase 8B. Everyone, viewers included, has an inbox and preferences for their own
+  // notifications. What reaches it is decided by project visibility, not by this permission.
+  'notifications.use': everyone,
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;
