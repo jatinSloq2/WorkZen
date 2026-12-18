@@ -7,6 +7,7 @@ import { createRedis } from '../lib/redis';
 import { purgeExpiredAuthRecords, purgeTrashedIssues } from './cleanup';
 import { handleOutboxEvent, sweepOutbox } from './outbox';
 import { QUEUE_NAMES, type EmailJob } from './queues';
+import { startAuditRetentionJob } from './audit-retention';
 
 const transport = nodemailer.createTransport({
   host: env.SMTP_HOST,
@@ -59,6 +60,8 @@ async function main() {
     },
     { connection: createRedis() },
   );
+
+  await startAuditRetentionJob(); // Phase 13A, own file and queue
 
   logger.info('Worker started');
 

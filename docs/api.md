@@ -291,3 +291,44 @@ Each person has `scheduledHours`, `holidayHours`, `leaveHours`, `availableHours`
 Who is in `people`: owner and admin everyone who can hold work; a manager themselves and the people in projects they own, manage or belong to; a team lead themselves and the people in teams they lead; an employee only themselves. Viewers get 403. `teams` is filled only for owner, admin (all teams) and team lead (their teams), because a team total is shown only to someone who sees every member. Issues are limited to what the caller may see, so a private project's issues never appear to someone outside it (`partialView` says so).
 
 An issue being assigned that has open children adds no hours: `assign-check` answers `counts: false, reason: 'has_open_children'`. `assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.
+
+## Phase 13A: security and admin
+
+All routes use the usual `{ success, data }` envelope unless noted. Codes are never logged or returned except the one-time lists below.
+
+### Two-factor authentication (`/auth`)
+
+| Method and path | Who | Body | Answer |
+| --- | --- | --- | --- |
+| `POST /auth/login` | anyone | `email`, `password` | `{ user }`, **or** `{ twoFactorRequired: true, challengeToken, expiresAt }` with no cookie when 2FA is on |
+| `POST /auth/login/2fa` | anyone with a challenge | `challengeToken`, `code` (6 digits or a recovery code) | `{ user }` and the session cookie. `401 INVALID_CODE`, `401 INVALID_CHALLENGE` (unknown, used, expired or out of attempts), `429 TWO_FACTOR_LOCKED` |
+| `GET /auth/2fa` | signed in | | `{ twoFactor: { enabled, pending, enabledAt, recoveryCodesRemaining } }` |
+| `POST /auth/2fa/enroll` | signed in | `password` | `{ enrollment: { secret, otpauthUri, issuer, accountName } }`. `400 INVALID_PASSWORD`, `409 TWO_FACTOR_ALREADY_ENABLED` |
+| `POST /auth/2fa/confirm` | signed in | `code` | `{ recoveryCodes: string[10] }`, shown once. Signs out the other sessions. `400 INVALID_CODE`, `409 NO_PENDING_ENROLLMENT` |
+| `POST /auth/2fa/disable` | signed in | `password`, `code` | `{ message }`. Signs out the other sessions. `409 TWO_FACTOR_NOT_ENABLED` |
+| `POST /auth/2fa/recovery-codes` | signed in | `password`, `code` | `{ recoveryCodes: string[10] }`, replaces every old code |
+
+A TOTP code is accepted one 30-second step either side of now, and never twice. Five wrong codes lock the person for 15 minutes (`429 TWO_FACTOR_LOCKED`). Per-address limits: `/login/2fa` 30 per 15 minutes; the other four 20 per 15 minutes per person.
+
+### Sessions (`/auth/sessions`, signed in, own sessions only)
+
+- `GET /auth/sessions` returns `{ sessions: [{ id, device, ipAddress, createdAt, lastSeenAt, current }] }`. `device` reads like "Chrome on Windows". No token hash.
+- `DELETE /auth/sessions/:sessionId` revokes one. Revoking the current one also clears the cookie. Another person's id, an unknown id and a revoked id are all `404 SESSION_NOT_FOUND`.
+- `POST /auth/sessions/revoke-others` returns `{ revoked, message }`.
+
+A revoked session is refused on its next request.
+
+### Personal data export
+
+`POST /auth/me/data-export` (signed in, 3 per day) answers `200` with the JSON file itself (`Content-Disposition: attachment`, `Cache-Control: no-store`), not the envelope: `format`, `exportedAt`, `account`, `sessions`, and per workspace `organization`, `role`, `profile`, `teams`, `skills`, `capacity`, `timeOff`, `issuesReported`, `issuesAssigned`, `comments` and `truncated`.
+
+### Audit log (`/organizations/:orgId/activity`)
+
+| Method and path | Permission | Notes |
+| --- | --- | --- |
+| `GET /activity` | `audit.read` | Now also takes `from`, `to` (`YYYY-MM-DD`, workspace time zone, both included), `actorId` (user id), `action`, `resourceType`. `422` for a backwards range or unknown type |
+| `GET /activity/export` | `audit.export` | Same filters. CSV, newest first, at most 100,000 rows. Headers `X-Export-Rows`, `X-Export-Total`, `X-Export-Truncated`. A truncated file ends with a line saying so. Writes an `audit.exported` entry |
+| `GET /activity/retention` | `audit.retention` | `{ retention: { days: number \| null, minDays: 365 } }` |
+| `PUT /activity/retention` | `audit.retention` | `{ days: null }` keeps forever; otherwise an integer from 365 to 36500. Writes `audit.retention_changed` with `from` and `to` |
+
+A stranger from another workspace gets `404` on all of these. New action labels: `security.two_factor_enabled`, `security.two_factor_disabled`, `security.recovery_codes_regenerated`, `security.recovery_code_used`, `security.session_revoked`, `security.sessions_revoked`, `security.data_exported`, `audit.exported`, `audit.retention_changed`, `audit.purged`.

@@ -69,6 +69,21 @@ export function createLimiters(settings: RateLimitSettings) {
     }),
     previewInvitation: make({ name: 'invite-preview', windowMs: HOUR, limit: 30 }),
     acceptInvitation: make({ name: 'invite-accept', windowMs: HOUR, limit: 20 }),
+    // Phase 13A. Per address: a second factor is 6 digits, so guessing has to be slow everywhere.
+    // The database also locks a person after repeated wrong codes, whatever their address.
+    twoFactorLogin: make({ name: '2fa-login', windowMs: 15 * MINUTE, limit: 30 }),
+    twoFactorManage: make({
+      name: '2fa-manage',
+      windowMs: 15 * MINUTE,
+      limit: 20,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
+    dataExport: make({
+      name: 'data-export',
+      windowMs: 24 * HOUR,
+      limit: 3,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
   };
 }
 

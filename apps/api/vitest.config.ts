@@ -12,6 +12,8 @@ export default defineConfig({
     testTimeout: 20_000,
     env: {
       NODE_ENV: 'test',
+      // Phase 13A: a fixed key so stored test secrets stay readable. Never used outside tests.
+      TWO_FACTOR_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       DATABASE_URL: testDatabaseUrl,
       WEB_ORIGIN: 'http://localhost:3000',
       LOG_LEVEL: 'silent',

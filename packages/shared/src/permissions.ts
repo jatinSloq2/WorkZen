@@ -171,6 +171,10 @@ export const PERMISSIONS = {
     employee: 'self',
   },
   'billing.manage': { owner: 'all' },
+  // Phase 13A. Reading the audit log is `audit.read`. Exporting it and choosing how long it is
+  // kept are their own permissions, so they can be split from reading later.
+  'audit.export': { owner: 'all', admin: 'all' },
+  'audit.retention': { owner: 'all', admin: 'all' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;

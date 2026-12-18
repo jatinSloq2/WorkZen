@@ -110,6 +110,22 @@ export function describeActivity(a: ActivityDto): string {
       return `changed the label ${str(m.name)}`;
     case 'label.deleted':
       return `deleted the label ${str(m.name)}`;
+    case 'security.recovery_code_used':
+      return typeof m.remaining === 'number'
+        ? `signed in with a recovery code (${m.remaining} left)`
+        : 'signed in with a recovery code';
+    case 'security.session_revoked':
+      return m.device ? `signed out their ${str(m.device)} session` : 'signed out a device';
+    case 'security.sessions_revoked':
+      return `signed out all their other devices${typeof m.count === 'number' ? ` (${m.count})` : ''}`;
+    case 'audit.exported':
+      return `exported the activity log${typeof m.rows === 'number' ? ` (${m.rows} entries${m.truncated ? ', cut at the limit' : ''})` : ''}`;
+    case 'audit.retention_changed': {
+      const days = (v: unknown) => (typeof v === 'number' ? `${v} days` : 'forever');
+      return `changed how long the activity log is kept, from ${days(m.from)} to ${days(m.to)}`;
+    }
+    case 'audit.purged':
+      return `deleted ${typeof m.deleted === 'number' ? m.deleted : 'some'} activity entries older than the retention period`;
     default:
       return a.action in ACTIVITY_ACTIONS
         ? ACTIVITY_ACTIONS[a.action as keyof typeof ACTIVITY_ACTIONS].toLowerCase()

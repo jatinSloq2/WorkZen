@@ -32,6 +32,10 @@ model User {
   // Phase 7
   statusChanges       IssueStatusHistory[] @relation("StatusHistoryActor")
   reviewsDecided      Review[]             @relation("ReviewDecider")
+  // Phase 13A
+  twoFactorSecret     TwoFactorSecret?
+  recoveryCodes       RecoveryCode[]
+  twoFactorChallenges TwoFactorChallenge[]
 
   @@map("users")
 }
@@ -125,6 +129,9 @@ model Organization {
 
   // Phase 10
   holidayCalendars HolidayCalendar[]
+
+  // Phase 13A. Null keeps audit entries forever; otherwise the number of days to keep them.
+  auditRetentionDays Int? @map("audit_retention_days")
 
   @@map("organizations")
 }
@@ -1161,4 +1168,58 @@ model TimeOffEntry {
   @@index([organizationId, status, startDate])
   @@index([approverId])
   @@map("time_off_entries")
+}
+
+// Phase 13A: two-factor authentication. These tables belong to a person, not to a workspace, so
+// they link to users with ON DELETE CASCADE and carry no organization_id.
+
+// One row per person. `confirmedAt` is null while enrolment is pending; two-factor is on only once
+// it is set. The secret is AES-256-GCM encrypted (see lib/secret-box.ts). `lastUsedStep` is the
+// newest 30-second step already accepted, so the same code cannot be used twice.
+model TwoFactorSecret {
+  id              String    @id @default(uuid()) @db.Char(36)
+  userId          String    @unique @map("user_id") @db.Char(36)
+  secretEncrypted String    @map("secret_encrypted") @db.VarChar(255)
+  confirmedAt     DateTime? @map("confirmed_at")
+  lastUsedStep    Int?      @map("last_used_step")
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  lockedUntil     DateTime? @map("locked_until")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factor_secrets")
+}
+
+// Single-use recovery codes. Only a keyed hash is stored. A code is spent by setting `usedAt`
+// with a conditional update, so two requests cannot both spend it.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  codeHash  String    @map("code_hash") @db.Char(64)
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("recovery_codes")
+}
+
+// The step between a correct password and a session. Only the token's SHA-256 is stored.
+model TwoFactorChallenge {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("two_factor_challenges")
 }

@@ -116,3 +116,12 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 
 Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
 
+## Phase 13A permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `audit.read` (screen and filters, from Phase 2) | all | all | - | - | - | - |
+| `audit.export` (CSV export of the filtered log) | all | all | - | - | - | - |
+| `audit.retention` (see and change how long entries are kept) | all | all | - | - | - | - |
+
+Security, sessions and the personal data export are about the signed-in person only, so they have no permission: any signed-in person manages their own two-factor settings and sessions and nobody else's. The server returns `404` for another person's session id and for any other workspace's audit data.
