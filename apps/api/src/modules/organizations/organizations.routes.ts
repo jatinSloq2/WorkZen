@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  activityListQuerySchema,
+  auditListQuerySchema,
   changeRoleSchema,
   createOrganizationSchema,
   invitationListQuerySchema,
@@ -28,6 +28,8 @@ import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
 import { createTimeOffRouter } from '../time-off/time-off.routes';
 import { createWorkloadRouter } from '../workload/workload.routes';
+import { createNotificationsRouter } from '../notifications/notifications.routes';
+import { createAuditRouter } from '../audit/audit.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
 import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
@@ -104,7 +106,7 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.get(
     '/activity',
     requirePermission('audit.read'),
-    validateQuery(activityListQuerySchema),
+    validateQuery(auditListQuerySchema),
     audit.list,
   );
 
@@ -125,6 +127,11 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/holidays', createHolidaysRouter());
   org.use('/time-off', createTimeOffRouter());
   org.use('/workload', createWorkloadRouter());
+  // Phase 8B
+  org.use('/notifications', createNotificationsRouter());
+
+  // Phase 13A: audit export and retention, under the same /activity path as the list.
+  org.use('/activity', createAuditRouter());
 
   // Phase 9: accountability and time. Own block, appended at the end so merging with the
   // notifications branch is easy.

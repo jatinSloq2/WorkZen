@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ATTACHMENTS_PER_ISSUE, ATTACHMENT_MAX_BYTES } from '@work/shared';
 import { prisma } from '../src/lib/prisma';
-import { addMember, createOrg, rawPost, resetDatabase, signedInClient } from './helpers';
+import { addMember, createOrg, rawPost, resetDatabase, resetKeepingUsers, signedInClient } from './helpers';
 import { objects, removed } from './fake-storage';
 
+// The accounts of this file are made once and reused; every test still gets fresh workspaces.
+beforeAll(resetDatabase);
 beforeEach(async () => {
-  await resetDatabase();
+  await resetKeepingUsers();
   objects.clear();
   removed.length = 0;
 });

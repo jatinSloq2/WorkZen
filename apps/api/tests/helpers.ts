@@ -1,14 +1,20 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
-import { mailbox, outboxJobs } from './fake-queues';
+import { mailbox, notificationEmailJobs, notificationPushes, outboxJobs } from './fake-queues';
 
 export const ORIGIN = 'http://localhost:3000';
 export const PASSWORD = 'correct horse battery';
 
 export const app = createApp({ rateLimit: { enabled: false, store: 'memory' } });
 
-export async function resetDatabase() {
+/**
+ * True after `resetKeepingUsers`, until the next full reset. While it is true, accounts that are
+ * already registered and verified are signed in as they are, not registered again.
+ */
+let keepingUsers = false;
+
+async function clearWorkspaces() {
   // An issue's type and status are protected (ON DELETE RESTRICT), so issues go first. After
   // that, deleting organizations cascades to members, projects, invitations and the activity log.
   await prisma.issue.deleteMany();
@@ -16,9 +22,34 @@ export async function resetDatabase() {
   await prisma.session.deleteMany();
   await prisma.emailVerification.deleteMany();
   await prisma.passwordReset.deleteMany();
-  await prisma.user.deleteMany();
   mailbox.length = 0;
   outboxJobs.length = 0;
+  notificationEmailJobs.length = 0;
+  notificationPushes.length = 0;
+}
+
+export async function resetDatabase() {
+  await clearWorkspaces();
+  await prisma.user.deleteMany();
+  keepingUsers = false;
+}
+
+/**
+ * Like `resetDatabase`, but the accounts stay, so the next test signs in instead of registering,
+ * verifying and signing in again. For files whose tests never change or delete an account, never
+ * count users and never need an address to be unregistered. Call `resetDatabase` once in
+ * `beforeAll` so the file starts with no accounts, then this one in `beforeEach`:
+ *
+ *   beforeAll(resetDatabase);
+ *   beforeEach(resetKeepingUsers);
+ *
+ * Every test still gets fresh workspaces, memberships, invitations, sessions and emails. Files that
+ * test sign-up, sign-in, passwords, invitations of new accounts or removal of accounts keep the
+ * plain `beforeEach(resetDatabase)`.
+ */
+export async function resetKeepingUsers() {
+  await clearWorkspaces();
+  keepingUsers = true;
 }
 
 /** A supertest agent that sends the Origin header a browser would. */
@@ -58,6 +89,10 @@ export function tokenFrom(email: { text: string } | undefined) {
 }
 
 export async function registerAndVerify(email = 'ada@example.com', name = 'Ada Lovelace') {
+  if (keepingUsers) {
+    const kept = await prisma.user.findUnique({ where: { email }, select: { emailVerifiedAt: true } });
+    if (kept?.emailVerifiedAt) return { email, name };
+  }
   const c = client();
   await c.post('/auth/register', { name, email, password: PASSWORD }).expect(201);
   await c.post('/auth/verify-email', { token: tokenFrom(lastEmailTo(email)) }).expect(200);

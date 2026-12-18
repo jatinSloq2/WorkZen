@@ -186,6 +186,27 @@ Deleting an organization cascades to projects and everything in them, but **issu
 
 Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).
 
+## Phase 8B notifications
+
+Migrations `20270301000000_notifications`, `20270302000000_notification_email`, `20270303000000_notification_digests`.
+
+- `notifications`: one row per person and event. Holds ids, `kind`, `data` (small JSON, no issue or comment text), `in_app`, `by_email`, `read_at`, `dedupe_key`, `digest_run_id`. Unique `(member_id, dedupe_key)` makes a replayed event harmless. Index `(member_id, read_at, created_at)` serves the inbox and the badge. Composite FKs `(organization_id, member_id)`, `(organization_id, issue_id)`; actor and subject links are single-column `ON DELETE SET NULL`.
+- `notification_preferences`: one row per member: per-kind overrides (JSON), quiet hours with time zone, digest choice.
+- `notification_deliveries`: one email per notification. Status `pending`, `sending`, `sent`, `dead`, `skipped`, with `attempts`, `last_error` and `sent_at`.
+- `notification_unsubscribe_tokens`: `token_hash` unique, target (a kind or `digest`), `expires_at`, `used_at`.
+- `notification_digest_runs`: one per (member, frequency, period key), unique. Status like a delivery; an empty period is recorded as `skipped`.
+
+The queue is the existing `outbox_events`. There is no second queue table.
+
+## Phase 13A: security and admin
+
+- `two_factor_secrets`: one row per user (`user_id` unique, `ON DELETE CASCADE`). `secret_encrypted` is AES-256-GCM (`v1.iv.tag.ciphertext`). `confirmed_at` is null while enrolment is pending. `last_used_step` is the newest accepted TOTP step (replay guard). `failed_attempts` and `locked_until` are the per-person lock.
+- `recovery_codes`: `user_id` (cascade), `code_hash` (CHAR 64, HMAC-SHA-256 keyed with the encryption key), `used_at`. Unique `(user_id, code_hash)`. A code is spent by a conditional update on `used_at IS NULL`.
+- `two_factor_challenges`: `user_id` (cascade), `token_hash` (unique SHA-256), `attempts`, `expires_at`, `used_at`. Dead rows for a user are removed when they start a new sign-in.
+- `organizations.audit_retention_days`: nullable integer. Null keeps entries forever.
+
+These three tables belong to a person, not a workspace, so they carry no `organization_id`. Both migrations end every `CREATE TABLE` with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`: `20270501000000_two_factor`, `20270502000000_audit_retention`.
+
 ## Phase 9: accountability and time
 
 All tables carry `organization_id` and composite keys to their issue; optional person links are single-column `SET NULL`.

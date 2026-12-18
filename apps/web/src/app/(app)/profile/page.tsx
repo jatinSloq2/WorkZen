@@ -8,6 +8,8 @@ import {
   type ChangePasswordInput,
   type UpdateProfileInput,
 } from '@work/shared';
+import { ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -133,6 +135,21 @@ export default function ProfilePage() {
       <PageHeader title="Profile" description="Your name and sign-in details." />
       {user && ready && <ProfileForm name={user.name} email={user.email} />}
       <PasswordForm />
+      <Card>
+        <CardHeader>
+          <CardTitle>Security</CardTitle>
+          <CardDescription>
+            Two-step verification, your signed-in devices and your personal data download.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="secondary">
+            <Link href="/profile/security">
+              <ShieldCheck className="size-4" aria-hidden /> Open security settings
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
     </PageContainer>
   );
 }

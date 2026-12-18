@@ -1,6 +1,7 @@
 import { OUTBOX_ISSUE_STATUS_CHANGED } from '@work/shared';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
+import { dispatchNotificationEvent } from '../modules/notifications/notifications.handlers';
 import { enqueueOutboxEvent } from './queues';
 
 /**
@@ -42,5 +43,13 @@ export async function handleOutboxEvent(id: string) {
   if (event.type === OUTBOX_ISSUE_STATUS_CHANGED) {
     logger.info({ outboxEventId: id, organizationId: event.organizationId }, 'Status change event');
   }
+  // Phase 8B: notifications. Unknown event types are ignored; a throw leaves the event
+  // unprocessed so the queue retries it, and every notification is deduplicated by event id.
+  await dispatchNotificationEvent({
+    id: event.id,
+    organizationId: event.organizationId,
+    type: event.type,
+    payload: event.payload,
+  });
   await prisma.outboxEvent.update({ where: { id }, data: { processedAt: new Date() } });
 }

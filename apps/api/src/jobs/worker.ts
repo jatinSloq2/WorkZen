@@ -1,12 +1,23 @@
-import { Queue, Worker } from 'bullmq';
+import { DelayedError, Queue, Worker } from 'bullmq';
+import { NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { createRedis } from '../lib/redis';
 import { purgeExpiredAuthRecords, purgeTrashedIssues } from './cleanup';
+import {
+  deliverDigestEmail,
+  deliverNotificationEmail,
+  listStuckDeliveries,
+  markDeadIfStillPending,
+} from '../modules/notifications/notifications.email';
+import { createDueDigests } from '../modules/notifications/notifications.digest';
+import { sendDeadlineReminders } from '../modules/notifications/notifications.reminders';
+import { purgeUnsubscribeTokens } from '../modules/notifications/notifications.repository';
 import { handleOutboxEvent, sweepOutbox } from './outbox';
-import { QUEUE_NAMES, type EmailJob } from './queues';
+import { QUEUE_NAMES, enqueueNotificationEmail, type EmailJob, type NotificationEmailJob } from './queues';
+import { startAuditRetentionJob } from './audit-retention';
 import { autoStopTimers } from './timers';
 
 const transport = nodemailer.createTransport({
@@ -40,12 +51,59 @@ async function main() {
     logger.warn({ jobId: job?.id, attempts: job?.attemptsMade, err: err.message }, 'Event job failed'),
   );
 
+  // Phase 8B: one job per notification email, retried with backoff. The delivery row records the
+  // outcome (sent, skipped, or dead after the last attempt) and is what stops a duplicate send.
+  const notificationEmailWorker = new Worker<NotificationEmailJob>(
+    QUEUE_NAMES.notificationEmail,
+    async (job, token) => {
+      const attempt = {
+        number: job.attemptsMade + 1,
+        max: job.opts.attempts ?? NOTIFICATION_EMAIL_ATTEMPTS,
+      };
+      const send = async (mail: {
+        to: string;
+        subject: string;
+        text: string;
+        html: string;
+        headers: Record<string, string>;
+        messageId: string;
+      }) => {
+        await transport.sendMail({ from: env.EMAIL_FROM, ...mail });
+      };
+      const outcome =
+        job.data.target === 'digest'
+          ? await deliverDigestEmail(job.data.id, attempt, send)
+          : await deliverNotificationEmail(job.data.id, attempt, send);
+      if (outcome.status === 'deferred') {
+        // Quiet hours: wait for them to end, without using up an attempt.
+        await job.moveToDelayed(outcome.until.getTime(), token);
+        throw new DelayedError();
+      }
+    },
+    { connection: createRedis(), concurrency: 5 },
+  );
+  notificationEmailWorker.on('failed', (job, err) => {
+    logger.warn(
+      { jobId: job?.id, attempts: job?.attemptsMade, err: err.message },
+      'Notification email job failed',
+    );
+    // A job that failed before it could write its own state still ends in the dead-letter state.
+    if (job && job.attemptsMade >= (job.opts.attempts ?? NOTIFICATION_EMAIL_ATTEMPTS)) {
+      void markDeadIfStillPending(job.data.target, job.data.id, err).catch(() => undefined);
+    }
+  });
+
   const maintenanceQueue = new Queue(QUEUE_NAMES.maintenance, { connection: createRedis() });
   await maintenanceQueue.upsertJobScheduler('purge-auth-records', { every: 24 * 60 * 60 * 1000 });
   await maintenanceQueue.upsertJobScheduler('purge-trash', { every: 24 * 60 * 60 * 1000 });
   await maintenanceQueue.upsertJobScheduler('sweep-outbox', { every: 60 * 1000 });
   // Phase 9: stop forgotten timers (running for more than 12 hours).
   await maintenanceQueue.upsertJobScheduler('autostop-timers', { every: 5 * 60 * 1000 });
+  // Phase 8B
+  await maintenanceQueue.upsertJobScheduler('deadline-reminders', { every: 30 * 60 * 1000 });
+  await maintenanceQueue.upsertJobScheduler('notification-digests', { every: 15 * 60 * 1000 });
+  await maintenanceQueue.upsertJobScheduler('sweep-notification-emails', { every: 5 * 60 * 1000 });
+  await maintenanceQueue.upsertJobScheduler('purge-unsubscribe-tokens', { every: 24 * 60 * 60 * 1000 });
   const maintenanceWorker = new Worker(
     QUEUE_NAMES.maintenance,
     async (job) => {
@@ -63,9 +121,29 @@ async function main() {
         const { stopped } = await autoStopTimers();
         if (stopped > 0) logger.info({ stopped }, 'Auto-stopped forgotten timers');
       }
+      if (job.name === 'deadline-reminders') {
+        const { created } = await sendDeadlineReminders();
+        if (created > 0) logger.info({ created }, 'Sent deadline reminders');
+      }
+      if (job.name === 'notification-digests') {
+        const result = await createDueDigests();
+        if (result.created > 0) logger.info(result, 'Queued digests');
+      }
+      if (job.name === 'sweep-notification-emails') {
+        // Emails whose job was never queued (Redis was down). Same job id, so never a duplicate job.
+        const stuck = await listStuckDeliveries(10 * 60 * 1000);
+        for (const id of stuck.notifications) await enqueueNotificationEmail({ target: 'notification', id });
+        for (const id of stuck.digests) await enqueueNotificationEmail({ target: 'digest', id });
+      }
+      if (job.name === 'purge-unsubscribe-tokens') {
+        const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        logger.info(await purgeUnsubscribeTokens(cutoff), 'Purged old unsubscribe tokens');
+      }
     },
     { connection: createRedis() },
   );
+
+  await startAuditRetentionJob(); // Phase 13A, own file and queue
 
   logger.info('Worker started');
 
@@ -74,6 +152,7 @@ async function main() {
     await Promise.all([
       emailWorker.close(),
       eventsWorker.close(),
+      notificationEmailWorker.close(),
       maintenanceWorker.close(),
       maintenanceQueue.close(),
     ]);

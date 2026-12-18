@@ -2,7 +2,12 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { loginSchema, type LoginInput } from '@work/shared';
+import {
+  loginSchema,
+  twoFactorCodeSchema,
+  type LoginInput,
+  type TwoFactorChallengeDto,
+} from '@work/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -15,6 +20,95 @@ import { applyApiError } from '@/features/auth/form-errors';
 import { ME_KEY } from '@/features/auth/hooks';
 import { ApiError } from '@/lib/api-client';
 
+/** The second step: the code from an authenticator app, or a recovery code. */
+function TwoFactorStep({
+  challenge,
+  onDone,
+  onExpired,
+}: {
+  challenge: TwoFactorChallengeDto;
+  onDone: () => void;
+  onExpired: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [recovery, setRecovery] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const parsed = twoFactorCodeSchema.safeParse(code);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message);
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const user = await authApi.loginWithCode({
+        challengeToken: challenge.challengeToken,
+        code: parsed.data,
+      });
+      queryClient.setQueryData(ME_KEY, user);
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'INVALID_CHALLENGE') onExpired();
+      else setError(err instanceof ApiError ? (err.fieldErrors?.code?.[0] ?? err.message) : 'Something went wrong. Try again.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-bold tracking-tight">Two-step verification</h1>
+        <p className="text-[13px] text-muted-foreground">
+          {recovery
+            ? 'Enter one of your recovery codes. Each one works once.'
+            : 'Enter the 6-digit code from your authenticator app.'}
+        </p>
+      </div>
+      {error && <Alert variant="error">{error}</Alert>}
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <TextField
+          label={recovery ? 'Recovery code' : 'Authentication code'}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoComplete="one-time-code"
+          inputMode={recovery ? 'text' : 'numeric'}
+          autoFocus
+          spellCheck={false}
+          placeholder={recovery ? 'xxxxx-xxxxx' : '123456'}
+        />
+        <Button type="submit" className="w-full" loading={busy}>
+          Verify and sign in
+        </Button>
+      </form>
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <button
+          type="button"
+          className="text-link underline-offset-4 hover:underline"
+          onClick={() => {
+            setRecovery((r) => !r);
+            setCode('');
+            setError(undefined);
+          }}
+        >
+          {recovery ? 'Use my authenticator app' : 'Use a recovery code'}
+        </button>
+        <button
+          type="button"
+          className="text-link underline-offset-4 hover:underline"
+          onClick={onExpired}
+        >
+          Back to sign in
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Only follow same-site paths, never an address from the query string. */
 const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? next : '/');
 
@@ -25,6 +119,7 @@ export function LoginForm() {
   const [formError, setFormError] = useState<string>();
   const [unverified, setUnverified] = useState(false);
   const [resent, setResent] = useState(false);
+  const [challenge, setChallenge] = useState<TwoFactorChallengeDto>();
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -37,8 +132,12 @@ export function LoginForm() {
     setUnverified(false);
     setResent(false);
     try {
-      const user = await authApi.login(values);
-      queryClient.setQueryData(ME_KEY, user);
+      const result = await authApi.login(values);
+      if ('twoFactorRequired' in result) {
+        setChallenge(result);
+        return;
+      }
+      queryClient.setQueryData(ME_KEY, result.user);
       router.replace(nextPath);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') setUnverified(true);
@@ -53,6 +152,19 @@ export function LoginForm() {
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
     }
+  }
+
+  if (challenge) {
+    return (
+      <TwoFactorStep
+        challenge={challenge}
+        onDone={() => router.replace(nextPath)}
+        onExpired={() => {
+          setChallenge(undefined);
+          form.setValue('password', '');
+        }}
+      />
+    );
   }
 
   return (

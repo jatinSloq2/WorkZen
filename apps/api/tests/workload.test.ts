@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/lib/prisma';
-import { addMember, createOrg, openRules, resetDatabase, signedInClient } from './helpers';
+import { addMember, createOrg, openRules, resetDatabase, resetKeepingUsers, signedInClient } from './helpers';
 
-beforeEach(resetDatabase);
+// The accounts of this file are made once and reused; every test still gets fresh workspaces.
+beforeAll(resetDatabase);
+beforeEach(resetKeepingUsers);
 
 /**
  * Reference week: Monday 2027-03-01 to Sunday 2027-03-07. Ann works 40 hours, Monday to Friday,
@@ -570,5 +572,196 @@ describe('reassigning and the overload warning', () => {
     expect(forPerson(after, s.bob.membershipId).remainingHours).toBe(16);
     // An employee has no one to reassign to.
     expect((await workload(s, s.ann)).assignees).toEqual([]);
+  });
+});
+
+describe('bulk assign check', () => {
+  type Week = {
+    from: string;
+    to: string;
+    issues: number;
+    addedHours: number;
+    currentLabel: string;
+    projectedLabel: string;
+    projectedUtilization: number | null;
+    projectedRemainingHours: number | null;
+    availableHours: number | null;
+    warn: boolean;
+  };
+  type BulkCheck = {
+    detailed: boolean;
+    alreadyTheirs: number;
+    notCounted: number;
+    weeks: Week[];
+    overWeeks: number;
+    nearWeeks: number;
+    warn: boolean;
+  };
+  const bulkCheck = async (
+    s: S,
+    who: { client: typeof s.owner },
+    assigneeId: string,
+    issueIds: string[],
+  ) =>
+    (
+      await who.client
+        .post(`${s.base}/workload/assign-check/bulk`, { assigneeId, issueIds })
+        .expect(200)
+    ).body.data.check as BulkCheck;
+
+  it('adds the chosen issues together week by week, warns, and never blocks', async () => {
+    const s = await setup();
+    const same: { id: string; key: string }[] = [];
+    for (const n of [1, 2, 3]) {
+      same.push(await issue(s, s.web.id, `Same week ${n}`, { estimateHours: 15, dueDate: '2027-03-03' }));
+    }
+    const later = await issue(s, s.web.id, 'Next week', { estimateHours: 10, dueDate: '2027-03-10' });
+    const ids = [...same, later].map((i) => i.id);
+
+    // Each 15 hour issue alone is 37.5% of 40 and would pass the single check. Together, in one
+    // week, they are 45 of 40 hours: 112.5%, over capacity. The next week gets 10 of 40: 25%.
+    const check = await bulkCheck(s, s.admin, s.ann.membershipId, ids);
+    expect(check).toMatchObject({
+      detailed: true,
+      alreadyTheirs: 0,
+      notCounted: 0,
+      overWeeks: 1,
+      nearWeeks: 0,
+      warn: true,
+    });
+    expect(check.weeks).toHaveLength(2);
+    expect(check.weeks[0]).toMatchObject({
+      from: '2027-03-01',
+      to: '2027-03-07',
+      issues: 3,
+      addedHours: 45,
+      availableHours: 40,
+      currentLabel: 'under',
+      projectedLabel: 'over',
+      projectedUtilization: 112.5,
+      projectedRemainingHours: 45,
+      warn: true,
+    });
+    expect(check.weeks[1]).toMatchObject({
+      from: '2027-03-08',
+      issues: 1,
+      addedHours: 10,
+      projectedLabel: 'under',
+      projectedUtilization: 25,
+      warn: false,
+    });
+
+    // Checking changes nothing.
+    expect(await prisma.issue.count({ where: { assigneeId: s.ann.membershipId } })).toBe(0);
+    // The warning is advice only: the bulk assign runs and every issue moves.
+    const res = await s.admin.client
+      .post(`${s.base}/issues/bulk`, {
+        action: 'assignee',
+        issueIds: ids,
+        assigneeId: s.ann.membershipId,
+      })
+      .expect(200);
+    expect(res.body.data.summary).toEqual({ done: 4, refused: 0, failed: 0 });
+  });
+
+  it('counts apart what adds no hours, and leaves out what is already theirs', async () => {
+    const s = await setup();
+    const mine = await issue(s, s.web.id, 'Already hers', {
+      assigneeId: s.ann.membershipId,
+      estimateHours: 10,
+      dueDate: '2027-03-02',
+    });
+    const noEstimate = await issue(s, s.web.id, 'No estimate', { dueDate: '2027-03-03' });
+    const noDate = await issue(s, s.web.id, 'No due date', { estimateHours: 5 });
+    const finished = await issue(s, s.web.id, 'Finished', { estimateHours: 6, dueDate: '2027-03-04' });
+    const parent = await issue(s, s.web.id, 'Parent', { estimateHours: 12, dueDate: '2027-03-03' });
+    const child = await issue(s, s.web.id, 'Child', {
+      parentId: parent.id,
+      estimateHours: 4,
+      dueDate: '2027-03-03',
+    });
+    const counts = await issue(s, s.web.id, 'Counts', { estimateHours: 8, dueDate: '2027-03-04' });
+
+    await openRules(s.org.id);
+    const statuses = (await s.owner.get(`${s.base}/issues/meta`).expect(200)).body.data
+      .statuses as { id: string; category: string }[];
+    await s.owner
+      .post(`${s.base}/issues/${finished.id}/transition`, {
+        statusId: statuses.find((x) => x.category === 'done')!.id,
+      })
+      .expect(200);
+
+    const ids = [mine, noEstimate, noDate, finished, parent, child, counts].map((i) => i.id);
+    const check = await bulkCheck(s, s.admin, s.ann.membershipId, ids);
+    // Not counted: no estimate, no due date, Done, and the parent (its child carries the hours).
+    expect(check).toMatchObject({ alreadyTheirs: 1, notCounted: 4, warn: false });
+    // Her own 10 hours are already in the week. The child (4) and "Counts" (8) are added once:
+    // 10 + 4 + 8 = 22 of 40, which is 55%.
+    expect(check.weeks).toHaveLength(1);
+    expect(check.weeks[0]).toMatchObject({
+      issues: 2,
+      addedHours: 12,
+      currentLabel: 'under',
+      projectedRemainingHours: 22,
+      projectedUtilization: 55,
+      projectedLabel: 'under',
+      warn: false,
+    });
+  });
+
+  it('gives only the band to someone who may not see the assignee’s hours', async () => {
+    const s = await setup();
+    await issue(s, s.web.id, 'Big task', {
+      assigneeId: s.bob.membershipId,
+      estimateHours: 38,
+      dueDate: '2027-03-02',
+    });
+    const spare = await issue(s, s.web.id, 'One more', { estimateHours: 4, dueDate: '2027-03-03' });
+    // Lena does not lead a team with Bob in it, so she sees the band for him and no numbers.
+    const check = await bulkCheck(s, s.lead, s.bob.membershipId, [spare.id]);
+    expect(check.detailed).toBe(false);
+    expect(check.weeks[0]).toMatchObject({
+      addedHours: 4,
+      projectedLabel: 'over',
+      projectedUtilization: null,
+      availableHours: null,
+      projectedRemainingHours: null,
+      warn: true,
+    });
+  });
+
+  it('ignores ids it cannot see, and refuses viewers, empty lists and strangers', async () => {
+    const s = await setup();
+    const secret = (
+      await s.owner
+        .post(`${s.base}/projects`, { key: 'SEC', name: 'Secret', visibility: 'private' })
+        .expect(201)
+    ).body.data.project;
+    const hidden = await issue(s, secret.id, 'Hidden work', {
+      estimateHours: 30,
+      dueDate: '2027-03-03',
+    });
+    const unknown = '00000000-0000-4000-8000-000000000000';
+    // Mia is not in SEC: the hidden issue and an unknown id add nothing and reveal nothing.
+    const check = await bulkCheck(s, s.manager, s.ann.membershipId, [hidden.id, unknown]);
+    expect(check).toMatchObject({ weeks: [], notCounted: 0, alreadyTheirs: 0, warn: false });
+
+    const path = `${s.base}/workload/assign-check/bulk`;
+    await s.viewer.client
+      .post(path, { assigneeId: s.ann.membershipId, issueIds: [hidden.id] })
+      .expect(403);
+    await s.admin.client.post(path, { assigneeId: s.ann.membershipId, issueIds: [] }).expect(422);
+    await s.admin.client.post(path, { assigneeId: s.ann.membershipId }).expect(422);
+
+    const stranger = await signedInClient('stranger@example.com', 'Sam Stranger');
+    await stranger.post(path, { assigneeId: s.ann.membershipId, issueIds: [hidden.id] }).expect(404);
+    const theirs = await createOrg(stranger, 'Elsewhere');
+    // Someone else's member id is not a member here.
+    await stranger
+      .post(`/organizations/${theirs.id}/workload/assign-check/bulk`, {
+        assigneeId: s.ann.membershipId,
+        issueIds: [hidden.id],
+      })
+      .expect(422);
   });
 });

@@ -40,9 +40,12 @@ function Entry({ entry, issueId, orgId, tz }: { entry: TimelineEntryDto; issueId
   return (
     <li className="flex gap-3">
       <Avatar name={actor} size="sm" />
-      <p className="min-w-0 flex-1 pt-0.5 text-[13px]">
-        <span className="font-semibold">{actor}</span> {entry.summary} {when}
-      </p>
+      <div className="min-w-0 flex-1 space-y-0.5 pt-0.5 text-[13px]">
+        <p>
+          <span className="font-semibold">{actor}</span> {entry.summary} {when}
+        </p>
+        {entry.reason && <p className="text-muted-foreground">Reason: {entry.reason}</p>}
+      </div>
     </li>
   );
 }

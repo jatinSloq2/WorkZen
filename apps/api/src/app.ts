@@ -10,6 +10,7 @@ import { errorHandler, notFound } from './middleware/error-handler';
 import { createLimiters, type RateLimitSettings } from './middleware/rate-limit';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createInvitationsRouter } from './modules/invitations/invitations.routes';
+import { createPublicNotificationsRouter } from './modules/notifications/notifications.routes';
 import { createOrganizationsRouter } from './modules/organizations/organizations.routes';
 import { healthRouter } from './modules/health/health.routes';
 
@@ -46,6 +47,7 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
   api.use('/auth', createAuthRouter(limiters));
   api.use('/organizations', createOrganizationsRouter(limiters));
   api.use('/invitations', createInvitationsRouter(limiters));
+  api.use('/notifications', createPublicNotificationsRouter(limiters));
   app.use('/api/v1', api);
 
   app.use(notFound);

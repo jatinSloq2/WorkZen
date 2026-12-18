@@ -160,7 +160,7 @@ export type TimelineQuery = z.output<typeof timelineQuerySchema>;
 export type TimelineChangeDto = { field: string; from: string | null; to: string | null };
 
 export type TimelineEntryDto = {
-  /** Stable: "comment:<id>" or "activity:<id>". */
+  /** Stable: "comment:<id>", "status:<id>" (a status history row) or "activity:<id>". */
   id: string;
   kind: TimelineKind;
   at: string;
@@ -169,6 +169,8 @@ export type TimelineEntryDto = {
   comment: CommentDto | null;
   /** For everything else, a sentence such as "moved this from To Do to In Progress". */
   summary: string | null;
+  /** Why the work moved, for a status change that was given a reason. Null for every other entry. */
+  reason: string | null;
   changes: TimelineChangeDto[];
 };
 

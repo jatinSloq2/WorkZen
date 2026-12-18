@@ -6,6 +6,7 @@ import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as notify from '../notifications/notifications.events';
 import { leadsATeamWith } from '../teams/teams.repository';
 import * as repo from './issues.repository';
 import * as issues from './issues.service';
@@ -91,8 +92,18 @@ async function applyOne(ctx: OrgContext, row: repo.IssueRow, input: BulkIssuesIn
         input.assigneeId,
         row.assignee?.id ?? null,
       );
+      const outboxIds: string[] = []; // Phase 8B
       await prisma.$transaction(async (tx) => {
         await repo.updateIssue(row.id, { assigneeId: target?.id ?? null }, tx);
+        outboxIds.push(
+          ...(await notify.recordAssigned(tx, {
+            organizationId: ctx.organization.id,
+            issueId: row.id,
+            actorId: ctx.membership.id,
+            fromId: row.assignee?.id ?? null,
+            toId: target?.id ?? null,
+          })),
+        );
         await audit.record(tx, {
           organizationId: ctx.organization.id,
           actorId: ctx.user.id,
@@ -108,6 +119,7 @@ async function applyOne(ctx: OrgContext, row: repo.IssueRow, input: BulkIssuesIn
           },
         });
       });
+      await notify.relayEvents(outboxIds);
       return;
     }
     case 'priority': {

@@ -34,6 +34,10 @@ model User {
   reviewsDecided      Review[]             @relation("ReviewDecider")
   // Phase 9
   reviewsRequested    Review[]             @relation("ReviewRequester")
+  // Phase 13A
+  twoFactorSecret     TwoFactorSecret?
+  recoveryCodes       RecoveryCode[]
+  twoFactorChallenges TwoFactorChallenge[]
 
   @@map("users")
 }
@@ -128,6 +132,9 @@ model Organization {
   // Phase 10
   holidayCalendars HolidayCalendar[]
 
+  // Phase 13A. Null keeps audit entries forever; otherwise the number of days to keep them.
+  auditRetentionDays Int? @map("audit_retention_days")
+
   @@map("organizations")
 }
 
@@ -176,6 +183,15 @@ model OrganizationMember {
   // Phase 10: leave this person asked for, and leave they decided.
   timeOffEntries   TimeOffEntry[] @relation("TimeOffMember")
   timeOffDecisions TimeOffEntry[] @relation("TimeOffApprover")
+
+  // Phase 8B: notifications addressed to this person, caused by them, or about them (time off),
+  // plus their preferences, digests and unsubscribe links. All of it goes when the member goes.
+  notifications            Notification[]                  @relation("NotificationRecipient")
+  notificationsCaused      Notification[]                  @relation("NotificationActor")
+  notificationsAbout       Notification[]                  @relation("NotificationSubject")
+  notificationPreference   NotificationPreference?
+  notificationDigestRuns   NotificationDigestRun[]
+  notificationUnsubscribes NotificationUnsubscribeToken[]
 
   // Phase 9: accountability and time. A blocker or a review request outlives the person (SET NULL);
   // their work logs outlive them too, so issue totals stay right. Timers, daily updates and edit
@@ -431,6 +447,8 @@ model Project {
   milestones   Milestone[]
   issues       Issue[]
   customFieldLinks CustomFieldProject[]
+  // Phase 8B
+  notifications    Notification[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -646,6 +664,8 @@ model Issue {
   reactions     Reaction[]
   subscriptions IssueSubscription[]
   attachments   Attachment[]
+  // Phase 8B
+  notifications Notification[]
 
   // Phase 9
   blockers         Blocker[]          @relation("BlockerIssue")
@@ -1195,6 +1215,229 @@ model TimeOffEntry {
   @@index([organizationId, status, startDate])
   @@index([approverId])
   @@map("time_off_entries")
+}
+
+// Phase 8B: notifications.
+//
+// Every table carries organization_id, and every link to a member, issue or project is a
+// composite key that includes it, so the database refuses a row that reaches into another
+// workspace. A notification stores WHO it is for and WHAT it is about (issue, project), never the
+// words of a private issue: the text is built when it is read, after the access check. The
+// optional links to the person who caused it or whom it is about are single-column, SET NULL, as
+// in Phase 5.
+
+model Notification {
+  id              String    @id @default(uuid()) @db.Char(36)
+  organizationId  String    @map("organization_id") @db.Char(36)
+  /// The recipient.
+  memberId        String    @map("member_id") @db.Char(36)
+  /// One of NOTIFICATION_KINDS (packages/shared). A string, so a new kind needs no migration.
+  kind            String    @db.VarChar(32)
+  issueId         String?   @map("issue_id") @db.Char(36)
+  /// The issue's project, copied here so access can be checked in one query without joining issues.
+  projectId       String?   @map("project_id") @db.Char(36)
+  /// Who did it. Null for the system (a reminder, an automatic timer stop) or once they leave.
+  actorId         String?   @map("actor_id") @db.Char(36)
+  /// Time off requests: whose time off it is. Decides whether the approver may still read it.
+  subjectMemberId String?   @map("subject_member_id") @db.Char(36)
+  /// Small facts for the sentence (from and to status, dates, decision). No issue text, no comment text.
+  data            Json?
+  /// Makes creating the same notification twice (a retried event, a second reminder run) one row.
+  dedupeKey       String    @map("dedupe_key") @db.VarChar(96)
+  /// Shown in the inbox. False when the person turned the in-app channel off but wants the email.
+  inApp           Boolean   @default(true) @map("in_app")
+  /// The person's email choice when this was created. Sent at once, or in a digest.
+  byEmail         Boolean   @default(false) @map("by_email")
+  readAt          DateTime? @map("read_at")
+  digestRunId     String?   @map("digest_run_id") @db.Char(36)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  member    OrganizationMember     @relation("NotificationRecipient", fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  issue     Issue?                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  project   Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  actor     OrganizationMember?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  subject   OrganizationMember?    @relation("NotificationSubject", fields: [subjectMemberId], references: [id], onDelete: SetNull)
+  digestRun NotificationDigestRun? @relation(fields: [digestRunId], references: [id], onDelete: SetNull)
+  deliveries NotificationDelivery[]
+
+  @@unique([organizationId, id])
+  @@unique([memberId, dedupeKey])
+  // The inbox: one person's rows, unread first, newest first.
+  @@index([memberId, readAt, createdAt])
+  @@index([organizationId, memberId])
+  @@index([organizationId, issueId])
+  @@index([organizationId, projectId])
+  @@index([actorId])
+  @@index([subjectMemberId])
+  @@index([digestRunId])
+  @@map("notifications")
+}
+
+/// One row per person. `kinds` holds only the changes from the defaults in packages/shared, so a
+/// new kind or a new default reaches everyone who never touched it. Quiet hours are off by
+/// default and are read in `timezone`, the person's own.
+model NotificationPreference {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  memberId       String             @map("member_id") @db.Char(36)
+  kinds          Json?
+  quietEnabled   Boolean            @default(false) @map("quiet_enabled")
+  /// "HH:mm", 24 hour. The window may cross midnight.
+  quietStart     String             @default("22:00") @map("quiet_start") @db.VarChar(5)
+  quietEnd       String             @default("07:00") @map("quiet_end") @db.VarChar(5)
+  /// IANA name. Quiet hours and the digest hour are read in this zone.
+  timezone       String             @default("UTC") @db.VarChar(64)
+  digest         NotificationDigest @default(off)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, memberId])
+  @@index([digest])
+  @@map("notification_preferences")
+}
+
+enum NotificationDigest {
+  off
+  daily
+  weekly
+}
+
+enum NotificationDeliveryStatus {
+  pending
+  sending
+  sent
+  /// Dead letter: every retry failed. Kept, with the last error, so it can be looked at.
+  dead
+  /// Not sent on purpose: the person lost access, turned the email off, or already read it.
+  skipped
+}
+
+/// One email for one notification. The row is the lock and the record: the worker claims it
+/// (`pending` to `sending`) before it talks to the mail server, so a retry or a second worker
+/// cannot send it twice. Digest emails use `notification_digest_runs` the same way.
+model NotificationDelivery {
+  id             String                     @id @default(uuid()) @db.Char(36)
+  organizationId String                     @map("organization_id") @db.Char(36)
+  notificationId String                     @map("notification_id") @db.Char(36)
+  status         NotificationDeliveryStatus @default(pending)
+  attempts       Int                        @default(0)
+  lastError      String?                    @map("last_error") @db.VarChar(255)
+  sentAt         DateTime?                  @map("sent_at")
+  createdAt      DateTime                   @default(now()) @map("created_at")
+  updatedAt      DateTime                   @updatedAt @map("updated_at")
+
+  notification Notification @relation(fields: [organizationId, notificationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([notificationId])
+  @@index([organizationId, notificationId])
+  @@index([status, createdAt])
+  @@map("notification_deliveries")
+}
+
+enum NotificationDigestFrequency {
+  daily
+  weekly
+}
+
+/// One digest per person per period ("2026-12-17" or "2026-W51"). The unique key is what makes a
+/// digest go out once; a period with nothing to say is recorded as `skipped`, so it is not
+/// looked at again. The notifications it holds carry its id in `digest_run_id`.
+model NotificationDigestRun {
+  id             String                      @id @default(uuid()) @db.Char(36)
+  organizationId String                      @map("organization_id") @db.Char(36)
+  memberId       String                      @map("member_id") @db.Char(36)
+  frequency      NotificationDigestFrequency
+  periodKey      String                      @map("period_key") @db.VarChar(16)
+  status         NotificationDeliveryStatus  @default(pending)
+  itemCount      Int                         @default(0) @map("item_count")
+  attempts       Int                         @default(0)
+  lastError      String?                     @map("last_error") @db.VarChar(255)
+  sentAt         DateTime?                   @map("sent_at")
+  createdAt      DateTime                    @default(now()) @map("created_at")
+  updatedAt      DateTime                    @updatedAt @map("updated_at")
+
+  member        OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@unique([memberId, frequency, periodKey])
+  @@index([organizationId, memberId])
+  @@index([status, createdAt])
+  @@map("notification_digest_runs")
+}
+
+/// The link at the bottom of an email. Random, single use, only its SHA-256 is stored (like
+/// invitations). `target` is a notification kind, or "digest".
+model NotificationUnsubscribeToken {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  memberId       String    @map("member_id") @db.Char(36)
+  target         String    @db.VarChar(32)
+  tokenHash      String    @unique @map("token_hash") @db.Char(64)
+  expiresAt      DateTime  @map("expires_at")
+  usedAt         DateTime? @map("used_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, memberId])
+  @@index([expiresAt])
+  @@map("notification_unsubscribe_tokens")
+}
+
+// Phase 13A: two-factor authentication. These tables belong to a person, not to a workspace, so
+// they link to users with ON DELETE CASCADE and carry no organization_id.
+
+// One row per person. `confirmedAt` is null while enrolment is pending; two-factor is on only once
+// it is set. The secret is AES-256-GCM encrypted (see lib/secret-box.ts). `lastUsedStep` is the
+// newest 30-second step already accepted, so the same code cannot be used twice.
+model TwoFactorSecret {
+  id              String    @id @default(uuid()) @db.Char(36)
+  userId          String    @unique @map("user_id") @db.Char(36)
+  secretEncrypted String    @map("secret_encrypted") @db.VarChar(255)
+  confirmedAt     DateTime? @map("confirmed_at")
+  lastUsedStep    Int?      @map("last_used_step")
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  lockedUntil     DateTime? @map("locked_until")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factor_secrets")
+}
+
+// Single-use recovery codes. Only a keyed hash is stored. A code is spent by setting `usedAt`
+// with a conditional update, so two requests cannot both spend it.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  codeHash  String    @map("code_hash") @db.Char(64)
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("recovery_codes")
+}
+
+// The step between a correct password and a session. Only the token's SHA-256 is stored.
+model TwoFactorChallenge {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("two_factor_challenges")
 }
 
 // ---------------------------------------------------------------------------------------------

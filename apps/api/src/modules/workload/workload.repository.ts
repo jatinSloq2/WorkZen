@@ -137,6 +137,28 @@ export async function parentsWithOpenChildren(
   return new Set(rows.flatMap((r) => (r.parentId ? [r.parentId] : [])));
 }
 
+/** The issues of a bulk assign that the viewer may see, with what the capacity check needs. */
+export const findIssuesForBulkCheck = (
+  organizationId: string,
+  ids: string[],
+  viewer: { role: string; membershipId: string },
+) =>
+  prisma.issue.findMany({
+    where: {
+      AND: [
+        { organizationId, id: { in: ids }, mergedIntoId: null, project: { archivedAt: null } },
+        visibleIssues(viewer.role, viewer.membershipId),
+      ],
+    },
+    select: {
+      id: true,
+      estimateHours: true,
+      dueDate: true,
+      assigneeId: true,
+      status: { select: { category: true } },
+    },
+  });
+
 export const findIssueForCheck = (
   organizationId: string,
   id: string,

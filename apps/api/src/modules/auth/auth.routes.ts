@@ -2,6 +2,9 @@ import { Router } from 'express';
 import type { Limiters } from '../../middleware/rate-limit';
 import { requireAuth } from '../../middleware/require-auth';
 import { validateBody } from '../../middleware/validate';
+import { createDataExportRouter } from '../data-export/data-export.routes';
+import { createSessionsRouter } from '../sessions/sessions.routes';
+import { createTwoFactorRouter } from '../two-factor/two-factor.routes';
 import * as c from './auth.controller';
 import * as v from './auth.validators';
 
@@ -40,6 +43,11 @@ export function createAuthRouter(limit: Limiters) {
     validateBody(v.changePasswordSchema),
     c.changePassword,
   );
+
+  // Phase 13A: two-factor sign-in and setup, the session list, and the personal data export.
+  r.use(createTwoFactorRouter(limit));
+  r.use('/sessions', createSessionsRouter());
+  r.use('/me/data-export', createDataExportRouter(limit));
 
   return r;
 }
