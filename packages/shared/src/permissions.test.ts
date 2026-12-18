@@ -271,6 +271,31 @@ const table: Record<string, Record<Role, string>> = {
     employee: 'all',
     viewer: 'all',
   },
+  // Phase 13A: the audit log is exported and kept by owners and admins only.
+  'audit.read': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'audit.export': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'audit.retention': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
 };
 
 describe('permission matrix', () => {

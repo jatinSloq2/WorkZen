@@ -5,6 +5,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  TwoFactorChallengeDto,
   UserDto,
 } from '@work/shared';
 import type { User } from '@prisma/client';
@@ -17,6 +18,8 @@ import { enqueueEmail, type EmailJob } from '../../jobs/queues';
 import * as repo from './auth.repository';
 import { accountExistsEmail, passwordResetEmail, verificationEmail } from './auth.emails';
 import { clearSessionCookie, startSession } from './session.service';
+import * as twoFactor from '../two-factor/two-factor.service';
+import * as twoFactorRepo from '../two-factor/two-factor.repository';
 
 const HOUR_MS = 60 * 60 * 1000;
 const VERIFY_TTL_MS = 24 * HOUR_MS;
@@ -126,7 +129,16 @@ export async function resendVerification(email: string): Promise<void> {
   await sendEmail(verificationEmail(user.email, user.name, token));
 }
 
-export async function login(input: LoginInput, req: Request, res: Response): Promise<UserDto> {
+/**
+ * A correct password signs in only when the account has no second factor. With two-factor on it
+ * creates no session: it returns a short-lived challenge, and only a valid code (see
+ * two-factor.service completeLogin) turns that into a session.
+ */
+export async function login(
+  input: LoginInput,
+  req: Request,
+  res: Response,
+): Promise<{ user: UserDto } | TwoFactorChallengeDto> {
   const user = await repo.findUserByEmail(input.email);
   const passwordOk = await verifyPassword(
     user?.passwordHash ?? (await getDummyHash()),
@@ -139,9 +151,11 @@ export async function login(input: LoginInput, req: Request, res: Response): Pro
     throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Confirm your email address before signing in');
   }
 
+  if (await twoFactor.isEnabled(user.id)) return twoFactor.createChallenge(user.id);
+
   const updated = await repo.updateUser(user.id, { lastLoginAt: new Date() });
   await startSession(user.id, req, res);
-  return toUserDto(updated);
+  return { user: toUserDto(updated) };
 }
 
 export async function logout(sessionId: string | undefined, res: Response): Promise<void> {
@@ -172,6 +186,9 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
     );
     await repo.invalidateOtherPasswordResets(record.userId, now, tx);
     await repo.revokeUserSessions(record.userId, now, undefined, tx);
+    // A reset never skips the second factor: it signs nobody in, and any half-finished sign-in
+    // from before it is dropped, so the person still needs their code afterwards.
+    await twoFactorRepo.deleteChallengesFor(record.userId, tx);
   });
 }
 

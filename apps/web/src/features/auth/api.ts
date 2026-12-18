@@ -5,6 +5,8 @@ import type {
   RegisterInput,
   ResendVerificationInput,
   ResetPasswordInput,
+  TwoFactorChallengeDto,
+  TwoFactorLoginInput,
   UpdateProfileInput,
   UserDto,
   VerifyEmailInput,
@@ -13,10 +15,14 @@ import { api } from '@/lib/api-client';
 
 type Message = { message: string };
 
+/** A password alone signs in, or (two-factor on) starts a challenge that a code must finish. */
+export type LoginResult = { user: UserDto } | TwoFactorChallengeDto;
+
 export const authApi = {
   me: () => api<{ user: UserDto }>('/auth/me').then((r) => r.user),
-  login: (body: LoginInput) =>
-    api<{ user: UserDto }>('/auth/login', { method: 'POST', body }).then((r) => r.user),
+  login: (body: LoginInput) => api<LoginResult>('/auth/login', { method: 'POST', body }),
+  loginWithCode: (body: TwoFactorLoginInput) =>
+    api<{ user: UserDto }>('/auth/login/2fa', { method: 'POST', body }).then((r) => r.user),
   logout: () => api<Message>('/auth/logout', { method: 'POST' }),
   register: (body: RegisterInput) => api<Message>('/auth/register', { method: 'POST', body }),
   verifyEmail: (body: VerifyEmailInput) =>

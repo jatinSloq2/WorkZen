@@ -220,6 +220,17 @@ export const ACTIVITY_ACTIONS = {
   'time_off.approved': 'Approved time off',
   'time_off.rejected': 'Rejected time off',
   'time_off.cancelled': 'Cancelled time off',
+  // Phase 13A: security and admin. Security entries are written for each workspace the person belongs to.
+  'security.two_factor_enabled': 'Turned on two-factor authentication',
+  'security.two_factor_disabled': 'Turned off two-factor authentication',
+  'security.recovery_codes_regenerated': 'Made new recovery codes',
+  'security.recovery_code_used': 'Signed in with a recovery code',
+  'security.session_revoked': 'Signed out a device',
+  'security.sessions_revoked': 'Signed out all other devices',
+  'security.data_exported': 'Downloaded their personal data',
+  'audit.exported': 'Exported the audit log',
+  'audit.retention_changed': 'Changed how long the audit log is kept',
+  'audit.purged': 'Deleted audit entries past the retention period',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

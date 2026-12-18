@@ -197,3 +197,12 @@ Migrations `20270301000000_notifications`, `20270302000000_notification_email`, 
 - `notification_digest_runs`: one per (member, frequency, period key), unique. Status like a delivery; an empty period is recorded as `skipped`.
 
 The queue is the existing `outbox_events`. There is no second queue table.
+
+## Phase 13A: security and admin
+
+- `two_factor_secrets`: one row per user (`user_id` unique, `ON DELETE CASCADE`). `secret_encrypted` is AES-256-GCM (`v1.iv.tag.ciphertext`). `confirmed_at` is null while enrolment is pending. `last_used_step` is the newest accepted TOTP step (replay guard). `failed_attempts` and `locked_until` are the per-person lock.
+- `recovery_codes`: `user_id` (cascade), `code_hash` (CHAR 64, HMAC-SHA-256 keyed with the encryption key), `used_at`. Unique `(user_id, code_hash)`. A code is spent by a conditional update on `used_at IS NULL`.
+- `two_factor_challenges`: `user_id` (cascade), `token_hash` (unique SHA-256), `attempts`, `expires_at`, `used_at`. Dead rows for a user are removed when they start a new sign-in.
+- `organizations.audit_retention_days`: nullable integer. Null keeps entries forever.
+
+These three tables belong to a person, not a workspace, so they carry no `organization_id`. Both migrations end every `CREATE TABLE` with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`: `20270501000000_two_factor`, `20270502000000_audit_retention`.

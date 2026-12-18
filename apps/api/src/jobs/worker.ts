@@ -17,6 +17,7 @@ import { sendDeadlineReminders } from '../modules/notifications/notifications.re
 import { purgeUnsubscribeTokens } from '../modules/notifications/notifications.repository';
 import { handleOutboxEvent, sweepOutbox } from './outbox';
 import { QUEUE_NAMES, enqueueNotificationEmail, type EmailJob, type NotificationEmailJob } from './queues';
+import { startAuditRetentionJob } from './audit-retention';
 
 const transport = nodemailer.createTransport({
   host: env.SMTP_HOST,
@@ -134,6 +135,8 @@ async function main() {
     },
     { connection: createRedis() },
   );
+
+  await startAuditRetentionJob(); // Phase 13A, own file and queue
 
   logger.info('Worker started');
 

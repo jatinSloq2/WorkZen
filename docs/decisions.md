@@ -252,6 +252,70 @@ If `pnpm db:migrate` reports drift and lists migrations that are in the database
 - **Native `<select>`** for roles, time zones and filters: accessible everywhere and keyboard friendly, styled to match inputs.
 - **Not-yet-built navigation is shown greyed out**, not hidden, so the target structure from DESIGN.md is visible while building. One constant turns it off.
 
+## Phase 13A: security and admin
+
+Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding (deactivate and bulk reassign) is **deferred to Phase 13B**: it needs Phase 9 and 8B.
+
+### What was built
+
+- **Two-factor authentication (TOTP).** Enrol (password, then secret + QR + manual key, then first valid code, then ten recovery codes shown once), sign-in step, disable, regenerate. Tables `two_factor_secrets`, `recovery_codes`, `two_factor_challenges`, all linked to `users` with `ON DELETE CASCADE`.
+- **Sessions.** List, revoke one, sign out everywhere else, under `/auth/sessions`.
+- **Audit log screen and export.** The existing `activity_logs` table and `/activity` list gained filters (date range, person, action, type). CSV export, streamed, capped at 100,000 rows, formula-safe, logged.
+- **Retention.** `organizations.audit_retention_days` (null = forever, otherwise 365 or more). A worker job in its own file deletes older entries in batches.
+- **Personal data export.** `POST /auth/me/data-export` answers with a JSON download, three a day.
+- **Ownership transfer** already existed and already has an audit label (`ownership.transferred`). Not rebuilt.
+
+### Choices
+
+- **TOTP is written in the repo** (`lib/totp.ts`, about 100 lines, RFC 6238 SHA-1, 6 digits, 30 s), checked against the RFC test vectors. No TOTP package, so no extra supply-chain risk. The QR code is drawn in the browser with `qrcode`, so the secret never goes to a QR service.
+- **Secret storage.** AES-256-GCM, a fresh 12-byte nonce each time, the user id as authenticated data (a value copied to another row will not decrypt). Stored as `v1.iv.tag.ciphertext`. Key: `TWO_FACTOR_ENCRYPTION_KEY`, validated at startup (32 bytes as 64 hex characters or base64).
+- **Recovery codes** are `xxxxx-xxxxx` from a 31-character alphabet without look-alikes (about 49 bits). They are stored as an HMAC-SHA-256 keyed with the same key, not a bare hash, because a code is short enough that a plain hash could be brute-forced from a stolen database. A code is spent with `UPDATE ... WHERE id = ? AND used_at IS NULL` and the caller that sees count 1 wins, so two simultaneous requests cannot both spend it.
+- **Replay.** `two_factor_secrets.last_used_step` holds the newest accepted 30-second step. A code is accepted only from a step newer than that, compared in the database (`last_used_step IS NULL OR < step`), so two requests with the same code cannot both pass. The window is one step either side.
+- **Login flow.** A correct password with 2FA on returns `{ twoFactorRequired: true, challengeToken, expiresAt }` and sets no cookie. Only `POST /auth/login/2fa` creates the session. The challenge is stored as a SHA-256 hash, lives 5 minutes, allows 5 attempts and is single-use. The response for accounts without 2FA is unchanged (`{ user }`).
+- **Rate limiting, three layers.** Per challenge (5 attempts), per person (5 wrong codes lock them for 15 minutes across every challenge and every screen, kept in the database so it holds across API instances), and per address (`twoFactorLogin`, `twoFactorManage`). The per-person lock means someone who knows a password can lock the owner out of signing in for 15 minutes. We accept that: they already have the password, and the alternative is unlimited guessing.
+- **Enrolment asks for the password** (not in the brief). Without it a stolen session could attach an attacker's authenticator and lock the owner out. Disable and regenerate ask for password and a code, as specified; a recovery code is accepted as the code.
+- **Password reset cannot bypass 2FA.** A reset never creates a session, and login always checks for a confirmed secret. A reset also deletes half-finished challenges.
+- **Enabling or disabling signs out the other sessions** (not the current one).
+- **Audit entries for security events are written once per workspace the person belongs to**, as a `member` entry about their own membership, because the audit log is per workspace and 2FA is per person. Admins of each workspace see them. A person with no workspace has no entry. Entries never hold a secret, a code or a hash.
+- **Export.** Keyset paging in batches of 1,000, backpressure respected. The count is taken first: over the cap, the response carries `X-Export-Truncated: true`, `X-Export-Rows`, `X-Export-Total`, and the file ends with a line saying so. The cap is `exportLimits.maxRows` so a test can lower it. The export's own log entry is left out of the file by its id, so a file never contains its own record. (An earlier version bounded the snapshot to "now", which also dropped entries dated in the future; the id is exact.) A UTF-8 byte-order mark is added so Excel reads accents. A failure after the headers are sent destroys the connection so a half file never looks complete.
+- **CSV safety.** Every cell goes through `csvCell`: a cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, then normal quoting. Side effect: a text value like `-5` shows as `'-5`. All our columns are text, so this is the safe trade.
+- **Date filters are calendar days in the workspace time zone** (`from` and `to` as `YYYY-MM-DD`, both included), converted with `dayRangeInZone` in `packages/shared` (tested across daylight saving).
+- **Retention.** The job (`jobs/audit-retention.ts`) runs every 6 hours on its **own queue** (`audit-retention`) so it shares nothing with the other jobs. It deletes in batches of 1,000 and writes one `audit.purged` entry per workspace. Lowering the setting does not delete on the spot; the next run does. The setting change itself is logged with old and new value. Retention values below 365 are refused by the API and ignored by `retentionCutoff`.
+- **Personal export.** Direct response, nothing stored, so there is no link to expire. Built from the caller's own rows. Issues and comments use the same `visibleIssues` filter as every issue query, so a private project they lost access to stays out. No other person's email or name appears, and the session list has no token hashes. Each list stops at 10,000 and says so in `truncated`.
+- **Sessions are per person, not per workspace**, so they live under `/auth/sessions`, not under an organization. Another person's session id answers 404.
+
+### New environment variables
+
+- `TWO_FACTOR_ENCRYPTION_KEY` (required). Generate with `openssl rand -base64 32`. `pnpm dev` fills it in when it creates `.env` from `.env.example`; an existing `.env` needs it added by hand. **Changing it makes every stored authenticator secret unreadable and recovery codes stop matching**, so keep it stable and back it up like any other secret. Tests set a fixed key in `apps/api/vitest.config.ts`.
+
+### New packages
+
+- `qrcode` and `@types/qrcode` in `apps/web` (QR image in the browser). Nothing new in the API or shared packages.
+
+### Migrations
+
+- `20270501000000_two_factor`
+- `20270502000000_audit_retention`
+
+### Known gaps
+
+- Failed second-factor attempts are not written to the audit log (only successes and changes), to keep the log free of guessing noise. The lock and the limiter handle that.
+- A person with no workspace has no audit trail for 2FA changes.
+- No "remember this device" and no WebAuthn or SMS. TOTP only.
+- Admins cannot reset another person's 2FA. A lost device without recovery codes needs a developer (clear the person's `two_factor_secrets` row). Worth a Phase 13B admin action.
+- The retention job and export were not run against a real database in this change (see the report).
+- Web has no component tests for the new screens.
+
+### Merge-conflict risks
+
+- `apps/api/src/jobs/worker.ts`: one import and one `await startAuditRetentionJob();` line just above the "Worker started" log. 8B edits this file too.
+- `apps/api/src/modules/organizations/organizations.routes.ts`: one import, one `org.use('/activity', createAuditRouter())` block, and the activity list now validates with `auditListQuerySchema` (it was `activityListQuerySchema`).
+- `apps/api/src/modules/auth/auth.service.ts`, `auth.controller.ts`, `auth.routes.ts`: `login` now returns `{ user }` or a challenge. Phase 9 should not rely on `login` returning a bare user.
+- `packages/shared/src/organizations.ts` (`ACTIVITY_ACTIONS`), `permissions.ts` and `permissions.test.ts`: appended blocks at the end of each list. Add 8B and 9 entries below them.
+- `apps/api/prisma/schema.prisma`: new models at the end, three back-relation lines on `User`, one column on `Organization`. Migrations 202705xx sort after every existing one; if another branch also uses 202705xx, rename by timestamp before merging.
+- `apps/web`: the activity page was changed in place; `profile/page.tsx` gained a Security card at the end.
+
+
 ## Phase 8B: notifications
 
 ### What was built

@@ -15,3 +15,4 @@ export * from './workload';
 export * from './permissions';
 export * from './workflow';
 export * from './notifications';
+export * from './security';
