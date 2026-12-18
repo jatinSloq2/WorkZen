@@ -638,7 +638,7 @@ describe('unsubscribe link', () => {
 
     const again = await anon.post('/notifications/unsubscribe', { token });
     expect(again.status).toBe(400);
-    expect(again.body.error.code).toBe('INVALID_TOKEN');
+    expect(again.body.code).toBe('INVALID_TOKEN');
   });
 
   it('refuses a guessed, malformed or expired token', async () => {
@@ -808,8 +808,8 @@ describe('live updates', () => {
 
   it('pushes the notification and the new count to the person\'s room only', async () => {
     const { s } = await withAssigned();
-    const emitted: { room: string; event: string; payload: any }[] = [];
-    const io = { to: (room: string) => ({ emit: (event: string, payload: unknown) => void emitted.push({ room, event, payload }) }) };
+    const emitted: { room: string; event: string; payload: { notification: { kind: string } } }[] = [];
+    const io = { to: (room: string) => ({ emit: (event: string, payload: unknown) => void emitted.push({ room, event, payload: payload as { notification: { kind: string } } }) }) };
     await deliverPush(io, notificationPushes[0]!);
     expect(emitted.map((e) => e.event)).toEqual(['notification:new', 'notification:unread']);
     expect(emitted.every((e) => e.room === `user:${s.eli.userId}`)).toBe(true);
