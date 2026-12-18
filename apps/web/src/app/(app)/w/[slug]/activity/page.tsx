@@ -6,6 +6,7 @@ import {
   ACTIVITY_RESOURCE_TYPES,
   AUDIT_EXPORT_MAX_ROWS,
   type ActivityDto,
+  type ActivityResourceType,
 } from '@work/shared';
 import { Download, Lock, ScrollText } from 'lucide-react';
 import { useState } from 'react';
@@ -47,7 +48,8 @@ export default function ActivityPage() {
     to: to || undefined,
     actorId: actorId || undefined,
     action: action || undefined,
-    resourceType: resourceType || undefined,
+    // The select only offers values from ACTIVITY_RESOURCE_TYPES, so the narrowing is safe.
+    resourceType: (resourceType || undefined) as ActivityResourceType | undefined,
   };
   const rangeInvalid = Boolean(from && to && from > to);
   const hasFilters = Object.values(filters).some(Boolean);

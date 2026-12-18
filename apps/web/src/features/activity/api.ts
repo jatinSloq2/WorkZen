@@ -1,6 +1,6 @@
 import type {
   ActivityDto,
-  AuditExportQuery,
+  ActivityResourceType,
   AuditRetentionDto,
   AuditRetentionInput,
   Paginated,
@@ -12,7 +12,7 @@ export type ActivityFilters = {
   to?: string;
   actorId?: string;
   action?: string;
-  resourceType?: string;
+  resourceType?: ActivityResourceType;
 };
 
 export const activityApi = {
@@ -20,7 +20,7 @@ export const activityApi = {
     api<Paginated<ActivityDto>>(`/organizations/${orgId}/activity${queryString(query)}`),
 
   /** Downloads the filtered log as a CSV. `truncated` is true when the row cap cut it short. */
-  async exportCsv(orgId: string, query: AuditExportQuery) {
+  async exportCsv(orgId: string, query: ActivityFilters) {
     const res = await fetch(`/api/v1/organizations/${orgId}/activity/export${queryString(query)}`, {
       credentials: 'same-origin',
     });
