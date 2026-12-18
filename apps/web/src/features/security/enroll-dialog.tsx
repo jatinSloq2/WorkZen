@@ -37,7 +37,6 @@ function QrCode({ value }: { value: string }) {
     };
   }, [value]);
   return src ? (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       width={192}
