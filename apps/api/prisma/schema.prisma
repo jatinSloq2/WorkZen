@@ -32,6 +32,8 @@ model User {
   // Phase 7
   statusChanges       IssueStatusHistory[] @relation("StatusHistoryActor")
   reviewsDecided      Review[]             @relation("ReviewDecider")
+  // Phase 9
+  reviewsRequested    Review[]             @relation("ReviewRequester")
 
   @@map("users")
 }
@@ -174,6 +176,17 @@ model OrganizationMember {
   // Phase 10: leave this person asked for, and leave they decided.
   timeOffEntries   TimeOffEntry[] @relation("TimeOffMember")
   timeOffDecisions TimeOffEntry[] @relation("TimeOffApprover")
+
+  // Phase 9: accountability and time. A blocker or a review request outlives the person (SET NULL);
+  // their work logs outlive them too, so issue totals stay right. Timers, daily updates and edit
+  // history are theirs and go with them or stay as history.
+  reviewsAsked      Review[]      @relation("ReviewReviewer")
+  blockersRaised    Blocker[]     @relation("BlockerRaisedBy")
+  blockersResolved  Blocker[]     @relation("BlockerResolvedBy")
+  workLogs          WorkLog[]     @relation("WorkLogMember")
+  workLogEdits      WorkLogEdit[] @relation("WorkLogEditor")
+  timers            Timer[]
+  dailyUpdates      DailyUpdate[]
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -398,12 +411,14 @@ model Project {
   /// Only workspace owners and admins can turn it on.
   allowDoneWithOpenChildren Boolean @default(false) @map("allow_done_with_open_children")
   /// Phase 7. When false, work skips In Review: nothing moves into it and the approval check is off.
-  /// Only workspace owners and admins can change it.
-  /// DEFAULT IS FALSE UNTIL PHASE 9. Nothing can write an approval before the review screens
-  /// exist, so Done would be unreachable. Phase 9 flips both defaults back to true in a new migration.
-  reviewRequired            Boolean @default(false) @map("review_required")
-  /// Phase 7. When false, work skips Testing. Same default note as reviewRequired.
-  testingRequired           Boolean @default(false) @map("testing_required")
+  /// Only workspace owners and admins can change it. New projects start with it on (Phase 9);
+  /// projects that existed before Phase 9 keep the value they had.
+  reviewRequired            Boolean @default(true) @map("review_required")
+  /// Phase 7. When false, work skips Testing. Same default as reviewRequired.
+  testingRequired           Boolean @default(true) @map("testing_required")
+  /// Phase 9. When false (the default) nobody approves their own work. Only workspace owners and
+  /// admins can change it, and every change is written to the audit log.
+  allowSelfApproval         Boolean @default(false) @map("allow_self_approval")
   archivedAt     DateTime?         @map("archived_at")
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
@@ -631,6 +646,13 @@ model Issue {
   reactions     Reaction[]
   subscriptions IssueSubscription[]
   attachments   Attachment[]
+
+  // Phase 9
+  blockers         Blocker[]          @relation("BlockerIssue")
+  blockingFor      Blocker[]          @relation("BlockerBlockingIssue")
+  workLogs         WorkLog[]
+  timers           Timer[]
+  dailyUpdateLinks DailyUpdateIssue[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -867,12 +889,14 @@ model IssueStatusHistory {
 enum ReviewDecision {
   approved
   changes_requested
+  /// Phase 9: not a decision but a request. Somebody asked for a review. Entries are only added.
+  requested
 }
 
-/// THE approval record. This is the only table for review decisions: Phase 9 extends it (reviewer,
-/// requested reviewers, review rounds) with new migrations and must not create a second one.
-/// Phase 9 adds the screens that write it. Phase 7 reads it: when a project requires review,
-/// Done needs an approval newer than the last time the work went back to In Progress.
+/// THE approval record. This is the only table for review decisions: Phase 9 extends it with new
+/// migrations (requests, the person asked, self-approval) and must not create a second one.
+/// One row is one entry in the issue's review history. Phase 7 reads it: when a project requires
+/// review, Done needs an approval newer than the last time the work went back to In Progress.
 model Review {
   id             String         @id @default(uuid()) @db.Char(36)
   organizationId String         @map("organization_id") @db.Char(36)
@@ -881,12 +905,22 @@ model Review {
   decidedById    String?        @map("decided_by_id") @db.Char(36)
   comment        String?        @db.VarChar(1000)
   createdAt      DateTime       @default(now()) @map("created_at")
+  /// Phase 9. On a `requested` entry: the member who was asked. Null when nobody in particular was.
+  reviewerId     String?        @map("reviewer_id") @db.Char(36)
+  /// Phase 9. On a `requested` entry: the user who asked.
+  requestedById  String?        @map("requested_by_id") @db.Char(36)
+  /// Phase 9. An approval by the person who did the work, allowed by the project's setting.
+  selfApproved   Boolean        @default(false) @map("self_approved")
 
-  issue        Issue        @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
-  decidedBy    User?        @relation("ReviewDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  issue        Issue               @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  decidedBy    User?               @relation("ReviewDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  requestedBy  User?               @relation("ReviewRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  reviewer     OrganizationMember? @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, issueId, createdAt])
   @@index([decidedById])
+  @@index([reviewerId])
+  @@index([requestedById])
   @@map("reviews")
 }
 
@@ -1161,4 +1195,153 @@ model TimeOffEntry {
   @@index([organizationId, status, startDate])
   @@index([approverId])
   @@map("time_off_entries")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 9: accountability and time
+// ---------------------------------------------------------------------------------------------
+
+/// A blocker is a row, never a status. An issue is blocked while it has an open blocker.
+model Blocker {
+  id              String    @id @default(uuid()) @db.Char(36)
+  organizationId  String    @map("organization_id") @db.Char(36)
+  issueId         String    @map("issue_id") @db.Char(36)
+  reason          String    @db.VarChar(1000)
+  raisedById      String?   @map("raised_by_id") @db.Char(36)
+  raisedAt        DateTime  @default(now()) @map("raised_at")
+  /// Optional link to the issue that is in the way. Single column, SET NULL: the service checks the tenant.
+  blockingIssueId String?   @map("blocking_issue_id") @db.Char(36)
+  resolvedById    String?   @map("resolved_by_id") @db.Char(36)
+  resolvedAt      DateTime? @map("resolved_at")
+  resolutionNote  String?   @map("resolution_note") @db.VarChar(1000)
+
+  issue         Issue               @relation("BlockerIssue", fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  raisedBy      OrganizationMember? @relation("BlockerRaisedBy", fields: [raisedById], references: [id], onDelete: SetNull)
+  resolvedBy    OrganizationMember? @relation("BlockerResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  blockingIssue Issue?              @relation("BlockerBlockingIssue", fields: [blockingIssueId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, issueId, resolvedAt])
+  @@index([organizationId, resolvedAt, raisedAt])
+  @@index([raisedById])
+  @@index([resolvedById])
+  @@index([blockingIssueId])
+  @@map("blockers")
+}
+
+enum WorkLogSource {
+  manual
+  timer
+}
+
+enum WorkLogEditAction {
+  edited
+  confirmed
+  deleted
+}
+
+/// Time a person spent on an issue. It never changes the estimate. `deletedAt` is a soft delete,
+/// so the history stays whole.
+model WorkLog {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String        @map("organization_id") @db.Char(36)
+  issueId        String        @map("issue_id") @db.Char(36)
+  /// Null once the person left the workspace; the time still counts on the issue.
+  memberId       String?       @map("member_id") @db.Char(36)
+  workDate       DateTime      @map("work_date") @db.Date
+  minutes        Int
+  note           String?       @db.VarChar(500)
+  source         WorkLogSource @default(manual)
+  /// A timer was stopped by the worker. The person should check the time.
+  needsReview    Boolean       @default(false) @map("needs_review")
+  deletedAt      DateTime?     @map("deleted_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  issue  Issue               @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  member OrganizationMember? @relation("WorkLogMember", fields: [memberId], references: [id], onDelete: SetNull)
+  edits  WorkLogEdit[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, issueId, workDate])
+  @@index([organizationId, memberId, workDate])
+  @@index([memberId])
+  @@index([memberId, needsReview])
+  @@map("work_logs")
+}
+
+/// Append-only history of a work log: what it held BEFORE each change, who changed it and when.
+model WorkLogEdit {
+  id               String            @id @default(uuid()) @db.Char(36)
+  organizationId   String            @map("organization_id") @db.Char(36)
+  workLogId        String            @map("work_log_id") @db.Char(36)
+  editorId         String?           @map("editor_id") @db.Char(36)
+  action           WorkLogEditAction
+  previousWorkDate DateTime          @map("previous_work_date") @db.Date
+  previousMinutes  Int               @map("previous_minutes")
+  previousNote     String?           @map("previous_note") @db.VarChar(500)
+  reason           String?           @db.VarChar(280)
+  /// True when an admin changed somebody else's entry.
+  correction       Boolean           @default(false)
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  workLog WorkLog             @relation(fields: [organizationId, workLogId], references: [organizationId, id], onDelete: Cascade)
+  editor  OrganizationMember? @relation("WorkLogEditor", fields: [editorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, workLogId, createdAt])
+  @@index([editorId])
+  @@map("work_log_edits")
+}
+
+/// A RUNNING timer. Stopping deletes the row and creates a work log. The unique key on member_id
+/// is what guarantees one running timer per person, even for two simultaneous requests.
+model Timer {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  issueId        String   @map("issue_id") @db.Char(36)
+  startedAt      DateTime @default(now()) @map("started_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  issue  Issue              @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([memberId])
+  @@index([organizationId, memberId])
+  @@index([organizationId, issueId])
+  @@index([startedAt])
+  @@map("timers")
+}
+
+/// One per person per day. Editable on its own day (the organization's time zone).
+model DailyUpdate {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  updateDate     DateTime @map("update_date") @db.Date
+  done           String?  @db.VarChar(2000)
+  next           String?  @db.VarChar(2000)
+  blocked        String?  @db.VarChar(2000)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  member OrganizationMember  @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  issues DailyUpdateIssue[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, memberId, updateDate])
+  @@index([organizationId, updateDate])
+  @@map("daily_updates")
+}
+
+model DailyUpdateIssue {
+  organizationId String @map("organization_id") @db.Char(36)
+  dailyUpdateId  String @map("daily_update_id") @db.Char(36)
+  issueId        String @map("issue_id") @db.Char(36)
+
+  dailyUpdate DailyUpdate @relation(fields: [organizationId, dailyUpdateId], references: [organizationId, id], onDelete: Cascade)
+  issue       Issue       @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([dailyUpdateId, issueId])
+  @@index([organizationId, dailyUpdateId])
+  @@index([organizationId, issueId])
+  @@map("daily_update_issues")
 }

@@ -220,6 +220,15 @@ export const ACTIVITY_ACTIONS = {
   'time_off.approved': 'Approved time off',
   'time_off.rejected': 'Rejected time off',
   'time_off.cancelled': 'Cancelled time off',
+  // Phase 9
+  'review.requested': 'Asked for a review',
+  'review.approved': 'Approved work',
+  'review.changes_requested': 'Asked for changes',
+  'project.self_approval_changed': 'Changed whether people may approve their own work',
+  'blocker.raised': 'Raised a blocker',
+  'blocker.resolved': 'Resolved a blocker',
+  'work_log.corrected': 'Corrected someone else’s time entry',
+  'timer.autostopped': 'A forgotten timer was stopped',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

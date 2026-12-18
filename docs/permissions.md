@@ -116,3 +116,19 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 
 Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
 
+
+## Phase 9 permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `reviews.request` | all | all | all | all | all | - |
+| `blockers.view` | all | all | all | all | all | all |
+| `blockers.raise` | all | all | all | all | all | - |
+| `blockers.resolve` | all | all | own | own | own | - |
+| `worklogs.log` (own time only) | self | self | self | self | self | - |
+| `worklogs.correct` (someone else's, with a reason) | all | all | - | - | - | - |
+| `timesheets.view` | all | all | own project | own team | self | - |
+| `daily_updates.write` | self | self | self | self | self | - |
+| `daily_updates.view` | all | all | team | team | team | - |
+
+Deciding a review uses `work.approve` plus the rules in decisions.md (nobody approves their own work unless the project allows it; an employee only when named reviewer). Everything is also filtered by project visibility: private-project issues never appear in dashboards, timesheets or feeds for non-members.

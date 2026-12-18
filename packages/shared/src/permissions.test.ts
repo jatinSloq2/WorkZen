@@ -262,6 +262,79 @@ const table: Record<string, Record<Role, string>> = {
     employee: '-',
     viewer: '-',
   },
+  // Phase 9
+  'reviews.request': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+    viewer: '-',
+  },
+  'blockers.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+    viewer: 'all',
+  },
+  'blockers.raise': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+    viewer: '-',
+  },
+  'blockers.resolve': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'own',
+    team_lead: 'own',
+    employee: 'own',
+    viewer: '-',
+  },
+  'worklogs.log': {
+    owner: 'self',
+    admin: 'self',
+    manager: 'self',
+    team_lead: 'self',
+    employee: 'self',
+    viewer: '-',
+  },
+  'worklogs.correct': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'timesheets.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'project',
+    team_lead: 'team',
+    employee: 'self',
+    viewer: '-',
+  },
+  'daily_updates.write': {
+    owner: 'self',
+    admin: 'self',
+    manager: 'self',
+    team_lead: 'self',
+    employee: 'self',
+    viewer: '-',
+  },
+  'daily_updates.view': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'team',
+    team_lead: 'team',
+    employee: 'team',
+    viewer: '-',
+  },
 };
 
 describe('permission matrix', () => {
@@ -285,6 +358,35 @@ describe('permission matrix', () => {
 
   it('has an entry for every permission in the test table', () => {
     for (const key of Object.keys(table)) expect(key in PERMISSIONS).toBe(true);
+  });
+});
+
+describe('Phase 9 permissions', () => {
+  it('lets only owners and admins correct somebody else\'s time', () => {
+    expect(ROLES.filter((r) => can(r, 'worklogs.correct'))).toEqual(['owner', 'admin']);
+  });
+
+  it('never lets a viewer log time, raise a blocker, ask for a review or write an update', () => {
+    for (const p of [
+      'worklogs.log',
+      'blockers.raise',
+      'blockers.resolve',
+      'reviews.request',
+      'daily_updates.write',
+    ] as const) {
+      expect(can('viewer', p)).toBe(false);
+    }
+  });
+
+  it('keeps the timesheet reach in line with the workload reach', () => {
+    for (const role of ROLES) {
+      expect(scopeFor(role, 'timesheets.view')).toBe(scopeFor(role, 'workload.view'));
+    }
+  });
+
+  it('keeps approval with owners, admins, managers, team leads and named reviewers', () => {
+    expect(scopeFor('employee', 'work.approve')).toBe('reviewer');
+    expect(can('viewer', 'work.approve')).toBe(false);
   });
 });
 

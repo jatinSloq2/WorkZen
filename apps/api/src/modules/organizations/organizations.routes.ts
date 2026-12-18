@@ -28,6 +28,13 @@ import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
 import { createTimeOffRouter } from '../time-off/time-off.routes';
 import { createWorkloadRouter } from '../workload/workload.routes';
+// Phase 9
+import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
+import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
+import { createReviewsRouter } from '../reviews/reviews.routes';
+import { createTimersRouter } from '../timers/timers.routes';
+import { createTimesheetsRouter } from '../timesheets/timesheets.routes';
+import { createIssueWorkLogsRouter, createWorkLogsRouter } from '../work-logs/work-logs.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
@@ -118,6 +125,17 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/holidays', createHolidaysRouter());
   org.use('/time-off', createTimeOffRouter());
   org.use('/workload', createWorkloadRouter());
+
+  // Phase 9: accountability and time. Own block, appended at the end so merging with the
+  // notifications branch is easy.
+  org.use('/issues/:issueRef/reviews', createReviewsRouter());
+  org.use('/issues/:issueRef/blockers', createIssueBlockersRouter());
+  org.use('/issues/:issueRef/work-logs', createIssueWorkLogsRouter());
+  org.use('/blockers', createBlockersRouter());
+  org.use('/work-logs', createWorkLogsRouter());
+  org.use('/timer', createTimersRouter());
+  org.use('/timesheets', createTimesheetsRouter());
+  org.use('/daily-updates', createDailyUpdatesRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

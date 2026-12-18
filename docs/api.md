@@ -291,3 +291,17 @@ Each person has `scheduledHours`, `holidayHours`, `leaveHours`, `availableHours`
 Who is in `people`: owner and admin everyone who can hold work; a manager themselves and the people in projects they own, manage or belong to; a team lead themselves and the people in teams they lead; an employee only themselves. Viewers get 403. `teams` is filled only for owner, admin (all teams) and team lead (their teams), because a team total is shown only to someone who sees every member. Issues are limited to what the caller may see, so a private project's issues never appear to someone outside it (`partialView` says so).
 
 An issue being assigned that has open children adds no hours: `assign-check` answers `counts: false, reason: 'has_open_children'`. `assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.
+
+## Phase 9 accountability and time
+
+All under `/organizations/:orgId`. Cross-organization and private-project access answers 404.
+
+- `GET /issues/:ref/reviews` panel (state, access, history); `POST /issues/:ref/reviews/submit` `{reviewerIds?, comment?}`; `POST /issues/:ref/reviews/decision` `{decision: approved|changes_requested, comment}` (comment required for changes).
+- `GET /issues/:ref/blockers`; `POST /issues/:ref/blockers` `{reason, blockingIssueId?}`; `POST /issues/:ref/blockers/:id/resolve` `{note}`.
+- `GET /blockers/summary?groupBy=project|person&...filters`; `GET /blockers?...filters` (paged drill-down).
+- `GET|POST /issues/:ref/work-logs`; `GET /work-logs/:id/history`; `PATCH /work-logs/:id` (`reason` for an admin correction, `confirm` to confirm a flagged log); `DELETE /work-logs/:id`.
+- `GET /timer`; `POST /timer` `{issueId}` (409 `TIMER_RUNNING` if one runs); `POST /timer/stop`; `DELETE /timer` (discard).
+- `GET /timesheets?memberId=&week=` weekly grid.
+- `GET|PUT /daily-updates/me?date=`; `GET /daily-updates?date=&teamId=` feed.
+- `PATCH /projects/:id` accepts `allowSelfApproval` (owner/admin only).
+Events: see the Phase 9 section of decisions.md.

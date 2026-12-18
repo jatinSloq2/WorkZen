@@ -27,8 +27,9 @@ type Issue = { id: string; key: string; status: { id: string; category: string }
 type Cat = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'testing' | 'done';
 
 /**
- * Review and testing default to OFF until Phase 9, so rule tests turn them on first. The default
- * itself is tested in "new projects" below.
+ * Review and testing default to ON for new projects (Phase 9). The helper still sets them
+ * explicitly so rule tests do not depend on the default. The default itself is tested in "new
+ * projects" below; pass `stages = false` to keep what the API created.
  */
 async function project(s: S, key = 'WEB', extra: object = {}, stages = true) {
   const res = await s.owner
@@ -73,14 +74,18 @@ const historyOf = (issueId: string) =>
   });
 
 describe('new projects', () => {
-  it('start with review and testing off until Phase 9', async () => {
+  it('start with review and testing on (Phase 9 default)', async () => {
     const s = await setup();
-    const p = await project(s, 'OFF', {}, false);
+    const p = await project(s, 'ONN', {}, false);
     const row = await prisma.project.findUniqueOrThrow({ where: { id: p.id } });
-    expect(row).toMatchObject({ reviewRequired: false, testingRequired: false });
-    // So Done is reachable without any approval: In Progress goes straight to Done.
+    expect(row).toMatchObject({ reviewRequired: true, testingRequired: true });
+    // So In Progress goes to In Review, not straight to Done.
     const i = await issue(s, p.id);
-    await walk(s, i.id, ['todo', 'in_progress', 'done']);
+    await walk(s, i.id, ['todo', 'in_progress']);
+    const ids = await statusIds(s);
+    const res = await move(s, i.id, ids.done);
+    expect(res.status).toBe(409);
+    await move(s, i.id, ids.in_review).expect(200);
   });
 });
 

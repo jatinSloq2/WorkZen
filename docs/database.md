@@ -151,7 +151,7 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 
 - `workflow_transitions` (organization_id, workflow_id, from_status_id, to_status_id, requires_reason): the allowed moves, unique per (workflow, from, to). Composite keys to `workflows` and `issue_statuses`.
 - `issue_status_history`: append-only; `from_status_id` is null on the first row of an issue; `actor_id` is a user (set null if the user goes); `reason` up to 500 characters. Cascades with the issue; statuses are protected.
-- `reviews`: the approval record (`decision` approved or changes_requested). Phase 7 reads it, Phase 9 writes it.
+- `reviews`: the review record (`decision` requested, approved or changes_requested; Phase 9 added `reviewer_id`, `requested_by_id`, `self_approved`). Phase 7 reads it, Phase 9 writes it.
 - `outbox_events`: transactional outbox for notifications (`type`, `payload`, `processed_at`).
 - `projects.review_required` and `projects.testing_required` (default true).
 
@@ -185,3 +185,13 @@ Deleting an organization cascades to projects and everything in them, but **issu
 ## Planned (from project.md)
 
 Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).
+
+## Phase 9: accountability and time
+
+All tables carry `organization_id` and composite keys to their issue; optional person links are single-column `SET NULL`.
+
+- `reviews` (extended): see above. `projects` gained `allow_self_approval` (default false); `review_required` and `testing_required` now default true for new projects only.
+- `blockers`: `issue_id`, optional `blocking_issue_id`, `reason`, raised by/at, resolved by/at and `resolution_note`. Open means `resolved_at IS NULL`; the blocked flag is derived.
+- `work_logs`: `member_id` (SET NULL), `issue_id`, `work_date` (workspace day), `minutes`, `note`, `source` (manual or timer), `needs_review`, `deleted_at`. `work_log_edits`: append-only previous values with `action` (edited, confirmed, deleted) and `correction`.
+- `timers`: only running timers; `UNIQUE(member_id)` allows one per person.
+- `daily_updates`: unique per member and day; `daily_update_issues` links the issues.

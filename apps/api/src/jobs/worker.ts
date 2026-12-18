@@ -7,6 +7,7 @@ import { createRedis } from '../lib/redis';
 import { purgeExpiredAuthRecords, purgeTrashedIssues } from './cleanup';
 import { handleOutboxEvent, sweepOutbox } from './outbox';
 import { QUEUE_NAMES, type EmailJob } from './queues';
+import { autoStopTimers } from './timers';
 
 const transport = nodemailer.createTransport({
   host: env.SMTP_HOST,
@@ -43,6 +44,8 @@ async function main() {
   await maintenanceQueue.upsertJobScheduler('purge-auth-records', { every: 24 * 60 * 60 * 1000 });
   await maintenanceQueue.upsertJobScheduler('purge-trash', { every: 24 * 60 * 60 * 1000 });
   await maintenanceQueue.upsertJobScheduler('sweep-outbox', { every: 60 * 1000 });
+  // Phase 9: stop forgotten timers (running for more than 12 hours).
+  await maintenanceQueue.upsertJobScheduler('autostop-timers', { every: 5 * 60 * 1000 });
   const maintenanceWorker = new Worker(
     QUEUE_NAMES.maintenance,
     async (job) => {
@@ -55,6 +58,10 @@ async function main() {
       }
       if (job.name === 'purge-trash') {
         logger.info(await purgeTrashedIssues(), 'Purged issues left in the trash');
+      }
+      if (job.name === 'autostop-timers') {
+        const { stopped } = await autoStopTimers();
+        if (stopped > 0) logger.info({ stopped }, 'Auto-stopped forgotten timers');
       }
     },
     { connection: createRedis() },

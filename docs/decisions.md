@@ -77,7 +77,7 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Outbox instead of queueing inside the transaction.** Redis cannot join a database transaction. The row commits with the change; the queue is told afterwards; a sweep covers a missed hand-off.
 - **One workflow per workspace for now.** The builder arrives in Phase 19. Moving or cloning issues between projects relies on that.
 
-- **Review and testing are off by default until Phase 9.** Review on without any way to approve would make Done unreachable. Phase 9 flips the default back.
+- **Review and testing default to ON for new projects (flipped in Phase 9).** Phase 7 had them off because Done would be unreachable without a way to approve; Phase 9 adds that, and migration `20270402000000_stages_default_on` changes only the column defaults. Existing projects were NOT changed: they keep their current values (off, from `20261220000100_stages_default_off`) and owners/admins/managers can switch them on in project settings.
 - **The board is a view, the server is the rule.** Any drop is accepted by the screen; the server refuses invalid moves and the card returns. Drag and drop is native HTML5 (no library); the Move menu and keyboard cover touch and screen readers.
 - **Swimlanes group, they do not assign.** Dropping a card in another lane only changes its status.
 - **Quick create only in Backlog and To Do**, the only statuses an issue can start in.
@@ -243,3 +243,38 @@ If `pnpm db:migrate` reports drift and lists migrations that are in the database
 - **Workspace routes live under `/w/<slug>`** so they never collide with `/login`, `/profile` and friends.
 - **Native `<select>`** for roles, time zones and filters: accessible everywhere and keyboard friendly, styled to match inputs.
 - **Not-yet-built navigation is shown greyed out**, not hidden, so the target structure from DESIGN.md is visible while building. One constant turns it off.
+
+## Phase 9: accountability and time
+
+**What was built.** Reviews (submit, approve, request changes, history), blockers (raise, resolve, dashboard), work logs with an append-only edit trail, one-running-timer-per-person timers with a worker auto-stop, weekly timesheets, daily updates with a team feed, and the web screens for all of them. Time tracking is for accuracy only: no screen or endpoint ranks, scores or compares people; groups are alphabetical and counts are plain text.
+
+**Migrations (in order).** `20270401000000_review_flow`, `20270402000000_stages_default_on`, `20270403000000_blockers`, `20270404000000_work_logs_timers`, `20270405000000_daily_updates`.
+
+**Choices.**
+- **Reviews extend the Phase 7 `reviews` table.** New decision value `requested` (a request entry) and columns `reviewer_id` (member, SET NULL), `requested_by_id` (user, SET NULL), `self_approved`. No second table.
+- **Decisions are allowed while the issue is In Review or Testing.** Approval goes through `applyTransition` like every status change. `applyTransition` got one additive optional fifth argument, `options.within(tx)`, so review rows and events commit in the same transaction as the move. Nothing else about it changed.
+- **Own work** is the assignee or whoever requested the review. Nobody approves it unless the project setting `allow_self_approval` is on (default off; only owners/admins can change it; audited as `project.self_approval_changed`; self approvals are marked `self_approved`). Changes requested on own work is allowed.
+- **Who may decide:** owner/admin; manager in their project; team lead for their team; employee only if named reviewer (pending request's reviewer, else the issue reviewer).
+- **Stale approval:** an approval not newer than the last entry into In Progress does not count for Done.
+- **Submitting** when review is off is refused (409 `REVIEW_NOT_REQUIRED`); submitting while already In Review records only the request.
+- **Blockers:** forward moves refused while any blocker is open (`hasOpenBlocker`), backward allowed. Resolution needs a note. The blocked flag is derived, never stored. Dashboard groups by project or by person (assignee of the blocked issue), alphabetically, with age; private-project blockers are invisible to non-members; archived projects are excluded unless filtered by project.
+- **Work logs:** own-only create/edit; soft delete (`deleted_at`); every change is stored in `work_log_edits` with the previous values; only owners/admins correct someone else's log, with a reason, audited `work_log.corrected`. No logging on archived projects, merged issues or for viewers; max 24h per day; no future dates. Never changes the estimate. `member_id` is SET NULL so time outlives the person.
+- **Timers:** table holds only running timers, `UNIQUE(member_id)` enforces one per person; a second start gets 409 `TIMER_RUNNING`. Stop deletes the row and creates a log booked on the START day in the workspace timezone (minutes rounded, min 1, capped at 720 and flagged if over 12h). A bare number typed as a duration means hours.
+- **Auto-stop:** worker job `autostop-timers` every 5 minutes stops timers older than 12h, books exactly 720 minutes, flags the log `needs_review`, audits and emits `timer.autostopped`. The owner of the log fixes it; fixing clears the flag (an admin correction does not).
+- **Timesheets:** weekly per person in the workspace timezone; hours per day and per issue; totals only. `partialView` depends on role, not on data. Own time on issues the person cannot see is one issue-less row; other people's is left out.
+- **Daily updates:** one per person per day, editable that day. Readable by the author or by a teammate (shares a team; owners/admins any) who can see EVERY linked issue; no "who is missing" lists.
+
+**Event contract** (written to `outbox_events` in the same transaction; payload has `organizationId`, `issueId`, `actorId` = member id, plus): `review.requested {reviewerIds}`, `review.approved {reviewId}`, `review.changes_requested {reviewId}`, `blocker.raised {blockerId}`, `blocker.resolved {blockerId}`, `timer.autostopped {memberId, workLogId}` (`actorId` null). Note Phase 7 events use `actorUserId`; Phase 9 follows the brief's `actorId`. Names are in `packages/shared/src/accountability.ts`.
+
+**Reuse later.** `emit(tx, orgId, event)` in `accountability.events.ts`; `visibleIssueIds` / `timeReach` in `accountability.access.ts`; `applyTransition(..., options.within)`; `hasOpenBlocker`; shared pure calcs in `time-tracking.ts` (`weekOf`, `workDateOf`, `elapsedMinutes`, `autoStopOutcome`, `buildGrid`).
+
+**Known gaps.**
+- Board cards do not show the blocked flag (the board was off limits); the server still refuses forward moves.
+- The issue timeline does not list review or blocker events (they are in the activity log).
+- A blocker is not resolved automatically when its blocking issue is done.
+- Stopping a timer on a project archived since still records the time.
+- `jobs/outbox.ts` was not touched: it marks any event processed. Phase 8B must handle the new types.
+- No picker for the blocking issue on the raise form; daily update issues are typed as keys.
+- Nothing in Phase 9 was type-checked, linted or run (no dependencies installed in the build environment).
+
+**Merge-conflict risks (Phase 8B branch).** `organizations.routes.ts` (own block at the end), `jobs/worker.ts`, `permissions.ts` and its test, `organizations.ts` ACTIVITY_ACTIONS, `packages/shared/src/index.ts`, `schema.prisma` (User/Member/Issue back-relations), `issues.service.ts` (`applyTransition`), `projects.service.ts`, `audit.service.ts` resource type union, `nav.ts`, `topbar.tsx`, `issue-screen.tsx`.

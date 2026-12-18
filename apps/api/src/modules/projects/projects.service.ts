@@ -90,6 +90,7 @@ function toSummary(
     allowDoneWithOpenChildren: row.allowDoneWithOpenChildren,
     reviewRequired: row.reviewRequired,
     testingRequired: row.testingRequired,
+    allowSelfApproval: row.allowSelfApproval,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -325,6 +326,12 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
   if (stageChange && !access.canChangeOwner) {
     throw forbidden('Only owners and admins can turn the review or testing stage on or off');
   }
+  // Phase 9: letting people approve their own work weakens accountability too.
+  const selfApprovalChange =
+    input.allowSelfApproval !== undefined && input.allowSelfApproval !== row.allowSelfApproval;
+  if (selfApprovalChange && !access.canChangeOwner) {
+    throw forbidden('Only owners and admins can change whether people may approve their own work');
+  }
   if (input.ownerId !== undefined && input.ownerId !== row.ownerId) {
     await resolveRunner(organization.id, input.ownerId, 'ownerId');
   }
@@ -408,6 +415,7 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
     input.testingRequired !== undefined && input.testingRequired !== row.testingRequired,
     'testing stage',
   );
+  set('allowSelfApproval', input.allowSelfApproval, selfApprovalChange, 'self-approval');
   set(
     'ownerId',
     input.ownerId,
@@ -432,6 +440,21 @@ export async function update(ctx: OrgContext, projectId: string, input: UpdatePr
         resourceId: row.id,
         metadata: { key: row.key, name: input.name ?? row.name, fields: changes },
       });
+      if (selfApprovalChange) {
+        await audit.record(tx, {
+          organizationId: organization.id,
+          actorId: user.id,
+          action: 'project.self_approval_changed',
+          resourceType: 'project',
+          resourceId: row.id,
+          metadata: {
+            key: row.key,
+            name: input.name ?? row.name,
+            from: row.allowSelfApproval,
+            to: input.allowSelfApproval,
+          },
+        });
+      }
     });
   }
   return get(ctx, row.id);

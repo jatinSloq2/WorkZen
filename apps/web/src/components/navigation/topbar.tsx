@@ -37,6 +37,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useMe, useSignOut } from '@/features/auth/hooks';
 import { workspacePath } from '@/features/navigation/nav';
 import { useWorkspaceActions } from '@/features/workspace/actions';
+import { TimerIndicator } from '@/features/accountability/timer-indicator';
 import { Breadcrumbs } from './breadcrumbs';
 import { useCommandPalette } from './command-palette';
 
@@ -167,6 +168,8 @@ export function Topbar({
       >
         <Search className="size-5" aria-hidden />
       </Button>
+
+      {org && can(org.role, 'worklogs.log') && <TimerIndicator organization={org} />}
 
       <CreateMenu org={org} />
 
