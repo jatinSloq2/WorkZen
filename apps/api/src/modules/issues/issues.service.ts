@@ -46,6 +46,7 @@ import * as projectsRepo from '../projects/projects.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
 import { leadsATeamWith } from '../teams/teams.repository';
 import { capacityNote } from '../workload/workload.service';
+import { createIssueWithin } from './issues.create';
 import * as repo from './issues.repository';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -591,79 +592,28 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
   const fieldValues = await customFields.prepare(ctx, project.id, input.customFields);
   customFields.assertRequiredOnCreate(fieldValues);
 
-  const outboxIds: string[] = []; // Phase 8B: assignment event, relayed after the commit
-  const id = await prisma.$transaction(async (tx) => {
-    const number = await repo.nextIssueNumber(project.id, tx);
-    const row = await repo.createIssue(
-      {
-        organizationId: organization.id,
-        projectId: project.id,
-        number,
-        typeId: type.id,
-        statusId: status.id,
-        parentId: input.parentId ?? null,
-        title: input.title,
-        description: input.description ?? null,
-        priority: input.priority,
-        assigneeId: assignee?.id ?? null,
-        reviewerId: reviewer?.id ?? null,
-        reporterId: membership.id,
-        startDate: toDate(input.startDate),
-        dueDate: toDate(input.dueDate),
-        estimateHours: input.estimateHours ?? null,
-      },
-      tx,
-    );
-    await repo.replaceLabels(organization.id, row.id, labelIds, tx);
-    await customFields.save(tx, organization.id, row.id, fieldValues);
-    // The starting point of the status history: no "from", just where the issue began.
-    await workflowsRepo.insertHistory(
-      {
-        organizationId: organization.id,
-        issueId: row.id,
-        fromStatusId: null,
-        toStatusId: status.id,
-        actorId: user.id,
-      },
-      tx,
-    );
-    const key = issueKey(project.key, number);
-    await audit.record(tx, {
+  const created = await prisma.$transaction((tx) =>
+    createIssueWithin(tx, {
       organizationId: organization.id,
-      actorId: user.id,
-      action: 'issue.created',
-      resourceType: 'issue',
-      resourceId: row.id,
-      metadata: { key, title: row.title, project: project.name, parent: input.parentId ?? null },
-    });
-    if (assignee) {
-      await audit.record(tx, {
-        organizationId: organization.id,
-        actorId: user.id,
-        action: 'issue.assigned',
-        resourceType: 'issue',
-        resourceId: row.id,
-        metadata: {
-          key,
-          title: row.title,
-          from: null,
-          to: { id: assignee.id, name: assignee.user.name },
-        },
-      });
-      outboxIds.push(
-        ...(await notify.recordAssigned(tx, {
-          organizationId: organization.id,
-          issueId: row.id,
-          actorId: membership.id,
-          fromId: null,
-          toId: assignee.id,
-        })),
-      );
-    }
-    return row.id;
-  });
-  await notify.relayEvents(outboxIds);
-  return get(ctx, id);
+      actor: { userId: user.id, memberId: membership.id },
+      project,
+      typeId: type.id,
+      statusId: status.id,
+      parentId: input.parentId ?? null,
+      title: input.title,
+      description: input.description ?? null,
+      priority: input.priority,
+      startDate: toDate(input.startDate),
+      dueDate: toDate(input.dueDate),
+      estimateHours: input.estimateHours ?? null,
+      assignee,
+      reviewerId: reviewer?.id ?? null,
+      labelIds,
+      customValues: fieldValues,
+    }),
+  );
+  await notify.relayEvents(created.outboxIds); // Phase 8B: assignment event, after the commit
+  return get(ctx, created.id);
 }
 
 export async function update(ctx: OrgContext, ref: string, input: UpdateIssueInput) {

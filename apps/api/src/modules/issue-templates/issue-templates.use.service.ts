@@ -14,7 +14,6 @@ import {
   descriptionText,
   expandVariables,
   isEpicType,
-  issueKey,
   issueTitleSchema,
   shiftDate,
   templateVariables,
@@ -22,9 +21,9 @@ import {
 import { AppError, fieldError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
-import * as audit from '../audit/audit.service';
 import * as customFields from '../custom-fields/custom-fields.service';
 import * as customFieldsRepo from '../custom-fields/custom-fields.repository';
+import { createIssueWithin } from '../issues/issues.create';
 import * as issuesRepo from '../issues/issues.repository';
 import {
   archivedError,
@@ -36,7 +35,6 @@ import * as notify from '../notifications/notifications.events';
 import { findMembership } from '../organizations/organizations.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
 import * as projectsRepo from '../projects/projects.repository';
-import * as workflowsRepo from '../workflows/workflows.repository';
 import * as repo from './issue-templates.repository';
 import { templateNotFound, treeOf } from './issue-templates.service';
 
@@ -114,11 +112,10 @@ const rawIsEmpty = (v: unknown) =>
  * visible and not archived, the person must be allowed to create issues, an assignee must be
  * assignable, labels and custom fields must be valid, required custom fields must be filled.
  *
- * The existing `issues.service.create` opens its own transaction and reads parents through the
- * shared client, so it cannot join a transaction or see a parent that is not committed yet. This
- * function therefore repeats its write steps with the same repository calls, in the same order,
- * inside the transaction it controls (see docs/decisions.md, Phase 12A-1). tests/issue-templates
- * compares its rows with the ones POST /issues writes.
+ * `issues.service.create` opens its own transaction, so it cannot join this one. Each issue is
+ * therefore written by `createIssueWithin(tx, ...)`, the one write path that create uses too (see
+ * docs/decisions.md, "Create-issue refactor"). This function only plans and checks.
+ * tests/issue-templates compares its rows with the ones POST /issues writes.
  *
  * With `tx`, everything runs in the caller's transaction and the caller relays `outboxIds` after
  * the commit. Without it, the function opens, commits and relays by itself.
@@ -299,90 +296,39 @@ export async function createIssuesFromTemplate(
     );
   }
 
-  // ----- Write: parents before children, one number each, all in one transaction.
+  // ----- Write: parents before children, one number each, all in one transaction. Every issue is
+  // written by createIssueWithin, the one write path, so a child sees its uncommitted parent.
   const outboxIds: string[] = [];
   const write = async (w: Db): Promise<CreatedIssueDto[]> => {
     const created: { id: string; key: string }[] = [];
     const out: CreatedIssueDto[] = [];
     for (const [index, plan] of planned.entries()) {
       const parent = plan.parentIndex === null ? null : created[plan.parentIndex]!;
-      const number = await issuesRepo.nextIssueNumber(project.id, w);
-      const row = await issuesRepo.createIssue(
-        {
-          organizationId: organization.id,
-          projectId: project.id,
-          number,
-          typeId: plan.typeId,
-          statusId: status.id,
-          parentId: parent?.id ?? null,
-          title: plan.title,
-          description: plan.description,
-          priority: plan.priority,
-          assigneeId: index === 0 ? (assignee?.id ?? null) : null,
-          reviewerId: null,
-          reporterId: membership.id,
-          startDate: null,
-          dueDate: plan.dueDate,
-          estimateHours: plan.estimateHours,
-        },
-        w,
-      );
-      await issuesRepo.replaceLabels(organization.id, row.id, plan.labelIds, w);
-      await customFields.save(w, organization.id, row.id, plan.values);
-      await workflowsRepo.insertHistory(
-        {
-          organizationId: organization.id,
-          issueId: row.id,
-          fromStatusId: null,
-          toStatusId: status.id,
-          actorId: user.id,
-        },
-        w,
-      );
-      const key = issueKey(project.key, number);
-      await audit.record(w, {
+      const issue = await createIssueWithin(w, {
         organizationId: organization.id,
-        actorId: user.id,
-        action: 'issue.created',
-        resourceType: 'issue',
-        resourceId: row.id,
-        metadata: {
-          key,
-          title: row.title,
-          project: project.name,
-          parent: parent?.id ?? null,
-          template: template.id,
-        },
+        actor: { userId: user.id, memberId: membership.id },
+        project,
+        typeId: plan.typeId,
+        statusId: status.id,
+        parentId: parent?.id ?? null,
+        title: plan.title,
+        description: plan.description,
+        priority: plan.priority,
+        startDate: null,
+        dueDate: plan.dueDate,
+        estimateHours: plan.estimateHours,
+        assignee: index === 0 ? assignee : null,
+        reviewerId: null,
+        labelIds: plan.labelIds,
+        customValues: plan.values,
+        source: { template: template.id },
       });
-      if (index === 0 && assignee) {
-        await audit.record(w, {
-          organizationId: organization.id,
-          actorId: user.id,
-          action: 'issue.assigned',
-          resourceType: 'issue',
-          resourceId: row.id,
-          metadata: {
-            key,
-            title: row.title,
-            from: null,
-            to: { id: assignee.id, name: assignee.user.name },
-          },
-        });
-        outboxIds.push(
-          ...(await notify.recordAssigned(w, {
-            organizationId: organization.id,
-            issueId: row.id,
-            actorId: membership.id,
-            fromId: null,
-            toId: assignee.id,
-          })),
-        );
-      }
-      created.push({ id: row.id, key });
+      outboxIds.push(...issue.outboxIds);
+      created.push({ id: issue.id, key: issue.key });
       out.push({
-        id: row.id,
-        key,
-        title: row.title,
+        id: issue.id,
+        key: issue.key,
+        title: issue.title,
         parentKey: parent?.key ?? null,
         level: plan.level,
       });

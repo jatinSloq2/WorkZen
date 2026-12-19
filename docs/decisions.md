@@ -571,3 +571,90 @@ pnpm --filter @work/api exec vitest run tests/issue-filter.compiler.test.ts test
 ```
 
 To check the indexes by hand: `SHOW INDEX FROM issues WHERE Index_type = 'FULLTEXT';` should list `issues_title_idx` and `issues_description_idx`.
+
+## Create-issue refactor
+
+Refactor only: no feature, no migration, no endpoint, no change in behaviour. One function now writes a new issue.
+
+### What `issues.service.create` did before, in order
+
+Before the transaction (reads and checks, with the shared client):
+
+1. Permission `issues.create`: checked by the route (`requirePermission('issues.create')`), before `create` runs. Body validation (`createIssueSchema`) runs before that.
+2. `resolveType`: the given type, else the first type by position; 422 `typeId` when none.
+3. `assertEpicOnTop`: an epic cannot have a parent (422 `EPIC_CANNOT_HAVE_PARENT`).
+4. Parent, when `parentId` is given (`resolveParent`): visible to the caller (404 `ISSUE_NOT_FOUND`), not merged (409), in the given project (422), hierarchy depth within `MAX_HIERARCHY_DEPTH` (422 `HIERARCHY_TOO_DEEP`), fewer than `MAX_SUBTASKS` children (409 `SUBTASK_LIMIT`). The project is then the parent's project.
+5. Project visibility (`visibleProjectsTo`, 404 `PROJECT_NOT_FOUND`) and not archived (409 `PROJECT_ARCHIVED`).
+6. Status: the default workflow's statuses (500 `ISSUE_SETUP_MISSING` when none), the given one or the first (422), and its category must be Backlog or To Do (422).
+7. Assignee (`resolveAssignee`): the `issues.assign` scope (403), a member of the workspace who can create issues and can see the project (422), then the scope rules (self, team lead, project).
+8. Reviewer (`resolveReviewer`): a member who has `work.approve` and can see the project (422).
+9. Labels (`resolveLabels`): all must belong to the workspace (422).
+10. Custom fields: `customFields.prepare` (fields that apply to the project) and `assertRequiredOnCreate` (422 `CUSTOM_FIELD_REQUIRED`).
+
+Inside ONE transaction (this is what `createIssueWithin` does now, in the same order):
+
+1. `nextIssueNumber`: `UPDATE projects SET issue_counter = issue_counter + 1`, then read it. The update takes the row lock on the project, so concurrent creates queue up and numbers have no gaps; the lock is held until the commit.
+2. The issue row (`createIssue`), reporter = the acting member.
+3. Label links (`replaceLabels`).
+4. Custom field values (`customFields.save`).
+5. The status history starting point: `fromStatusId` null, `toStatusId` the new status, actor = the user.
+6. Audit entry `issue.created` (metadata: `key`, `title`, `project`, `parent`).
+7. With an assignee: audit entry `issue.assigned`, then the assignment outbox event (`recordAssigned`). It is the only outbox event a create writes.
+
+After the commit: `relayEvents(outboxIds)`, then `get(ctx, id)` builds the response.
+
+### What the template module repeated
+
+`createIssuesFromTemplate` did its own checks and planning (membership, `issues.create`, project, template scope, variables, per-node type, labels, custom values with inheritance from the first issue) and then copied write steps 1 to 7 for every issue in its own transaction. Differences it had on purpose: the audit entry also holds `template`, reviewer and start date are empty, only the first issue gets the assignee, and the parent is a row of the same uncommitted transaction (so it could not use `resolveParent`; depth is checked by tree level instead).
+
+### What changed
+
+- New file `apps/api/src/modules/issues/issues.create.ts` with `createIssueWithin` (steps 1 to 7 above, moved as they were).
+- `issues.service.create` still does checks 2 to 10, opens one transaction, calls `createIssueWithin`, relays the outbox ids and returns `get(ctx, id)`. Errors, messages, response and the order of side effects are the same.
+- `createIssuesFromTemplate` still plans and checks as before and calls `createIssueWithin` for the root and every subtask inside its single transaction (its own or the caller's). Its public signature is unchanged. The audit entry carries `template` through `source`.
+- No permission check moved. `createIssueWithin` does none; its callers do, as before.
+
+### The function
+
+```ts
+createIssueWithin(tx: Prisma.TransactionClient, params: CreateIssueWithinParams): Promise<CreatedIssue>
+
+CreateIssueWithinParams = {
+  organizationId: string;
+  actor: { userId: string; memberId: string };      // user: history and audit; member: reporter and events
+  project: { id: string; key: string; name: string };
+  typeId: string;
+  statusId: string;                                 // a starting status, checked by the caller
+  parentId: string | null;                          // may be a row created earlier in the same tx
+  title: string; description: string | null;
+  priority: IssuePriority;
+  startDate: Date | null; dueDate: Date | null; estimateHours: number | null;
+  assignee: { id: string; user: { name: string } } | null;
+  reviewerId: string | null;
+  labelIds: string[];
+  customValues: customFields.PreparedValues;        // from customFields.prepare
+  source?: Record<string, string | number | boolean | null>; // extra keys for the issue.created entry
+}
+CreatedIssue = { id: string; key: string; number: number; title: string; outboxIds: string[] }
+```
+
+It never opens a transaction. It trusts its parameters: the caller must already have checked permission, visibility, the parent, the status, the assignee, the reviewer, the labels and the required custom fields. The caller calls `relayEvents(outboxIds)` after ITS transaction commits.
+
+**Rule: any feature that creates issues in bulk or on a schedule calls `createIssueWithin`; nobody repeats its steps.** Recurring tasks and CSV import use it inside their own transaction and relay the outbox ids afterwards.
+
+### Choices and known gaps
+
+- Resolving and checking stays outside `createIssueWithin` because most of it reads through the shared client and cannot see an uncommitted parent. That also means a bulk caller must do its own checks. The parent's depth and child limit are checked before the transaction in `create` and by tree level in the template; a future bulk caller must check them too.
+- **Clone is a second place that writes new issues** and was not changed (`issues.transfer.service.ts`, `clone`). It copies a subtree with its own numbering and history steps, copies custom values with `copyValues` and writes no `issue.created` entry (it writes `issue.cloned`), so routing it through `createIssueWithin` would change its rows and needs its own decision. Move only renumbers existing issues and creates none. Until clone is moved, "exactly one place" is true for create, the template and everything built after this; clone is the remaining copy.
+- An outbox event exists only for issues with an assignee, as in `create` before. "An outbox row for each issue" is therefore tested for assigned issues.
+- A `Phase 12A-1` section is mentioned in older comments and in the task brief but this file has none; nothing here depended on it.
+- Type check, lint and the tests could not be run (no dependencies installed and installs were not allowed).
+
+### Commands to run
+
+```
+pnpm -r typecheck
+pnpm lint
+pnpm --filter @work/api exec vitest run tests/issue-create-within.test.ts tests/issues.test.ts tests/issue-ops.test.ts tests/hierarchy.test.ts tests/workflow.test.ts tests/custom-fields.test.ts tests/notifications.test.ts tests/issue-templates.test.ts
+pnpm --filter @work/api test
+```
