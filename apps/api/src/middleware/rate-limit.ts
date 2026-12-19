@@ -88,6 +88,13 @@ export function createLimiters(settings: RateLimitSettings) {
       limit: 3,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
+    // Phase 12B-1: a few issue exports an hour per person. An export is a long read.
+    issueExport: make({
+      name: 'issue-export',
+      windowMs: HOUR,
+      limit: 5,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
   };
 }
 

@@ -220,3 +220,7 @@ All tables carry `organization_id` and composite keys to their issue; optional p
 ## Phase 13B: two-factor resets
 
 Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.
+
+## Phase 12B-1: issue export
+
+No tables, columns or migrations. The export reads `issues` (and their type, status, people, labels, parent and custom field values) in keyset batches ordered by `(created_at, id)`, which the primary key and the existing `organization_id` indexes serve. `issues.exported` entries go into `activity_logs`.

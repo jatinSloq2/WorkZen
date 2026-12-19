@@ -158,3 +158,7 @@ Deciding a review uses `work.approve` plus the rules in decisions.md (nobody app
 | `members.reset_2fa` | all | all | - | - | - | - |
 
 Both also check the target: nobody acts on themselves, an admin cannot act on an admin or the owner, only the owner can offboard an admin, and the owner cannot be offboarded. Another workspace's member is a `404`.
+
+## Phase 12B-1 permissions
+
+No new permission. `GET /organizations/:orgId/exports/issues` needs `members.view`, the same permission as reading the issue list, so every role may export what it can see (viewers included). What a person sees is decided per row by the issue visibility rule, never by the route. The "Assignee email" column follows `members.manage` (owner and admin), as emails do everywhere else. The route is rate limited to five exports an hour per person.

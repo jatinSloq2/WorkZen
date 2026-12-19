@@ -31,6 +31,7 @@ import { createWorkloadRouter } from '../workload/workload.routes';
 import { createNotificationsRouter } from '../notifications/notifications.routes';
 import { createOffboardingRouter } from '../offboarding/offboarding.routes';
 import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
+import { createIssueExportRouter } from '../issue-export/issue-export.routes';
 import { createAuditRouter } from '../audit/audit.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
@@ -149,6 +150,9 @@ export function createOrganizationsRouter(limit: Limiters) {
   // Phase 13B
   org.use('/members', createOffboardingRouter());
   org.use('/members', createTwoFactorResetRouter());
+
+  // Phase 12B-1: CSV export of issues. Not under /issues, where /:issueRef would take it.
+  org.use('/exports/issues', createIssueExportRouter(limit));
 
   r.use('/:orgId', requireOrgMember, org);
   return r;
