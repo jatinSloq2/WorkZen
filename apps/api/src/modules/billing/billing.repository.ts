@@ -105,9 +105,22 @@ export const listPayments = async (
   return { rows, total };
 };
 
-/** Inserts a payment. The same provider payment and status twice is stored once. */
-export const insertPayment = (data: Prisma.PaymentUncheckedCreateInput, db: Db) =>
-  db.payment.createMany({ data: [data], skipDuplicates: true });
+const MAX_INT32 = 2_147_483_647;
+
+/**
+ * Inserts a payment. The same provider payment and status twice is stored once.
+ *
+ * skipDuplicates makes this INSERT IGNORE, and MySQL then turns an out-of-range value into a
+ * silently clamped one instead of an error. So the amount is checked here: a bad amount must fail
+ * the whole event (rolled back, answered 500, retried) and never be stored as a wrong number.
+ */
+export const insertPayment = (data: Prisma.PaymentUncheckedCreateInput, db: Db) => {
+  const amount = data.amountPaise;
+  if (!Number.isInteger(amount) || amount < 0 || amount > MAX_INT32) {
+    throw new Error('Payment amount is not a valid amount in paise');
+  }
+  return db.payment.createMany({ data: [data], skipDuplicates: true });
+};
 
 // ---------- Webhook events ----------
 

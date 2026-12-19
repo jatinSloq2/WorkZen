@@ -136,7 +136,9 @@ export async function overview(ctx: OrgContext): Promise<OverviewDto> {
     repo.countMembers(organization.id),
     repo.countMembersByRole(organization.id),
     can(role, 'members.manage') ? countOpenInvitations(organization.id, new Date()) : null,
-    can(role, 'audit.read') ? audit.list(organization.id, { page: 1, pageSize: 8 }) : null,
+    can(role, 'audit.read')
+      ? audit.list(organization.id, { page: 1, pageSize: 8 }, organization.timezone)
+      : null,
     prisma.team.count({ where: { organizationId: organization.id } }),
     prisma.teamMember.count({
       where: { organizationId: organization.id, memberId: membership.id },

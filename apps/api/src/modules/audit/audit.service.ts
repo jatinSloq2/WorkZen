@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import type { ActivityAction, ActivityDto, ActivityListQuery } from '@work/shared';
+import { dayRangeInZone, type ActivityAction, type ActivityDto, type AuditListQuery } from '@work/shared';
 import { pageOf, skipTake } from '../../lib/pagination';
 import * as repo from './audit.repository';
 
@@ -76,10 +76,11 @@ export const toActivityDto = (row: Row): ActivityDto => ({
   createdAt: row.createdAt.toISOString(),
 });
 
-export async function list(organizationId: string, query: ActivityListQuery) {
+export async function list(organizationId: string, query: AuditListQuery, timezone: string) {
+  const { start, end } = dayRangeInZone(query, timezone);
   const { rows, total } = await repo.listActivity(
     organizationId,
-    { action: query.action },
+    { action: query.action, actorId: query.actorId, resourceType: query.resourceType, start, end },
     skipTake(query.page, query.pageSize),
   );
   return pageOf(rows.map(toActivityDto), total, query.page, query.pageSize);

@@ -1346,7 +1346,7 @@ model Notification {
   issue         Issue?                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
   project       Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   actor         OrganizationMember?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
-  subjectMember OrganizationMember?    @relation("NotificationSubject", fields: [subjectMemberId], references: [id], onDelete: SetNull)
+  subject       OrganizationMember?    @relation("NotificationSubject", fields: [subjectMemberId], references: [id], onDelete: SetNull)
   digestRun     NotificationDigestRun? @relation(fields: [digestRunId], references: [id], onDelete: SetNull)
   deliveries    NotificationDelivery[]
 

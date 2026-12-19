@@ -6,6 +6,21 @@ const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 const optionalSecret = (min: number) =>
   z.preprocess((v) => (v === '' ? undefined : v), z.string().min(min).optional());
 
+/**
+ * The two-factor encryption key: 32 bytes, written as 64 hex characters or as base64 (what
+ * scripts/ensure-env.mjs generates). Missing in .env is allowed only outside production; the
+ * two-factor features then cannot encrypt anything and fail when used.
+ */
+const encryptionKey = z.string().transform((value, ctx) => {
+  const v = value.trim();
+  const key = /^[0-9a-fA-F]{64}$/.test(v) ? Buffer.from(v, 'hex') : Buffer.from(v, 'base64');
+  if (key.length !== 32) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must be 32 bytes, as 64 hex characters or base64' });
+    return z.NEVER;
+  }
+  return key;
+});
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -43,6 +58,9 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   // MinIO and most self-hosted stores need path-style URLs. AWS S3 works with either.
   S3_FORCE_PATH_STYLE: bool.default('true'),
+
+  // Phase 13A: encrypts authenticator secrets and keys the recovery-code hash. Required.
+  TWO_FACTOR_ENCRYPTION_KEY: encryptionKey,
 
   // Phase 15: billing. With BILLING_PROVIDER=none (the default) the app runs on the Free plan and
   // the billing actions that need a provider answer 503. An empty value counts as unset.

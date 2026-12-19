@@ -21,6 +21,17 @@ export async function resetDatabase() {
   outboxJobs.length = 0;
 }
 
+/**
+ * Like resetDatabase, but keeps the accounts and their sessions. Suites that sign the same people
+ * in once (beforeAll) call this between tests, so every test still gets fresh workspaces, and
+ * everything that hangs off a workspace (members, issues, billing, notifications) goes with them.
+ */
+export async function resetKeepingUsers() {
+  await prisma.issue.deleteMany();
+  await prisma.organization.deleteMany();
+  outboxJobs.length = 0;
+}
+
 /** A supertest agent that sends the Origin header a browser would. */
 export function client(testApp = app) {
   const agent = request.agent(testApp);
