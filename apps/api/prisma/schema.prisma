@@ -32,6 +32,10 @@ model User {
   // Phase 7
   statusChanges       IssueStatusHistory[] @relation("StatusHistoryActor")
   reviewsDecided      Review[]             @relation("ReviewDecider")
+  // Phase 13A: two-factor authentication
+  twoFactorSecret     TwoFactorSecret?
+  recoveryCodes       RecoveryCode[]
+  twoFactorChallenges TwoFactorChallenge[]
 
   @@map("users")
 }
@@ -104,6 +108,8 @@ model Organization {
   timezone  String   @default("UTC") @db.VarChar(64)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+  // Phase 13A: null keeps audit entries forever
+  auditRetentionDays Int? @map("audit_retention_days")
 
   members      OrganizationMember[]
   invitations  Invitation[]
@@ -178,6 +184,14 @@ model OrganizationMember {
   // Phase 10: leave this person asked for, and leave they decided.
   timeOffEntries   TimeOffEntry[] @relation("TimeOffMember")
   timeOffDecisions TimeOffEntry[] @relation("TimeOffApprover")
+
+  // Phase 8B: notifications
+  notifications            Notification[]                @relation("NotificationRecipient")
+  notificationsActed       Notification[]                @relation("NotificationActor")
+  notificationsAbout       Notification[]                @relation("NotificationSubject")
+  notificationPreference   NotificationPreference?
+  notificationUnsubscribes NotificationUnsubscribeToken[]
+  notificationDigestRuns   NotificationDigestRun[]
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -420,6 +434,8 @@ model Project {
   milestones   Milestone[]
   issues       Issue[]
   customFieldLinks CustomFieldProject[]
+  // Phase 8B
+  notifications Notification[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -635,6 +651,8 @@ model Issue {
   reactions     Reaction[]
   subscriptions IssueSubscription[]
   attachments   Attachment[]
+  // Phase 8B
+  notifications Notification[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -1285,4 +1303,185 @@ model WebhookEvent {
   @@unique([provider, providerEventId])
   @@index([processedAt])
   @@map("webhook_events")
+}
+
+// Phase 8B: notifications. A row per person per event; dedupe_key makes fan-out safe to repeat.
+enum NotificationDigest {
+  off
+  daily
+  weekly
+}
+
+enum DigestFrequency {
+  daily
+  weekly
+}
+
+enum DeliveryStatus {
+  pending
+  sending
+  sent
+  dead
+  skipped
+}
+
+model Notification {
+  id              String    @id @default(uuid()) @db.Char(36)
+  organizationId  String    @map("organization_id") @db.Char(36)
+  memberId        String    @map("member_id") @db.Char(36)
+  kind            String    @db.VarChar(32)
+  issueId         String?   @map("issue_id") @db.Char(36)
+  projectId       String?   @map("project_id") @db.Char(36)
+  actorId         String?   @map("actor_id") @db.Char(36)
+  subjectMemberId String?   @map("subject_member_id") @db.Char(36)
+  data            Json?
+  dedupeKey       String    @map("dedupe_key") @db.VarChar(96)
+  inApp           Boolean   @default(true) @map("in_app")
+  byEmail         Boolean   @default(false) @map("by_email")
+  readAt          DateTime? @map("read_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  digestRunId     String?   @map("digest_run_id") @db.Char(36)
+
+  member        OrganizationMember     @relation("NotificationRecipient", fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  issue         Issue?                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  project       Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  actor         OrganizationMember?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  subjectMember OrganizationMember?    @relation("NotificationSubject", fields: [subjectMemberId], references: [id], onDelete: SetNull)
+  digestRun     NotificationDigestRun? @relation(fields: [digestRunId], references: [id], onDelete: SetNull)
+  deliveries    NotificationDelivery[]
+
+  @@unique([organizationId, id])
+  @@unique([memberId, dedupeKey])
+  @@index([memberId, readAt, createdAt])
+  @@index([organizationId, memberId])
+  @@index([organizationId, issueId])
+  @@index([organizationId, projectId])
+  @@index([actorId])
+  @@index([subjectMemberId])
+  @@index([digestRunId])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  memberId       String             @map("member_id") @db.Char(36)
+  kinds          Json?
+  quietEnabled   Boolean            @default(false) @map("quiet_enabled")
+  quietStart     String             @default("22:00") @map("quiet_start") @db.VarChar(5)
+  quietEnd       String             @default("07:00") @map("quiet_end") @db.VarChar(5)
+  timezone       String             @default("UTC") @db.VarChar(64)
+  digest         NotificationDigest @default(off)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, memberId])
+  @@index([digest])
+  @@map("notification_preferences")
+}
+
+model NotificationDelivery {
+  id             String         @id @default(uuid()) @db.Char(36)
+  organizationId String         @map("organization_id") @db.Char(36)
+  notificationId String         @unique @map("notification_id") @db.Char(36)
+  status         DeliveryStatus @default(pending)
+  attempts       Int            @default(0)
+  lastError      String?        @map("last_error") @db.VarChar(255)
+  sentAt         DateTime?      @map("sent_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  notification Notification @relation(fields: [organizationId, notificationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, notificationId])
+  @@index([status, createdAt])
+  @@map("notification_deliveries")
+}
+
+model NotificationUnsubscribeToken {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  memberId       String    @map("member_id") @db.Char(36)
+  target         String    @db.VarChar(32)
+  tokenHash      String    @unique @map("token_hash") @db.Char(64)
+  expiresAt      DateTime  @map("expires_at")
+  usedAt         DateTime? @map("used_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, memberId])
+  @@index([expiresAt])
+  @@map("notification_unsubscribe_tokens")
+}
+
+model NotificationDigestRun {
+  id             String          @id @default(uuid()) @db.Char(36)
+  organizationId String          @map("organization_id") @db.Char(36)
+  memberId       String          @map("member_id") @db.Char(36)
+  frequency      DigestFrequency
+  periodKey      String          @map("period_key") @db.VarChar(16)
+  status         DeliveryStatus  @default(pending)
+  itemCount      Int             @default(0) @map("item_count")
+  attempts       Int             @default(0)
+  lastError      String?         @map("last_error") @db.VarChar(255)
+  sentAt         DateTime?       @map("sent_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  member        OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@unique([memberId, frequency, periodKey])
+  @@index([organizationId, memberId])
+  @@index([status, createdAt])
+  @@map("notification_digest_runs")
+}
+
+// Phase 13A: two-factor authentication. These belong to a person, so they link to users.
+model TwoFactorSecret {
+  id              String    @id @default(uuid()) @db.Char(36)
+  userId          String    @unique @map("user_id") @db.Char(36)
+  secretEncrypted String    @map("secret_encrypted") @db.VarChar(255)
+  confirmedAt     DateTime? @map("confirmed_at")
+  lastUsedStep    Int?      @map("last_used_step")
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  lockedUntil     DateTime? @map("locked_until")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factor_secrets")
+}
+
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  codeHash  String    @map("code_hash") @db.Char(64)
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("recovery_codes")
+}
+
+model TwoFactorChallenge {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("two_factor_challenges")
 }

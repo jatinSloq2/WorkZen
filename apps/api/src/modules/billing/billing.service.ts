@@ -9,7 +9,7 @@ import {
   type PaymentListQuery,
   type PlanCode,
   type PlanDto,
-  type SubscriptionDto,
+  type OrganizationSubscriptionDto,
   type UsageDto,
 } from '@work/shared';
 import { env } from '../../config/env';
@@ -44,7 +44,7 @@ export const toPlanDto = (p: Plan): PlanDto => ({
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-const toSubscriptionDto = (s: SubscriptionRow): SubscriptionDto => ({
+const toSubscriptionDto = (s: SubscriptionRow): OrganizationSubscriptionDto => ({
   status: s.status,
   plan: toPlanDto(s.plan),
   currentPeriodStart: iso(s.currentPeriodStart),

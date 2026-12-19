@@ -22,12 +22,12 @@ export type LimitInput = {
 };
 
 /** A new date `days` days after `from`. Plain 24-hour days in UTC, so daylight saving never shifts it. */
-export const addDays = (from: Date, days: number): Date =>
+export const addBillingDays = (from: Date, days: number): Date =>
   new Date(from.getTime() + days * DAY_MS);
 
 /** The end of the grace period that starts when a payment fails. */
 export const graceEndsAt = (failedAt: Date, graceDays: number = DEFAULT_GRACE_DAYS): Date =>
-  addDays(failedAt, graceDays);
+  addBillingDays(failedAt, graceDays);
 
 /**
  * True once the paid plan no longer applies: the subscription was canceled, a scheduled

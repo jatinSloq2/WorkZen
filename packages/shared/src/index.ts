@@ -17,3 +17,6 @@ export * from './workflow';
 // Phase 15
 export * from './billing';
 export * from './billing-rules';
+// Phases 8B and 13A: these were missing from the package root
+export * from './notifications';
+export * from './security';

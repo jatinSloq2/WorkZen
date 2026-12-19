@@ -3,7 +3,7 @@ import request from 'supertest';
 import { prisma } from '../src/lib/prisma';
 import { useBillingForTests } from '../src/modules/billing/providers';
 import { FakeBillingProvider } from './fake-billing';
-import { app, client } from './helpers';
+import { app, type client } from './helpers';
 
 type Client = ReturnType<typeof client>;
 
@@ -44,7 +44,7 @@ export async function startCheckout(owner: Client, orgId: string, planCode = 'st
 }
 
 /** Pays a pending checkout through a signed webhook, so the plan becomes active. */
-export async function payCheckout(
+export function payCheckout(
   providerSubscriptionId: string,
   at = new Date(),
   periodDays = 30,

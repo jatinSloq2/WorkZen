@@ -32,7 +32,7 @@ export type PlanDto = {
   position: number;
 };
 
-export type SubscriptionDto = {
+export type OrganizationSubscriptionDto = {
   status: BillingStatus;
   plan: PlanDto;
   currentPeriodStart: string | null;
@@ -60,7 +60,7 @@ export type UsageDto = {
 export type BillingOverviewDto = {
   /** False when no payment provider is set up. The workspace still runs on its plan. */
   configured: boolean;
-  subscription: SubscriptionDto;
+  subscription: OrganizationSubscriptionDto;
   usage: UsageDto;
   state: BillingState;
   graceDays: number;

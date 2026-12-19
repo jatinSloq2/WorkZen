@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GRACE_DAYS,
-  addDays,
+  addBillingDays,
   billingState,
   canAddMember,
   effectiveLimit,
@@ -91,8 +91,8 @@ describe('member counting', () => {
 
 describe('grace dates', () => {
   it('adds whole 24-hour days', () => {
-    expect(addDays(now, 1).toISOString()).toBe('2027-07-16T12:00:00.000Z');
-    expect(addDays(now, 0).getTime()).toBe(now.getTime());
+    expect(addBillingDays(now, 1).toISOString()).toBe('2027-07-16T12:00:00.000Z');
+    expect(addBillingDays(now, 0).getTime()).toBe(now.getTime());
   });
 
   it('defaults to seven days and honours a different setting', () => {
