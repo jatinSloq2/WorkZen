@@ -245,6 +245,8 @@ export const ACTIVITY_ACTIONS = {
   'security.two_factor_reset_requested': 'Asked for a two-factor reset',
   'security.two_factor_reset_cancelled': 'Cancelled a two-factor reset',
   'security.two_factor_reset_applied': 'Two-factor authentication was reset',
+  // Phase 12B-1
+  'issues.exported': 'Exported issues to CSV',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

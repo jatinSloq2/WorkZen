@@ -377,3 +377,15 @@ Events: see the Phase 9 section of decisions.md.
 - `POST` same path starts a reset (201, `{ reset }`). 409 `RESET_PENDING` / `TWO_FACTOR_NOT_ENABLED`, 403 `RESET_SELF`/`FORBIDDEN`.
 - `DELETE` same path cancels the waiting reset (404 `NO_PENDING_RESET` if none).
 - `POST /api/v1/two-factor-resets/cancel` `{ token }` is public (rate limited); 400 `INVALID_TOKEN` for an unknown or used token. Tokens and hashes are never returned.
+
+## Phase 12B-1: issue export (CSV)
+
+`GET /organizations/:orgId/exports/issues` downloads the issues the caller may see. Any member who can read issues (every role, viewers included). At most five an hour per person (`429 RATE_LIMITED` after that). A stranger gets 404.
+
+Query: the issue list's filters, with the same meaning: `q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf` (repeated). No `page`, `pageSize`, `sort` or `order`; any other parameter is 422. A `projectId` the caller cannot open is 404. Without `projectId`, issues of archived projects are left out, as in the list. Trashed and merged-away issues are never included.
+
+Response: `200 text/csv; charset=utf-8`, an attachment named `issues-<workspace>[-<PROJECT>]-<date>.csv`, streamed, UTF-8 with a byte-order mark, rows ordered by creation time then id, at most 100,000 rows. Headers: `X-Export-Rows`, `X-Export-Total`, `X-Export-Truncated` (`true` when the cap cut the file; the last line of the file then reads `Export truncated: only the first N of M issues are included...`).
+
+Columns, in order: `Key`, `Project` (name), `Type`, `Title`, `Status`, `Priority`, `Assignee`, `Assignee email` (only for owners and admins; absent for everyone else), `Reporter`, `Reviewer`, `Labels` (comma separated), `Parent` (key), `Start date`, `Due date` (both `YYYY-MM-DD`), `Estimate (hours)`, `Created (UTC)`, `Updated (UTC)` (ISO 8601), `Description` (plain text), then one column per custom field that applies to what is exported and that the caller may see, named like the field (a field named like a fixed column is written "Name (custom field)"). A former member shows as an empty name.
+
+Every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe so a spreadsheet shows it as text. Each export is logged as `issues.exported` (row count and filters, never the content).

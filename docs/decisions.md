@@ -435,3 +435,43 @@ Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding 
 ### Merge-conflict risks
 
 `schema.prisma` (back-relations on User, Organization, OrganizationMember; model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `organizations.routes.ts`, `jobs/worker.ts`, `config/env.ts`, `middleware/rate-limit.ts`, `app.ts`, `two-factor.service.ts` (one call after sign-in), `issues.service.ts` (`writeAssignment`), `members.service.ts` (`remove` takes an optional transaction), `members-tab.tsx`, `members/api.ts`, `middleware.ts`, `.env.example`. Migrations must sort after `20270502000000` and use `202708xx`.
+
+## Phase 12B-1: CSV export of issues
+
+### What was built
+
+- `GET /organizations/:orgId/exports/issues` streams the issues the caller may see as one CSV file, for the whole workspace or one project (`projectId`). No migration, no new table, no new package, no new environment variable.
+- New module `modules/issue-export` (routes, controller, service, repository). The CSV writer is the audit export's `lib/csv.ts` (`csvRow` and `csvCell`); no second writer. The streaming pattern (headers first, batches, backpressure, destroy on failure) follows `audit.export.ts`.
+- Web: a new component `features/issues/export-csv-button.tsx`, mounted with one added line (plus its import) in `issues/issues-screen.tsx` and in the Issues tab of `projects/[projectId]/project-screen.tsx`.
+
+### Choices
+
+- **Path.** `/exports/issues`, not `/issues/export`: the issues router has `/:issueRef`, which would take "export" for an issue reference, and the new route block has to be appended at the end of the organization routes.
+- **Parameters.** `issueExportQuerySchema` is `issueListQuerySchema.pick(...).strict()`: the list's own filters (`q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf`) with the same meaning, and no paging or sorting. Strict means a parameter the export does not apply (for example one added to the list later) answers 422 instead of being silently ignored, so a file is never wider than the filter the person set.
+- **The where clause is duplicated, on purpose.** The list builds its filter inline in `issues.service.list`, which another branch is changing and this change must not edit. `issue-export.service.ts` (`whereFor`) repeats it using the shared pieces: `visibleTo` (so a private project's issues never leak), `mergedIntoId: null`, archived projects only when asked for by id, `customFields.filtersFor`, `parseIssueKey`. **When the 11A branch lands, replace `whereFor` with the list's builder (extract it from `issues.service.list`) and widen the pick.** A test pins today's behaviour.
+- **Order and batches.** `(created_at, id)` ascending, keyset paging in batches of 1,000. `created_at` never changes, so an edit during the export cannot move a row across a batch boundary (no row dropped or repeated), and ties are broken by id. A row created after the export began is left out (`created_at <= start`), so the count taken first stays exact. Rows trashed, merged or moved mid-export simply drop out of later batches.
+- **Cap.** 100,000 rows (`ISSUE_EXPORT_MAX_ROWS`, lowerable in tests through `exportLimits`). When more match, headers `X-Export-Truncated: true`, `X-Export-Rows`, `X-Export-Total`, and a last line in the file (`Export truncated: only the first N of M issues are included...`), like the audit export. A UTF-8 byte-order mark starts the file.
+- **Failures.** Everything that can fail on input (unknown or private project, bad custom-field filter) is checked before the first byte, so it is an ordinary error response; the audit entry is written only after that. A failure after the headers destroys the connection, so a half file never looks complete.
+- **Visibility.** Same as the list: not deleted, project visible to the caller. A `projectId` the caller cannot open is 404, like a project that does not exist. Viewers have `members.view` and so may export what they see; there is no new permission.
+- **Emails.** The "Assignee email" column exists only for people who may manage members (`members.manage`: owner and admin). For everyone else the column is absent (not empty), and reporter and reviewer are names only for everyone.
+- **Custom fields.** One column per live field that applies to what is exported, named like the field, taken from `customFields.list` / `listForProject` (so a field that applies only to private projects the caller cannot open gets no column, and its name is not in the file). A field named like a fixed column becomes "Name (custom field)". Values are the same labels the list shows (option labels, person names, Yes/No, ISO dates).
+- **Description** is plain text. It is a text column today; if it ever holds a rich-text document it is flattened with `plainText`. Long descriptions are written in full (a spreadsheet may cut a cell at 32,767 characters; losing data silently in an export meant for leaving seemed worse).
+- **Formula safety.** Every cell, header cells included, goes through `csvCell`: a cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe. Side effect: a text that starts with `-` shows with the apostrophe. Estimate hours are never negative.
+- **Rate limit.** `issueExport`, 5 an hour per person (`middleware/rate-limit.ts`), after validation and the permission check.
+- **Audit.** `issues.exported` with `rows`, `total`, `truncated` and `filters` (the parameters that were set); never titles or other content. Written before streaming starts, like the audit export.
+- **The web button exports the full set** (the workspace, or the project on a project page). The list's filters live inside `IssueList` state, which is the area another agent is editing, so they are not sent; the button says "List filters are not applied". The API accepts the filters, so a later change can pass them.
+
+### Known gaps
+
+- Type check, lint and the tests were not run when this was written (no dependencies installed in the build environment).
+- A very large export holds one batch (1,000 rows plus their custom-field values) in memory at a time, not the whole file; its rate and the database load were not measured.
+- Custom-field columns for the whole workspace include fields of archived projects.
+- No scheduled or emailed export; it is a direct download.
+
+### Merge-conflict risks
+
+- `apps/api/src/modules/organizations/organizations.routes.ts`: one import and one `org.use('/exports/issues', ...)` block at the end.
+- `apps/api/src/middleware/rate-limit.ts`: one limiter at the end of the list.
+- `packages/shared/src/index.ts` and `organizations.ts` (`ACTIVITY_ACTIONS`): appended lines.
+- `apps/web/.../issues/issues-screen.tsx` and `.../projects/[projectId]/project-screen.tsx`: one import and one `<ExportCsvButton />` line each.
+- Phase 11A: `issueListQuerySchema` and the list filter. See "The where clause is duplicated" above; if the schema stops being a plain object, `issueExportQuerySchema.pick` must be rewritten.

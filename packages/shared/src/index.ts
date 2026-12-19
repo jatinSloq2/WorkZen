@@ -25,3 +25,6 @@ export * from './notifications';
 export * from './security';
 export * from './offboarding';
 export * from './two-factor-reset';
+
+// Phase 12B-1: CSV export of issues
+export * from './issue-export';
