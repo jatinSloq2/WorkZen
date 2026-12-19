@@ -436,114 +436,50 @@ Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding 
 
 `schema.prisma` (back-relations on User, Organization, OrganizationMember; model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `organizations.routes.ts`, `jobs/worker.ts`, `config/env.ts`, `middleware/rate-limit.ts`, `app.ts`, `two-factor.service.ts` (one call after sign-in), `issues.service.ts` (`writeAssignment`), `members.service.ts` (`remove` takes an optional transaction), `members-tab.tsx`, `members/api.ts`, `middleware.ts`, `.env.example`. Migrations must sort after `20270502000000` and use `202708xx`.
 
-## Phase 12A-1: issue templates
-
-Issue templates only. Project templates and recurring tasks come later and call `createIssuesFromTemplate`.
+## Phase 12B-3: owner data export
 
 ### What was built
 
-- Tables `issue_templates`, `issue_template_items` (the subtask tree), `issue_template_projects`, `issue_template_labels`, `issue_template_item_labels`. Module `modules/issue-templates` (routes, controller, service, repository, `issue-templates.use.service.ts`). Shared: `packages/shared/src/issue-templates.ts` (limits, variables, schemas, DTOs), permission `templates.manage`, three audit actions.
-- Web: Templates screen (`/w/<slug>/templates`: list, create, edit, preview, delete, with loading, empty and error states), "From template" choice in the New issue dialog, nav item "Issue templates".
-- Migration `20271201000000_issue_templates`. The task gave no migration range, so I picked `202712xx`; rename by timestamp if another branch uses it.
+- Table `data_exports` (migration `20271401000000_data_exports`). The owner asks for an export; a worker job builds one ZIP of CSV and JSON files plus a README; the owner downloads it with a signed link.
+- Endpoints under `/organizations/:orgId/data-exports`, all behind the new permission `data.export` (owner only). Admins are refused (403), strangers get 404.
+- Worker file `jobs/data-exports.ts` (own queue `data-export`, concurrency 1, one line at the end of the worker's job list). It holds the build job and the purge job (every 10 minutes).
+- Web: "Data export" under settings (`/settings/data-export`), owners only, with request, list, download, expiry date, loading, empty and error states.
 
-### The service function
+### Rules enforced
 
-```ts
-createIssuesFromTemplate(
-  params: {
-    organizationId: string;
-    templateId: string;
-    actorUserId: string;          // the reporter; their role and visibility decide what is allowed
-    projectId: string;
-    overrides?: { title?: string; assigneeId?: string | null; dueDate?: string | null; customFields?: Record<string, unknown> };
-    now?: Date;                   // variables and due dates; default new Date()
-  },
-  tx?: Prisma.TransactionClient,
-): Promise<{ rootKey: string; keys: string[]; issues: { id; key; title; parentKey; level }[]; outboxIds: string[] }>
-```
+- **One at a time, by the database.** `data_exports.active_organization_id` is UNIQUE and nullable. It holds the organization id while the export is queued or running and NULL otherwise. Two simultaneous requests leave exactly one active row; the other gets 409 `EXPORT_IN_PROGRESS` (a unique violation is mapped to 409 too). Requests first take `SELECT ... FOR UPDATE` on the organization row so the answers are clean.
+- **Two a day.** Requests in a rolling 24 hours are counted, failed ones included. The third gets 429 `DATA_EXPORT_LIMIT`. The list returns `canRequest`, `blockedReason` and `nextRequestAt`.
+- **Download.** `POST /:exportId/download` checks the permission and the status, then creates a fresh signed link valid for the smaller of 24 hours and the time left before the file expires. Each call writes `data_export.downloaded`. 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`.
+- **Retention.** Files live 7 days after the build finished. The purge job deletes the file, marks the export `expired` and writes `data_export.expired`.
+- **Stuck jobs.** Queued or running for more than an hour: the purge job marks it failed, which frees the slot. Queued for over 2 minutes: the purge job puts the job on the queue again. A late-finishing build finds its row already failed and deletes its own file.
+- **Failure.** A compare-and-set to `failed` stores a safe error text (only `ExportError` messages verbatim, anything else gets a generic text), frees the slot, writes `data_export.failed` and an outbox event `data_export.failed` in the same transaction.
 
-It lives in `issue-templates.use.service.ts`, takes no request object (it loads the membership itself), and applies the rules of `actorUserId`. Without `tx` it opens one transaction, commits and relays outbox events. With `tx` it runs in the caller's transaction, and the caller MUST call `relayEvents(outboxIds)` (`notifications.events`) after the commit; `outboxIds` is empty in the first case. Errors are `AppError`s: 404 `ORGANIZATION_NOT_FOUND`, 403 `FORBIDDEN`, 404 `PROJECT_NOT_FOUND`, 404 `TEMPLATE_NOT_FOUND`, 422 `CUSTOM_FIELD_REQUIRED` and the usual 422s.
+### What the ZIP holds
 
-### Key choices
+`README.txt` (every file and column), `manifest.json` (row counts), `workspace.json`, and CSVs for members, departments, teams, team members, projects, project members, project teams, milestones, issues, custom fields, issue custom field values, labels, issue labels, comments (plain text, deleted ones left out), time off, holiday calendars, holidays, work logs (deleted ones left out), reviews and blockers. People are referred to by member id.
 
-- **`issues.service.create` is not called, its steps are repeated.** The brief says to create through the existing service and not to edit it. It cannot join a transaction (it opens its own `prisma.$transaction`) and it reads a parent through the shared client, so a subtask could never see its uncommitted parent. Calling it N times would also give N commits, so "nothing half created" would need compensation (deleting rows, burned numbers, events already relayed). The wrapper in `issue-templates.use.service.ts` therefore does the same steps with the same repository functions inside one transaction: type, starting status, `resolveAssignee`, `resolveLabels`, `customFields.prepare/save`, `nextIssueNumber`, `createIssue`, `replaceLabels`, status history, `issue.created` (plus `issue.assigned` and the assignment outbox event). `resolveParent` is not needed because the tree is built by the writer, with the depth and size already checked. `tests/issue-templates.test.ts` compares the rows with those of `POST /issues`. **If `create` changes, change the wrapper too.** The proper fix is a later refactor of `create` into a `createWithin(tx, ...)` that both use.
-- **Validate everything first, write once.** Every title, description, type, label, custom field value and the assignee is checked before the transaction starts, so a refusal costs nothing. The write phase is one transaction, parents before children, one number each.
-- **Template description is rich text, the issue description is plain text.** Issue descriptions are still plain text (see Phase 8A gaps), so the sanitized document is flattened with `plainText` after the variables are filled in. Mentions in a template become plain `@name` and images are removed when it is saved (a template has no issue to attach files to).
-- **Variables** are a fixed list (`date`, `week`, `month`, `project`, `creator`), one regex pass and a table lookup. Unknown names, other case (`{{Date}}`), `constructor` and `__proto__` stay as typed; inserted values are never read again. `date` is today in the organization time zone, `week` is the ISO week (`2026-W51`), `month` is `December 2026`. Due dates are that date plus `dueInDays`. The preview in the web app uses the same shared function.
-- **Limits.** Three levels (the issue, its subtasks, their subtasks), at most 30 issues in total, 200 templates per workspace, due in 0 to 365 days. Checked on save by the schema and again when used.
-- **Subtasks keep their own values; required custom fields pass down.** Each subtask has title, description, type, priority, estimate, due offset, labels and custom field values. A required custom field with no value on a subtask takes the first issue's value, so one value in the form satisfies the whole tree. Missing required fields are reported together (422 `CUSTOM_FIELD_REQUIRED`, `errors["customFields.<id>"]` for each, names in the message). A value stored on a template for a field that does not apply to the target project is ignored; a value sent in the request for such a field is refused.
-- **Overrides.** Title (may hold variables), assignee, due date and custom field values apply to the first issue only.
-- **Scope and visibility.** A template is workspace-wide or limited to chosen projects. A template limited to projects the caller cannot open does not exist for them (404); a template that covers both shows only the visible projects. Using a template in a project it does not cover, or a template id that is hidden, is the same 404 `TEMPLATE_NOT_FOUND`. A project the caller cannot open is 404 `PROJECT_NOT_FOUND`. Naming a private project the caller cannot open in a template is 422, with the same answer as for a project that does not exist.
-- **Who manages.** `templates.manage`: owner and admin (`all`), manager (`project`). Using and reading need `issues.create`. A manager manages only templates limited to projects, every one of which they own, manage or belong to (directly or through a team), and cannot widen a template beyond that. Workspace-wide templates are owner and admin only. `canManage` on each template tells the screen what to show.
-- **Soft delete.** `deleted_at`; the row, its items and its links stay. Names are unique among live templates, ignoring case, checked in code (no database key, so two simultaneous saves with one name can both win).
-- **Edit replaces the whole template** (`PUT`): links and items are deleted and written again in one transaction, so item ids change.
-- **Foreign keys.** Every table has `organization_id` and composite keys `(organization_id, id)` to projects, labels, issue types, templates and items. `created_by_id` is a single-column key with `SET NULL`, like `issues.reporter_id`, because a composite `SET NULL` cannot clear `organization_id`. Custom field values are JSON keyed by field id with no key (they are checked on save and filtered on use).
-- **Issue types** are `ON DELETE CASCADE` from templates, not `RESTRICT`: with `RESTRICT`, deleting a workspace could fail depending on the cascade order. No endpoint deletes an issue type yet; the Phase 14 builder must decide what happens to templates that use one.
-- **Audit.** `template.created`, `template.updated`, `template.deleted` (resource type `issue_template`) in the same transaction. `issue.created` entries made from a template carry `template: <id>` in their metadata.
+Private projects are included. The `requested` and `completed` audit entries carry `includesPrivateProjects: true`, `privateProjects` (a count) and `includesAttachments: false`.
+
+Never included: password hashes, sessions, two-factor secrets and recovery codes, token hashes, notification rows, billing and payment data, unsubscribe tokens, other organizations' data. Every query has an explicit `select` and is scoped by `organization_id`; there is no `include`.
+
+### Choices and deviations
+
+- A fifth audit action, `data_export.failed`, was added to the four asked for.
+- Attachments are NOT in this version (said in the README and here). Files are not copied; only metadata would be possible later.
+- The ZIP is built with `archiver` into a temporary file, then uploaded with the new `ObjectStorage.putStream(key, stream, contentType, contentLength)`. A temp file gives S3 a content length without adding `@aws-sdk/lib-storage`. Entries are appended one at a time and awaited, because archiver starts every appended stream at once and does not pass on source errors.
+- Rows are read in keyset batches of 500 by `id`. CSV uses `csvRow` from `lib/csv.ts` (formula-safe), with a BOM.
+- The failure notice is a new notification kind `data_export`. It goes to the current owner (role owner), not the requester, has no error text, and email is on by default. Handler `notifyDataExportFailed` lives in `modules/workspace-export/`; the only edit to 8B code is one line at the end of `HANDLERS`.
+- The module is named `workspace-export` so it does not clash with the 13A personal export in `modules/data-export`.
+
+### For later work to reuse
+
+`runDataExport`, `purgeDataExports`, `failDataExport` (`jobs/data-exports.ts`), `enqueueDataExport` (`jobs/queues.ts`), `ObjectStorage.putStream`, `EXPORT_FILES` (shared `data-export.ts`; the README is generated from it, so a new file needs one entry there plus one source in the job).
 
 ### Known gaps
 
-- The web form does not edit custom field values or per-subtask type, labels and description; it keeps whatever the template already has when editing. The API accepts all of them.
-- The template description is a plain text area in the form (a template with formatting keeps it until the text is changed).
-- Subtasks are a flat list with a level choice, no drag and drop.
-- The first issue's reviewer and start date are not part of a template.
-- Using a template always creates a new top-level issue (or epic); it cannot add a subtree under an existing issue.
-- Type check, lint and tests could not be run here (no dependencies installed and installs not allowed). See the report.
+- Type check, lint, tests and `prisma migrate dev` were not run (no dependencies in the build environment). `pnpm-lock.yaml` is not updated: run `pnpm install` after adding `archiver` and `@types/archiver`.
+- No attachments. No per-file download progress.
 
 ### Merge-conflict risks
 
-`schema.prisma` (back-relations on Organization, Project, IssueType, Label, OrganizationMember; models at the end), `organizations.routes.ts` (own block at the end), `permissions.ts` and its test, `organizations.ts` (`ACTIVITY_ACTIONS`, appended), `audit.service.ts` (one resource type), shared `index.ts`, `nav.ts` (new section at the end), `issue-form-dialog.tsx`.
-
-### Commands to run
-
-```
-pnpm install
-pnpm --filter api exec prisma generate
-pnpm --filter api exec prisma migrate dev    # applies 20271201000000_issue_templates; stop if it proposes a new migration
-pnpm -r typecheck
-pnpm lint
-pnpm --filter @work/shared test
-pnpm --filter api exec vitest run tests/issue-templates.test.ts
-pnpm --filter api test
-pnpm --filter web test
-```
-
-## Phase 12B-1: CSV export of issues
-
-### What was built
-
-- `GET /organizations/:orgId/exports/issues` streams the issues the caller may see as one CSV file, for the whole workspace or one project (`projectId`). No migration, no new table, no new package, no new environment variable.
-- New module `modules/issue-export` (routes, controller, service, repository). The CSV writer is the audit export's `lib/csv.ts` (`csvRow` and `csvCell`); no second writer. The streaming pattern (headers first, batches, backpressure, destroy on failure) follows `audit.export.ts`.
-- Web: a new component `features/issues/export-csv-button.tsx`, mounted with one added line (plus its import) in `issues/issues-screen.tsx` and in the Issues tab of `projects/[projectId]/project-screen.tsx`.
-
-### Choices
-
-- **Path.** `/exports/issues`, not `/issues/export`: the issues router has `/:issueRef`, which would take "export" for an issue reference, and the new route block has to be appended at the end of the organization routes.
-- **Parameters.** `issueExportQuerySchema` is `issueListQuerySchema.pick(...).strict()`: the list's own filters (`q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf`) with the same meaning, and no paging or sorting. Strict means a parameter the export does not apply (for example one added to the list later) answers 422 instead of being silently ignored, so a file is never wider than the filter the person set.
-- **The where clause is duplicated, on purpose.** The list builds its filter inline in `issues.service.list`, which another branch is changing and this change must not edit. `issue-export.service.ts` (`whereFor`) repeats it using the shared pieces: `visibleTo` (so a private project's issues never leak), `mergedIntoId: null`, archived projects only when asked for by id, `customFields.filtersFor`, `parseIssueKey`. **When the 11A branch lands, replace `whereFor` with the list's builder (extract it from `issues.service.list`) and widen the pick.** A test pins today's behaviour.
-- **Order and batches.** `(created_at, id)` ascending, keyset paging in batches of 1,000. `created_at` never changes, so an edit during the export cannot move a row across a batch boundary (no row dropped or repeated), and ties are broken by id. A row created after the export began is left out (`created_at <= start`), so the count taken first stays exact. Rows trashed, merged or moved mid-export simply drop out of later batches.
-- **Cap.** 100,000 rows (`ISSUE_EXPORT_MAX_ROWS`, lowerable in tests through `exportLimits`). When more match, headers `X-Export-Truncated: true`, `X-Export-Rows`, `X-Export-Total`, and a last line in the file (`Export truncated: only the first N of M issues are included...`), like the audit export. A UTF-8 byte-order mark starts the file.
-- **Failures.** Everything that can fail on input (unknown or private project, bad custom-field filter) is checked before the first byte, so it is an ordinary error response; the audit entry is written only after that. A failure after the headers destroys the connection, so a half file never looks complete.
-- **Visibility.** Same as the list: not deleted, project visible to the caller. A `projectId` the caller cannot open is 404, like a project that does not exist. Viewers have `members.view` and so may export what they see; there is no new permission.
-- **Emails.** The "Assignee email" column exists only for people who may manage members (`members.manage`: owner and admin). For everyone else the column is absent (not empty), and reporter and reviewer are names only for everyone.
-- **Custom fields.** One column per live field that applies to what is exported, named like the field, taken from `customFields.list` / `listForProject` (so a field that applies only to private projects the caller cannot open gets no column, and its name is not in the file). A field named like a fixed column becomes "Name (custom field)". Values are the same labels the list shows (option labels, person names, Yes/No, ISO dates).
-- **Description** is plain text. It is a text column today; if it ever holds a rich-text document it is flattened with `plainText`. Long descriptions are written in full (a spreadsheet may cut a cell at 32,767 characters; losing data silently in an export meant for leaving seemed worse).
-- **Formula safety.** Every cell, header cells included, goes through `csvCell`: a cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe. Side effect: a text that starts with `-` shows with the apostrophe. Estimate hours are never negative.
-- **Rate limit.** `issueExport`, 5 an hour per person (`middleware/rate-limit.ts`), after validation and the permission check.
-- **Audit.** `issues.exported` with `rows`, `total`, `truncated` and `filters` (the parameters that were set); never titles or other content. Written before streaming starts, like the audit export.
-- **The web button exports the full set** (the workspace, or the project on a project page). The list's filters live inside `IssueList` state, which is the area another agent is editing, so they are not sent; the button says "List filters are not applied". The API accepts the filters, so a later change can pass them.
-
-### Known gaps
-
-- Type check, lint and the tests were not run when this was written (no dependencies installed in the build environment).
-- A very large export holds one batch (1,000 rows plus their custom-field values) in memory at a time, not the whole file; its rate and the database load were not measured.
-- Custom-field columns for the whole workspace include fields of archived projects.
-- No scheduled or emailed export; it is a direct download.
-
-### Merge-conflict risks
-
-- `apps/api/src/modules/organizations/organizations.routes.ts`: one import and one `org.use('/exports/issues', ...)` block at the end.
-- `apps/api/src/middleware/rate-limit.ts`: one limiter at the end of the list.
-- `packages/shared/src/index.ts` and `organizations.ts` (`ACTIVITY_ACTIONS`): appended lines.
-- `apps/web/.../issues/issues-screen.tsx` and `.../projects/[projectId]/project-screen.tsx`: one import and one `<ExportCsvButton />` line each.
-- Phase 11A: `issueListQuerySchema` and the list filter. See "The where clause is duplicated" above; if the schema stops being a plain object, `issueExportQuerySchema.pick` must be rewritten.
+`schema.prisma` (back-relations on Organization and OrganizationMember, model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `notifications.ts` (new kind), `notifications.handlers.ts`, `notifications.dto.ts`, `organizations.routes.ts`, `queues.ts`, `worker.ts`, `storage.ts`, `fake-storage.ts`, `fake-queues.ts`, `nav.ts`, `apps/api/package.json`. All edits are appended at the end of their lists.

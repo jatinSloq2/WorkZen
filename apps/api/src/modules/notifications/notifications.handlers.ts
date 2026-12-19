@@ -1,5 +1,6 @@
 import type { ZodTypeAny, z } from 'zod';
 import {
+  OUTBOX_DATA_EXPORT_FAILED,
   OUTBOX_BLOCKER_RAISED,
   OUTBOX_BLOCKER_RESOLVED,
   OUTBOX_COMMENT_CREATED,
@@ -27,6 +28,7 @@ import {
 } from '@work/shared';
 import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
+import { notifyDataExportFailed } from '../workspace-export/workspace-export.notify';
 import { createNotifications, type NotifyInput } from './notifications.fanout';
 
 /**
@@ -243,6 +245,9 @@ const HANDLERS: Record<string, Handler> = {
       },
     ]);
   },
+
+  // Phase 12B-3: a workspace data export failed; the owner is told (logic in its own module).
+  [OUTBOX_DATA_EXPORT_FAILED]: notifyDataExportFailed,
 };
 
 export async function dispatchNotificationEvent(event: OutboxEventRow): Promise<void> {

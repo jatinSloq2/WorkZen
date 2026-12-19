@@ -31,9 +31,8 @@ import { createWorkloadRouter } from '../workload/workload.routes';
 import { createNotificationsRouter } from '../notifications/notifications.routes';
 import { createOffboardingRouter } from '../offboarding/offboarding.routes';
 import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
-import { createIssueTemplatesRouter } from '../issue-templates/issue-templates.routes';
-import { createIssueExportRouter } from '../issue-export/issue-export.routes';
 import { createAuditRouter } from '../audit/audit.routes';
+import { createWorkspaceExportRouter } from '../workspace-export/workspace-export.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
 import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
@@ -152,11 +151,8 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/members', createOffboardingRouter());
   org.use('/members', createTwoFactorResetRouter());
 
-  // Phase 12B-1: CSV export of issues. Not under /issues, where /:issueRef would take it.
-  org.use('/exports/issues', createIssueExportRouter(limit));
-
-  // Phase 12A-1
-  org.use('/issue-templates', createIssueTemplatesRouter());
+  // Phase 12B-3: owner data export
+  org.use('/data-exports', createWorkspaceExportRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

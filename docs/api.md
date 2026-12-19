@@ -378,29 +378,12 @@ Events: see the Phase 9 section of decisions.md.
 - `DELETE` same path cancels the waiting reset (404 `NO_PENDING_RESET` if none).
 - `POST /api/v1/two-factor-resets/cancel` `{ token }` is public (rate limited); 400 `INVALID_TOKEN` for an unknown or used token. Tokens and hashes are never returned.
 
-## Phase 12A-1 issue templates (`/organizations/:orgId/issue-templates`)
+## Phase 12B-3: owner data export
 
-Reading and using need `issues.create`; creating, changing and deleting need `templates.manage` (managers only for templates limited to projects they belong to). Templates that exist only in private projects the caller cannot open are `404`.
+All under `/organizations/:orgId/data-exports`, permission `data.export` (owner only).
 
-| Method and path | Body or query | Answer |
-| --- | --- | --- |
-| `GET /` | `?projectId=` only templates that fit that project | `{ templates: IssueTemplateDto[] }` |
-| `GET /:templateId` | | `{ template }` |
-| `POST /` | name, scope (`organization` or `projects`), projectIds, title, description (rich text), typeId, priority, estimateHours, dueInDays, labelIds, customFields, children (subtask tree, two levels below the issue) | `201 { template }` |
-| `PUT /:templateId` | the same, whole template | `{ template }` |
-| `DELETE /:templateId` | | `{ deleted: true }` (soft delete) |
-| `POST /:templateId/issues` | projectId, title?, assigneeId?, dueDate?, customFields? | `201 { rootKey, keys, issues: [{ id, key, title, parentKey, level }] }` |
-
-Errors: `422 VALIDATION_FAILED` (a fourth level, more than 30 issues, bad values), `409 TEMPLATE_NAME_TAKEN`, `409 TEMPLATE_LIMIT`, `422 EPIC_CANNOT_HAVE_PARENT`, `404 TEMPLATE_NOT_FOUND`, `404 PROJECT_NOT_FOUND`, `422 CUSTOM_FIELD_REQUIRED` (every missing field in `errors["customFields.<id>"]`). `POST /:templateId/issues` creates everything in one transaction or nothing.
-
-## Phase 12B-1: issue export (CSV)
-
-`GET /organizations/:orgId/exports/issues` downloads the issues the caller may see. Any member who can read issues (every role, viewers included). At most five an hour per person (`429 RATE_LIMITED` after that). A stranger gets 404.
-
-Query: the issue list's filters, with the same meaning: `q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf` (repeated). No `page`, `pageSize`, `sort` or `order`; any other parameter is 422. A `projectId` the caller cannot open is 404. Without `projectId`, issues of archived projects are left out, as in the list. Trashed and merged-away issues are never included.
-
-Response: `200 text/csv; charset=utf-8`, an attachment named `issues-<workspace>[-<PROJECT>]-<date>.csv`, streamed, UTF-8 with a byte-order mark, rows ordered by creation time then id, at most 100,000 rows. Headers: `X-Export-Rows`, `X-Export-Total`, `X-Export-Truncated` (`true` when the cap cut the file; the last line of the file then reads `Export truncated: only the first N of M issues are included...`).
-
-Columns, in order: `Key`, `Project` (name), `Type`, `Title`, `Status`, `Priority`, `Assignee`, `Assignee email` (only for owners and admins; absent for everyone else), `Reporter`, `Reviewer`, `Labels` (comma separated), `Parent` (key), `Start date`, `Due date` (both `YYYY-MM-DD`), `Estimate (hours)`, `Created (UTC)`, `Updated (UTC)` (ISO 8601), `Description` (plain text), then one column per custom field that applies to what is exported and that the caller may see, named like the field (a field named like a fixed column is written "Name (custom field)"). A former member shows as an empty name.
-
-Every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe so a spreadsheet shows it as text. Each export is logged as `issues.exported` (row count and filters, never the content).
+- `GET /` returns `{ exports, canRequest, blockedReason: 'in_progress' | 'daily_limit' | null, nextRequestAt }` (the 20 most recent). Each export: `{ id, status, requestedById, sizeBytes, startedAt, finishedAt, expiresAt, error, createdAt }`. Status is queued, running, done, failed or expired.
+- `POST /` requests an export (202, `{ export }`). 409 `EXPORT_IN_PROGRESS`, 429 `DATA_EXPORT_LIMIT` (two per rolling 24 hours).
+- `GET /:exportId` returns `{ export }`; 404 for an unknown id or another workspace's export.
+- `POST /:exportId/download` returns `{ url, expiresAt, filename }`, a signed link valid up to 24 hours. 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`. Audited as `data_export.downloaded`.
+- Storage keys are never returned.

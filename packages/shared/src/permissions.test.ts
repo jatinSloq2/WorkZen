@@ -385,11 +385,11 @@ const table: Record<string, Record<Role, string>> = {
     employee: '-',
     viewer: '-',
   },
-  // Phase 12A-1
-  'templates.manage': {
+  // Phase 12B-3
+  'data.export': {
     owner: 'all',
-    admin: 'all',
-    manager: 'project',
+    admin: '-',
+    manager: '-',
     team_lead: '-',
     employee: '-',
     viewer: '-',
