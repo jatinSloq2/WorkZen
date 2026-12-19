@@ -240,6 +240,11 @@ export const ACTIVITY_ACTIONS = {
   'audit.exported': 'Exported the audit log',
   'audit.retention_changed': 'Changed how long the audit log is kept',
   'audit.purged': 'Deleted audit entries past the retention period',
+  // Phase 13B
+  'member.offboarded': 'Offboarded a member',
+  'security.two_factor_reset_requested': 'Asked for a two-factor reset',
+  'security.two_factor_reset_cancelled': 'Cancelled a two-factor reset',
+  'security.two_factor_reset_applied': 'Two-factor authentication was reset',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

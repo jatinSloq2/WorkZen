@@ -368,6 +368,22 @@ const table: Record<string, Record<Role, string>> = {
     team_lead: '-',
     employee: '-',
     viewer: '-',
+  },  // Phase 13B
+  'members.offboard': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'members.reset_2fa': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
   },
 };
 

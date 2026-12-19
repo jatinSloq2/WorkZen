@@ -13,6 +13,6 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!login|register|forgot-password|reset-password|verify-email|invitations|unsubscribe|api|_next|favicon.ico|icon.svg).*)',
+    '/((?!login|register|forgot-password|reset-password|verify-email|invitations|unsubscribe|two-factor-reset|api|_next|favicon.ico|icon.svg).*)',
   ],
 };

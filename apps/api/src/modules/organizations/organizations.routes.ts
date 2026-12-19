@@ -29,6 +29,8 @@ import { createTeamsRouter } from '../teams/teams.routes';
 import { createTimeOffRouter } from '../time-off/time-off.routes';
 import { createWorkloadRouter } from '../workload/workload.routes';
 import { createNotificationsRouter } from '../notifications/notifications.routes';
+import { createOffboardingRouter } from '../offboarding/offboarding.routes';
+import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
 import { createAuditRouter } from '../audit/audit.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
@@ -143,6 +145,10 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/timer', createTimersRouter());
   org.use('/timesheets', createTimesheetsRouter());
   org.use('/daily-updates', createDailyUpdatesRouter());
+
+  // Phase 13B
+  org.use('/members', createOffboardingRouter());
+  org.use('/members', createTwoFactorResetRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

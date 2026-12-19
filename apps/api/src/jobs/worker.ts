@@ -18,6 +18,7 @@ import { purgeUnsubscribeTokens } from '../modules/notifications/notifications.r
 import { handleOutboxEvent, sweepOutbox } from './outbox';
 import { QUEUE_NAMES, enqueueNotificationEmail, type EmailJob, type NotificationEmailJob } from './queues';
 import { startAuditRetentionJob } from './audit-retention';
+import { startTwoFactorResetJob } from './two-factor-resets';
 import { autoStopTimers } from './timers';
 
 const transport = nodemailer.createTransport({
@@ -144,6 +145,7 @@ async function main() {
   );
 
   await startAuditRetentionJob(); // Phase 13A, own file and queue
+  await startTwoFactorResetJob(); // Phase 13B, own file and queue
 
   logger.info('Worker started');
 

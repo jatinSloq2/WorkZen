@@ -149,3 +149,12 @@ Security, sessions and the personal data export are about the signed-in person o
 | `daily_updates.view` | all | all | team | team | team | - |
 
 Deciding a review uses `work.approve` plus the rules in decisions.md (nobody approves their own work unless the project allows it; an employee only when named reviewer). Everything is also filtered by project visibility: private-project issues never appear in dashboards, timesheets or feeds for non-members.
+
+## Phase 13B permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `members.offboard` | all | all | - | - | - | - |
+| `members.reset_2fa` | all | all | - | - | - | - |
+
+Both also check the target: nobody acts on themselves, an admin cannot act on an admin or the owner, only the owner can offboard an admin, and the owner cannot be offboarded. Another workspace's member is a `404`.

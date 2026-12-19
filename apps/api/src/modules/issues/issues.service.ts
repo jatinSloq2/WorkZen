@@ -775,7 +775,6 @@ export async function update(ctx: OrgContext, ref: string, input: UpdateIssueInp
 }
 
 export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInput) {
-  const { organization, user } = ctx;
   const row = await loadVisible(ctx, ref);
   if (row.project.archivedAt) throw archivedError();
   if (row.mergedIntoId) throw mergedError();
@@ -791,35 +790,58 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
   );
   // Phase 10: note the new assignee's projected workload in the log. It never blocks the change.
   const capacity = target ? await capacityNote(ctx, row.id, target.id) : null;
-  const outboxIds: string[] = []; // Phase 8B
+  let outboxIds: string[] = []; // Phase 8B
   await prisma.$transaction(async (tx) => {
-    await repo.updateIssue(row.id, { assigneeId: target?.id ?? null }, tx);
-    outboxIds.push(
-      ...(await notify.recordAssigned(tx, {
-        organizationId: organization.id,
-        issueId: row.id,
-        actorId: ctx.membership.id,
-        fromId: row.assignee?.id ?? null,
-        toId: target?.id ?? null,
-      })),
-    );
-    await audit.record(tx, {
-      organizationId: organization.id,
-      actorId: user.id,
-      action: 'issue.assigned',
-      resourceType: 'issue',
-      resourceId: row.id,
-      metadata: {
-        key: issueKey(row.project.key, row.number),
-        title: row.title,
-        from: row.assignee ? { id: row.assignee.id, name: row.assignee.user.name } : null,
-        to: target ? { id: target.id, name: target.user.name } : null,
-        ...(capacity ? { capacity } : {}),
-      },
-    });
+    outboxIds = await writeAssignment(ctx, tx, row, target, capacity);
   });
   await notify.relayEvents(outboxIds);
   return get(ctx, row.id);
+}
+
+/**
+ * The write half of `assign`: the new assignee, the `issue.assigned` outbox event (Phase 8B) and
+ * the activity entry, inside the caller's transaction. Phase 13B offboarding calls it once per
+ * issue so a hand-over writes exactly what a normal assignment writes. The caller has already
+ * checked who may assign whom (`resolveAssignee`) and relays the returned outbox ids after the
+ * commit. It never touches the status.
+ */
+export async function writeAssignment(
+  ctx: OrgContext,
+  tx: Prisma.TransactionClient,
+  issue: {
+    id: string;
+    title: string;
+    number: number;
+    project: { key: string };
+    assignee: { id: string; user: { name: string } } | null;
+  },
+  target: { id: string; user: { name: string } } | null,
+  capacity?: object | null,
+): Promise<string[]> {
+  const { organization, user } = ctx;
+  await repo.updateIssue(issue.id, { assigneeId: target?.id ?? null }, tx);
+  const outboxIds = await notify.recordAssigned(tx, {
+    organizationId: organization.id,
+    issueId: issue.id,
+    actorId: ctx.membership.id,
+    fromId: issue.assignee?.id ?? null,
+    toId: target?.id ?? null,
+  });
+  await audit.record(tx, {
+    organizationId: organization.id,
+    actorId: user.id,
+    action: 'issue.assigned',
+    resourceType: 'issue',
+    resourceId: issue.id,
+    metadata: {
+      key: issueKey(issue.project.key, issue.number),
+      title: issue.title,
+      from: issue.assignee ? { id: issue.assignee.id, name: issue.assignee.user.name } : null,
+      to: target ? { id: target.id, name: target.user.name } : null,
+      ...(capacity ? { capacity } : {}),
+    },
+  });
+  return outboxIds;
 }
 
 /**

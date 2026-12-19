@@ -67,8 +67,13 @@ export async function list(ctx: OrgContext, query: MemberListQuery) {
  * Every project has an accountable owner. Someone who owns or manages a live project cannot be
  * removed, or moved to a role that cannot run projects, until it has been handed over.
  */
-async function assertRunsNoProjects(organizationId: string, memberId: string, name: string) {
-  const count = await countLiveProjectsRunBy(organizationId, memberId);
+async function assertRunsNoProjects(
+  organizationId: string,
+  memberId: string,
+  name: string,
+  db?: Prisma.TransactionClient,
+) {
+  const count = await countLiveProjectsRunBy(organizationId, memberId, db);
   if (count > 0) {
     throw new AppError(
       409,
@@ -118,9 +123,9 @@ export async function changeRole(ctx: OrgContext, memberId: string, role: Role) 
  * Removes someone, or lets a person leave on their own.
  * The owner can do neither: ownership has to be transferred first.
  */
-export async function remove(ctx: OrgContext, memberId: string) {
+export async function remove(ctx: OrgContext, memberId: string, within?: Prisma.TransactionClient) {
   const { organization, membership, user } = ctx;
-  const target = await repo.findMember(organization.id, memberId);
+  const target = await repo.findMember(organization.id, memberId, within);
   if (!target) throw notFound();
 
   const leaving = target.userId === user.id;
@@ -138,9 +143,9 @@ export async function remove(ctx: OrgContext, memberId: string) {
     }
   }
 
-  await assertRunsNoProjects(organization.id, target.id, target.user.name);
+  await assertRunsNoProjects(organization.id, target.id, target.user.name, within);
 
-  await prisma.$transaction(async (tx) => {
+  const write = async (tx: Prisma.TransactionClient) => {
     if ((await repo.deleteMember(organization.id, target.id, target.role, tx)) !== 1) {
       throw changedByOther();
     }
@@ -152,7 +157,11 @@ export async function remove(ctx: OrgContext, memberId: string) {
       resourceId: target.id,
       metadata: { userId: target.userId, name: target.user.name, role: target.role },
     });
-  });
+  };
+  // Phase 13B: offboarding hands over the person's work and removes them in ONE transaction, so
+  // it passes its own. Everyone else gets a transaction of their own, as before.
+  if (within) await write(within);
+  else await prisma.$transaction(write);
 }
 
 /** Demotes the owner to admin and promotes the target, in one transaction. */
