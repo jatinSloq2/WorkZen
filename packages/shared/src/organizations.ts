@@ -220,6 +220,37 @@ export const ACTIVITY_ACTIONS = {
   'time_off.approved': 'Approved time off',
   'time_off.rejected': 'Rejected time off',
   'time_off.cancelled': 'Cancelled time off',
+  // Phase 9
+  'review.requested': 'Asked for a review',
+  'review.approved': 'Approved work',
+  'review.changes_requested': 'Asked for changes',
+  'project.self_approval_changed': 'Changed whether people may approve their own work',
+  'blocker.raised': 'Raised a blocker',
+  'blocker.resolved': 'Resolved a blocker',
+  'work_log.corrected': 'Corrected someone else’s time entry',
+  'timer.autostopped': 'A forgotten timer was stopped',
+  // Phase 13A: security and admin. Security entries are written for each workspace the person belongs to.
+  'security.two_factor_enabled': 'Turned on two-factor authentication',
+  'security.two_factor_disabled': 'Turned off two-factor authentication',
+  'security.recovery_codes_regenerated': 'Made new recovery codes',
+  'security.recovery_code_used': 'Signed in with a recovery code',
+  'security.session_revoked': 'Signed out a device',
+  'security.sessions_revoked': 'Signed out all other devices',
+  'security.data_exported': 'Downloaded their personal data',
+  'audit.exported': 'Exported the audit log',
+  'audit.retention_changed': 'Changed how long the audit log is kept',
+  'audit.purged': 'Deleted audit entries past the retention period',
+  // Phase 13B
+  'member.offboarded': 'Offboarded a member',
+  'security.two_factor_reset_requested': 'Asked for a two-factor reset',
+  'security.two_factor_reset_cancelled': 'Cancelled a two-factor reset',
+  'security.two_factor_reset_applied': 'Two-factor authentication was reset',
+  // Phase 12B-3: owner data export
+  'data_export.requested': 'Asked for an export of all workspace data',
+  'data_export.completed': 'A data export was built',
+  'data_export.failed': 'A data export failed',
+  'data_export.downloaded': 'Made a download link for a data export',
+  'data_export.expired': 'A data export was deleted after 7 days',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

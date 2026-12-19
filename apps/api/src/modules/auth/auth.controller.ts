@@ -29,7 +29,7 @@ export async function resendVerification(req: Request, res: Response) {
 }
 
 export async function login(req: Request, res: Response) {
-  ok(res, { user: await service.login(req.body as LoginInput, req, res) });
+  ok(res, await service.login(req.body as LoginInput, req, res));
 }
 
 export async function logout(req: Request, res: Response) {

@@ -13,3 +13,30 @@ export const outboxJobs: string[] = [];
 export async function enqueueOutboxEvent(outboxEventId: string) {
   outboxJobs.push(outboxEventId);
 }
+
+// Phase 8B
+import type { NotificationEmailJob, NotificationPush } from '../src/jobs/queues';
+
+/** Notification email jobs queued during a test, with the delay each was given. */
+export const notificationEmailJobs: { job: NotificationEmailJob; delayMs: number }[] = [];
+
+export async function enqueueNotificationEmail(job: NotificationEmailJob, delayMs = 0) {
+  notificationEmailJobs.push({ job, delayMs });
+}
+
+/** Live pushes the worker would have published. */
+export const notificationPushes: NotificationPush[] = [];
+
+export async function publishNotificationPush(push: NotificationPush) {
+  notificationPushes.push(push);
+}
+
+export const NOTIFICATION_PUSH_CHANNEL = 'notifications:push';
+
+// Phase 12B-3
+/** Export ids handed to the queue during a test. */
+export const dataExportJobs: string[] = [];
+
+export async function enqueueDataExport(exportId: string) {
+  dataExportJobs.push(exportId);
+}

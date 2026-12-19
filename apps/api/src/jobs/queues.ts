@@ -1,7 +1,13 @@
 import { Queue } from 'bullmq';
-import { createRedis } from '../lib/redis';
+import { DATA_EXPORT_QUEUE, NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
+import { createRedis, getRedis } from '../lib/redis';
 
-export const QUEUE_NAMES = { email: 'email', maintenance: 'maintenance', events: 'events' } as const;
+export const QUEUE_NAMES = {
+  email: 'email',
+  maintenance: 'maintenance',
+  events: 'events',
+  notificationEmail: 'notification-email',
+} as const;
 
 export type EmailJob = { to: string; subject: string; text: string; html: string };
 
@@ -39,5 +45,63 @@ export async function enqueueOutboxEvent(outboxEventId: string): Promise<void> {
       removeOnComplete: 1_000,
       removeOnFail: 5_000,
     },
+  );
+}
+
+// ---------- Phase 8B: notifications ----------
+
+/** One email: a single notification, or one digest. `id` is the delivery row or the digest run. */
+export type NotificationEmailJob = { target: 'notification' | 'digest'; id: string };
+
+let notificationEmailQueue: Queue<NotificationEmailJob> | undefined;
+
+/**
+ * The job id is the row id, so queueing the same email twice (the event handler after a retry,
+ * the sweep) is one job. Retries with exponential backoff; the worker writes the dead-letter
+ * state to the delivery row after the last attempt. `delayMs` holds an email back until the
+ * person's quiet hours end.
+ */
+export async function enqueueNotificationEmail(job: NotificationEmailJob, delayMs = 0): Promise<void> {
+  notificationEmailQueue ??= new Queue(QUEUE_NAMES.notificationEmail, { connection: createRedis() });
+  await notificationEmailQueue.add(job.target, job, {
+    jobId: job.id,
+    delay: Math.max(0, Math.round(delayMs)),
+    attempts: NOTIFICATION_EMAIL_ATTEMPTS,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: 1_000,
+    removeOnFail: 5_000,
+  });
+}
+
+/** What the worker tells the API about a new notification, over Redis pub/sub. No content. */
+export const NOTIFICATION_PUSH_CHANNEL = 'notifications:push';
+export type NotificationPush = {
+  organizationId: string;
+  memberId: string;
+  userId: string;
+  notificationId: string;
+};
+
+/** Best effort. A missed push is covered by the refocus poll in the web app. */
+export async function publishNotificationPush(push: NotificationPush): Promise<void> {
+  await getRedis().publish(NOTIFICATION_PUSH_CHANNEL, JSON.stringify(push));
+}
+
+// ---------- Phase 12B-3: owner data export ----------
+
+let dataExportQueue: Queue<{ exportId: string }> | undefined;
+
+/**
+ * Hands one export to the worker (jobs/data-exports.ts, its own queue). The job id is the export
+ * id, so queueing it twice (the API after the commit, then the purge job's re-queue of a row that
+ * never started) is one job. No retries: a failed build is recorded on the export, and asking
+ * again is the owner's decision.
+ */
+export async function enqueueDataExport(exportId: string): Promise<void> {
+  dataExportQueue ??= new Queue(DATA_EXPORT_QUEUE, { connection: createRedis() });
+  await dataExportQueue.add(
+    'build',
+    { exportId },
+    { jobId: exportId, attempts: 1, removeOnComplete: 100, removeOnFail: 100 },
   );
 }

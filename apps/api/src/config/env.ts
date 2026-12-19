@@ -39,6 +39,30 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   // MinIO and most self-hosted stores need path-style URLs. AWS S3 works with either.
   S3_FORCE_PATH_STYLE: bool.default('true'),
+
+  // Phase 13A. Encrypts two-factor secrets at rest (AES-256-GCM). 32 random bytes, written as 64 hex
+  // characters or as base64: `openssl rand -base64 32`. Required, so a missing key stops the API at
+  // startup instead of failing the first enrolment. Changing it makes stored secrets unreadable.
+  TWO_FACTOR_ENCRYPTION_KEY: z
+    .string({ required_error: 'Set it to 32 random bytes: openssl rand -base64 32' })
+    .transform((value, ctx) => {
+      const raw = value.trim();
+      const key = /^[0-9a-fA-F]{64}$/.test(raw)
+        ? Buffer.from(raw, 'hex')
+        : Buffer.from(raw, 'base64');
+      if (key.length !== 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Must be 32 bytes, as 64 hex characters or base64: openssl rand -base64 32',
+        });
+        return z.NEVER;
+      }
+      return key;
+    }),
+
+  // Phase 13B. How long an admin-started two-factor reset waits before it takes effect. The person
+  // gets an email and can cancel until then. At least 1 hour (tests use 1).
+  TWO_FACTOR_RESET_DELAY_HOURS: z.coerce.number().min(1).default(48),
 });
 
 function load() {

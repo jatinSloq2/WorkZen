@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../src/lib/prisma';
-import { createOrg, resetDatabase, signedInClient } from './helpers';
+import { createOrg, resetDatabase, resetKeepingUsers, signedInClient } from './helpers';
 
 // The blockers table arrives in Phase 9. Until then the hook answers false, so this file swaps
 // it for one that says "blocked" and checks that the workflow honours it.
@@ -9,7 +9,9 @@ vi.mock('../src/modules/workflows/workflows.hooks', () => ({
   hasOpenBlocker: async () => blocked.value,
 }));
 
-beforeEach(resetDatabase);
+// The accounts of this file are made once and reused; every test still gets fresh workspaces.
+beforeAll(resetDatabase);
+beforeEach(resetKeepingUsers);
 
 async function setup() {
   const owner = await signedInClient('owner@example.com', 'Olive Owner');

@@ -112,6 +112,8 @@ export const updateProjectSchema = z
     /** Phase 7. Turning review or testing off skips that stage. Only owners and admins may change them. */
     reviewRequired: z.boolean().optional(),
     testingRequired: z.boolean().optional(),
+    /** Phase 9. Lets people approve their own work. Only owners and admins may change it. */
+    allowSelfApproval: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: 'Change at least one field',
@@ -202,6 +204,8 @@ export type ProjectSummaryDto = {
   reviewRequired: boolean;
   /** Phase 7. When false the project skips Testing. */
   testingRequired: boolean;
+  /** Phase 9. When false (the default) nobody approves their own work. */
+  allowSelfApproval: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;

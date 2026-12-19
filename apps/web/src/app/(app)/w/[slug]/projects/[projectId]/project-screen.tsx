@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { Board } from '@/features/board/board';
+import { ExportCsvButton } from '@/features/issues/export-csv-button';
 import { IssueList } from '@/features/issues/issue-list';
 import { projectsApi } from '@/features/projects/api';
 import { PriorityBadge, StatusBadge, VisibilityBadge } from '@/features/projects/badges';
@@ -250,6 +251,7 @@ export function ProjectScreen() {
         </TabsContent>
 
         <TabsContent value="issues" className="pt-5">
+          <ExportCsvButton projectId={p.id} />
           <IssueList
             fixed={{ projectId: p.id }}
             showProject={false}

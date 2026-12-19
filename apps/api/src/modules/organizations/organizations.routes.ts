@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  activityListQuerySchema,
+  auditListQuerySchema,
   changeRoleSchema,
   createOrganizationSchema,
   invitationListQuerySchema,
@@ -28,6 +28,18 @@ import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
 import { createTimeOffRouter } from '../time-off/time-off.routes';
 import { createWorkloadRouter } from '../workload/workload.routes';
+import { createNotificationsRouter } from '../notifications/notifications.routes';
+import { createOffboardingRouter } from '../offboarding/offboarding.routes';
+import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
+import { createAuditRouter } from '../audit/audit.routes';
+import { createWorkspaceExportRouter } from '../workspace-export/workspace-export.routes';
+// Phase 9
+import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
+import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
+import { createReviewsRouter } from '../reviews/reviews.routes';
+import { createTimersRouter } from '../timers/timers.routes';
+import { createTimesheetsRouter } from '../timesheets/timesheets.routes';
+import { createIssueWorkLogsRouter, createWorkLogsRouter } from '../work-logs/work-logs.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
@@ -100,7 +112,7 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.get(
     '/activity',
     requirePermission('audit.read'),
-    validateQuery(activityListQuerySchema),
+    validateQuery(auditListQuerySchema),
     audit.list,
   );
 
@@ -126,6 +138,29 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/workload', createWorkloadRouter());
   // Phase 11A
   org.use('/search', createSearchRouter());
+  // Phase 8B
+  org.use('/notifications', createNotificationsRouter());
+
+  // Phase 13A: audit export and retention, under the same /activity path as the list.
+  org.use('/activity', createAuditRouter());
+
+  // Phase 9: accountability and time. Own block, appended at the end so merging with the
+  // notifications branch is easy.
+  org.use('/issues/:issueRef/reviews', createReviewsRouter());
+  org.use('/issues/:issueRef/blockers', createIssueBlockersRouter());
+  org.use('/issues/:issueRef/work-logs', createIssueWorkLogsRouter());
+  org.use('/blockers', createBlockersRouter());
+  org.use('/work-logs', createWorkLogsRouter());
+  org.use('/timer', createTimersRouter());
+  org.use('/timesheets', createTimesheetsRouter());
+  org.use('/daily-updates', createDailyUpdatesRouter());
+
+  // Phase 13B
+  org.use('/members', createOffboardingRouter());
+  org.use('/members', createTwoFactorResetRouter());
+
+  // Phase 12B-3: owner data export
+  org.use('/data-exports', createWorkspaceExportRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

@@ -117,6 +117,56 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
 
 
+## Phase 8B notifications
+
+| Permission | owner | admin | manager | team lead | employee | viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `notifications.use` (own inbox, own preferences) | all | all | all | all | all | all |
+
+The permission only opens a person's own inbox. What a notification may show is decided separately, every time it is created, listed, pushed or emailed: the person must still be an active member, and must still be able to open the issue's project (`visibleProjects`, the same rule as everywhere). A time-off notification is shown only while the person still reaches the requester (owner, admin, the reporting manager, or a lead of the requester's team). A person who loses access keeps the old rows in the database but never sees them, and no email or push is sent for them. The unsubscribe endpoint is public: the single-use token is the credential.
+## Phase 13A permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `audit.read` (screen and filters, from Phase 2) | all | all | - | - | - | - |
+| `audit.export` (CSV export of the filtered log) | all | all | - | - | - | - |
+| `audit.retention` (see and change how long entries are kept) | all | all | - | - | - | - |
+
+Security, sessions and the personal data export are about the signed-in person only, so they have no permission: any signed-in person manages their own two-factor settings and sessions and nobody else's. The server returns `404` for another person's session id and for any other workspace's audit data.
+
+## Phase 9 permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `reviews.request` | all | all | all | all | all | - |
+| `blockers.view` | all | all | all | all | all | all |
+| `blockers.raise` | all | all | all | all | all | - |
+| `blockers.resolve` | all | all | own | own | own | - |
+| `worklogs.log` (own time only) | self | self | self | self | self | - |
+| `worklogs.correct` (someone else's, with a reason) | all | all | - | - | - | - |
+| `timesheets.view` | all | all | own project | own team | self | - |
+| `daily_updates.write` | self | self | self | self | self | - |
+| `daily_updates.view` | all | all | team | team | team | - |
+
+Deciding a review uses `work.approve` plus the rules in decisions.md (nobody approves their own work unless the project allows it; an employee only when named reviewer). Everything is also filtered by project visibility: private-project issues never appear in dashboards, timesheets or feeds for non-members.
+
+## Phase 13B permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `members.offboard` | all | all | - | - | - | - |
+| `members.reset_2fa` | all | all | - | - | - | - |
+
+Both also check the target: nobody acts on themselves, an admin cannot act on an admin or the owner, only the owner can offboard an admin, and the owner cannot be offboarded. Another workspace's member is a `404`.
+
+## Phase 12B-3 permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `data.export` | all | - | - | - | - | - |
+
+Owner only. Requesting, listing, reading and downloading an export all use it. Another workspace's exports return 404.
+
 ## Phase 11A: search and filters
 
 No new permission. Search and the filtered issue list need only `members.view`, and return only what the caller may already see: private-project issues and comments never appear for people outside the project, trashed issues, merged-away issues, deleted comments and (unless chosen) archived projects are left out, and totals are counted with the same rules, so a hidden item is never counted.

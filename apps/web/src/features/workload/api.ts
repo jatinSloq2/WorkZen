@@ -1,4 +1,11 @@
-import type { AssignCheckDto, AssignCheckQuery, WorkloadDto, WorkloadQuery } from '@work/shared';
+import type {
+  AssignCheckDto,
+  AssignCheckQuery,
+  BulkAssignCheckDto,
+  BulkAssignCheckInput,
+  WorkloadDto,
+  WorkloadQuery,
+} from '@work/shared';
 import { api, queryString } from '@/lib/api-client';
 
 const base = (orgId: string) => `/organizations/${orgId}/workload`;
@@ -12,4 +19,9 @@ export const workloadApi = {
     api<{ check: AssignCheckDto }>(`${base(orgId)}/assign-check${queryString(query)}`).then(
       (r) => r.check,
     ),
+  bulkAssignCheck: (orgId: string, body: BulkAssignCheckInput) =>
+    api<{ check: BulkAssignCheckDto }>(`${base(orgId)}/assign-check/bulk`, {
+      method: 'POST',
+      body,
+    }).then((r) => r.check),
 };

@@ -51,7 +51,7 @@ describe('what the palette offers each role', () => {
     expect(employee).toContain('Trash');
     expect(viewer).toContain('Projects');
     // Pages that are not built yet never appear.
-    expect(employee).not.toContain('Inbox');
+    expect(employee).not.toContain('Reports');
   });
 
   it('offers other workspaces to switch to, never the current one', () => {

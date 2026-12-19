@@ -151,7 +151,7 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 
 - `workflow_transitions` (organization_id, workflow_id, from_status_id, to_status_id, requires_reason): the allowed moves, unique per (workflow, from, to). Composite keys to `workflows` and `issue_statuses`.
 - `issue_status_history`: append-only; `from_status_id` is null on the first row of an issue; `actor_id` is a user (set null if the user goes); `reason` up to 500 characters. Cascades with the issue; statuses are protected.
-- `reviews`: the approval record (`decision` approved or changes_requested). Phase 7 reads it, Phase 9 writes it.
+- `reviews`: the review record (`decision` requested, approved or changes_requested; Phase 9 added `reviewer_id`, `requested_by_id`, `self_approved`). Phase 7 reads it, Phase 9 writes it.
 - `outbox_events`: transactional outbox for notifications (`type`, `payload`, `processed_at`).
 - `projects.review_required` and `projects.testing_required` (default true).
 
@@ -185,6 +185,45 @@ Deleting an organization cascades to projects and everything in them, but **issu
 ## Planned (from project.md)
 
 Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).
+
+## Phase 8B notifications
+
+Migrations `20270301000000_notifications`, `20270302000000_notification_email`, `20270303000000_notification_digests`.
+
+- `notifications`: one row per person and event. Holds ids, `kind`, `data` (small JSON, no issue or comment text), `in_app`, `by_email`, `read_at`, `dedupe_key`, `digest_run_id`. Unique `(member_id, dedupe_key)` makes a replayed event harmless. Index `(member_id, read_at, created_at)` serves the inbox and the badge. Composite FKs `(organization_id, member_id)`, `(organization_id, issue_id)`; actor and subject links are single-column `ON DELETE SET NULL`.
+- `notification_preferences`: one row per member: per-kind overrides (JSON), quiet hours with time zone, digest choice.
+- `notification_deliveries`: one email per notification. Status `pending`, `sending`, `sent`, `dead`, `skipped`, with `attempts`, `last_error` and `sent_at`.
+- `notification_unsubscribe_tokens`: `token_hash` unique, target (a kind or `digest`), `expires_at`, `used_at`.
+- `notification_digest_runs`: one per (member, frequency, period key), unique. Status like a delivery; an empty period is recorded as `skipped`.
+
+The queue is the existing `outbox_events`. There is no second queue table.
+
+## Phase 13A: security and admin
+
+- `two_factor_secrets`: one row per user (`user_id` unique, `ON DELETE CASCADE`). `secret_encrypted` is AES-256-GCM (`v1.iv.tag.ciphertext`). `confirmed_at` is null while enrolment is pending. `last_used_step` is the newest accepted TOTP step (replay guard). `failed_attempts` and `locked_until` are the per-person lock.
+- `recovery_codes`: `user_id` (cascade), `code_hash` (CHAR 64, HMAC-SHA-256 keyed with the encryption key), `used_at`. Unique `(user_id, code_hash)`. A code is spent by a conditional update on `used_at IS NULL`.
+- `two_factor_challenges`: `user_id` (cascade), `token_hash` (unique SHA-256), `attempts`, `expires_at`, `used_at`. Dead rows for a user are removed when they start a new sign-in.
+- `organizations.audit_retention_days`: nullable integer. Null keeps entries forever.
+
+These three tables belong to a person, not a workspace, so they carry no `organization_id`. Both migrations end every `CREATE TABLE` with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`: `20270501000000_two_factor`, `20270502000000_audit_retention`.
+
+## Phase 9: accountability and time
+
+All tables carry `organization_id` and composite keys to their issue; optional person links are single-column `SET NULL`.
+
+- `reviews` (extended): see above. `projects` gained `allow_self_approval` (default false); `review_required` and `testing_required` now default true for new projects only.
+- `blockers`: `issue_id`, optional `blocking_issue_id`, `reason`, raised by/at, resolved by/at and `resolution_note`. Open means `resolved_at IS NULL`; the blocked flag is derived.
+- `work_logs`: `member_id` (SET NULL), `issue_id`, `work_date` (workspace day), `minutes`, `note`, `source` (manual or timer), `needs_review`, `deleted_at`. `work_log_edits`: append-only previous values with `action` (edited, confirmed, deleted) and `correction`.
+- `timers`: only running timers; `UNIQUE(member_id)` allows one per person.
+- `daily_updates`: unique per member and day; `daily_update_issues` links the issues.
+
+## Phase 13B: two-factor resets
+
+Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.
+
+## Phase 12B-3: data exports
+
+Migration `20271401000000_data_exports` adds `data_exports`: `id`, `organization_id` (FK organizations, CASCADE), `requested_by_id` (single-column FK organization_members, SET NULL), `status` (queued, running, done, failed, expired), `active_organization_id` (nullable, UNIQUE: set while queued or running, so only one export is active per workspace), `storage_key`, `size_bytes` (BIGINT), `started_at`, `finished_at`, `expires_at`, `error` (VARCHAR 500), `created_at`, `updated_at`. Also UNIQUE `(organization_id, id)` and indexes on `(organization_id, created_at)`, `(status, created_at)`, `(status, expires_at)` and `requested_by_id`.
 
 ## Phase 11A: search and filter indexes
 

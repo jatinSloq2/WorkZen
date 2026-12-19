@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_BULK_ISSUES } from './issue-ops';
 import { dateOnlySchema, todayIn } from './people';
 
 /*
@@ -343,6 +344,19 @@ export const assignCheckQuerySchema = z.object({
 });
 export type AssignCheckQuery = z.infer<typeof assignCheckQuerySchema>;
 
+/**
+ * The capacity check for a bulk assign: one person, up to MAX_BULK_ISSUES issues. A POST because the
+ * ids do not fit a query string. It warns and never blocks.
+ */
+export const bulkAssignCheckSchema = z.object({
+  assigneeId: z.string().uuid('Choose someone'),
+  issueIds: z
+    .array(z.string().uuid('Unknown issue'))
+    .min(1, 'Choose at least one issue')
+    .max(MAX_BULK_ISSUES, `Choose ${MAX_BULK_ISSUES} issues or fewer`),
+});
+export type BulkAssignCheckInput = z.infer<typeof bulkAssignCheckSchema>;
+
 export type WorkloadIssueDto = {
   id: string;
   /** "WEB-12" */
@@ -402,6 +416,41 @@ export type WorkloadDto = {
   teams: WorkloadTeamDto[];
   /** People the viewer may assign work to who could be offered as a reassign target. */
   assignees: { id: string; name: string }[];
+};
+
+/** One Monday to Sunday week that the chosen issues fall in, with their hours added together. */
+export type BulkAssignWeekDto = {
+  from: string;
+  to: string;
+  /** How many of the chosen issues add hours to this week. */
+  issues: number;
+  /** Their estimates added up. */
+  addedHours: number;
+  currentLabel: UtilizationLabel;
+  projectedLabel: UtilizationLabel;
+  /** The hours and percentages are null when the caller may see the band only. */
+  currentUtilization: number | null;
+  projectedUtilization: number | null;
+  availableHours: number | null;
+  projectedRemainingHours: number | null;
+  /** Near or over capacity after the change. */
+  warn: boolean;
+};
+
+export type BulkAssignCheckDto = {
+  member: { id: string; name: string };
+  /** False when the caller may see the band only, not hours and percentages. */
+  detailed: boolean;
+  /** Chosen issues that are already theirs: nothing changes for them. */
+  alreadyTheirs: number;
+  /** Chosen issues that add no hours: no estimate, no due date, open subtasks or already Done. */
+  notCounted: number;
+  /** Only weeks where at least one chosen issue adds hours, oldest first. */
+  weeks: BulkAssignWeekDto[];
+  overWeeks: number;
+  nearWeeks: number;
+  /** Any week near or over. A warning only; assigning is never blocked. */
+  warn: boolean;
 };
 
 export type AssignCheckDto = {

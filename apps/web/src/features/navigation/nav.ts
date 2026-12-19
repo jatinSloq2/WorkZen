@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bell,
   CreditCard,
   FolderKanban,
   CalendarDays,
@@ -11,6 +12,10 @@ import {
   ListChecks,
   ListTodo,
   Contact,
+  FileArchive,
+  MessageSquareText,
+  OctagonAlert,
+  Timer,
   Plug,
   ScrollText,
   Settings,
@@ -49,7 +54,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: true },
       { id: 'issues', label: 'Issues', icon: ListTodo, path: '/issues', enabled: true },
       { id: 'search', label: 'Search', icon: Search, path: '/search', enabled: true },
-      { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: false },
+      { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: true },
       {
         id: 'trash',
         label: 'Trash',
@@ -95,6 +100,13 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: 'custom_fields.manage',
       },
       { id: 'holidays', label: 'Holidays', icon: CalendarDays, path: '/settings/holidays', enabled: true },
+      {
+        id: 'notification-settings',
+        label: 'Notifications',
+        icon: Bell,
+        path: '/settings/notifications',
+        enabled: true,
+      },
       { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', enabled: true },
       {
         id: 'integrations',
@@ -110,6 +122,52 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/billing',
         enabled: false,
         permission: 'billing.manage',
+      },
+    ],
+  },
+  // Phase 9: accountability and time. Its own block, so merging with other nav changes is easy.
+  {
+    id: 'accountability',
+    label: 'Accountability and time',
+    items: [
+      {
+        id: 'timesheet',
+        label: 'Timesheet',
+        icon: Timer,
+        path: '/timesheet',
+        enabled: true,
+        permission: 'timesheets.view',
+      },
+      {
+        id: 'blockers',
+        label: 'Blockers',
+        icon: OctagonAlert,
+        path: '/blockers',
+        enabled: true,
+        permission: 'blockers.view',
+      },
+      {
+        id: 'daily-updates',
+        label: 'Daily updates',
+        icon: MessageSquareText,
+        path: '/daily-updates',
+        enabled: true,
+        permission: 'daily_updates.view',
+      },
+    ],
+  },
+  // Phase 12B-3: owner data export. Its own block, shown only to roles with `data.export`.
+  {
+    id: 'owner-tools',
+    label: 'Owner tools',
+    items: [
+      {
+        id: 'data-export',
+        label: 'Data export',
+        icon: FileArchive,
+        path: '/settings/data-export',
+        enabled: true,
+        permission: 'data.export',
       },
     ],
   },

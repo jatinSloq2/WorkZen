@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Bell,
   CircleHelp,
   FolderKanban,
   ListChecks,
@@ -33,10 +32,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
+import { NotificationBell } from '@/features/notifications/notification-bell';
+import { OrgProvider } from '@/features/organizations/org-context';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useMe, useSignOut } from '@/features/auth/hooks';
 import { workspacePath } from '@/features/navigation/nav';
 import { useWorkspaceActions } from '@/features/workspace/actions';
+import { TimerIndicator } from '@/features/accountability/timer-indicator';
 import { Breadcrumbs } from './breadcrumbs';
 import { useCommandPalette } from './command-palette';
 
@@ -168,22 +170,15 @@ export function Topbar({
         <Search className="size-5" aria-hidden />
       </Button>
 
+      {org && can(org.role, 'worklogs.log') && <TimerIndicator organization={org} />}
+
       <CreateMenu org={org} />
 
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Notifications">
-            <Bell className="size-[18px]" aria-hidden />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent>
-          <p className="font-semibold">Notifications</p>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            You are all caught up. Mentions, review requests and deadline reminders will show up
-            here.
-          </p>
-        </PopoverContent>
-      </Popover>
+      {org && (
+        <OrgProvider organization={org}>
+          <NotificationBell />
+        </OrgProvider>
+      )}
 
       <Popover>
         <PopoverTrigger asChild>

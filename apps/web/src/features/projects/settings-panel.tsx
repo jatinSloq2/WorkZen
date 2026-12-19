@@ -66,6 +66,7 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
   const [allowDone, setAllowDone] = useState(project.allowDoneWithOpenChildren ? 'yes' : 'no');
   const [reviewStage, setReviewStage] = useState(project.reviewRequired ? 'on' : 'off');
   const [testingStage, setTestingStage] = useState(project.testingRequired ? 'on' : 'off');
+  const [selfApproval, setSelfApproval] = useState(project.allowSelfApproval ? 'yes' : 'no');
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -95,6 +96,8 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
       ...(project.access.canChangeOwner
         ? { reviewRequired: reviewStage === 'on', testingRequired: testingStage === 'on' }
         : {}),
+      // Phase 9: whether people may approve their own work. Owners and admins only.
+      ...(project.access.canChangeOwner ? { allowSelfApproval: selfApproval === 'yes' } : {}),
     });
     if (!parsed.success) {
       const next: Errors = {};
@@ -270,6 +273,23 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
                     { value: 'off', label: 'Off (skip Testing)' },
                   ]}
                 />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="settings-self-approval">Approving your own work</Label>
+                <SelectField
+                  id="settings-self-approval"
+                  value={selfApproval}
+                  disabled={locked}
+                  onValueChange={setSelfApproval}
+                  options={[
+                    { value: 'no', label: 'Not allowed (someone else must approve)' },
+                    { value: 'yes', label: 'Allowed (marked on the review history)' },
+                  ]}
+                />
+                <p className="text-[13px] text-muted-foreground">
+                  New projects start with review and testing on. Projects that already existed keep
+                  the setting they had.
+                </p>
               </div>
             </div>
           )}

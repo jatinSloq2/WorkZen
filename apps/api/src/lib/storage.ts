@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -14,6 +15,12 @@ import { AppError } from './errors';
  */
 export interface ObjectStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /**
+   * Phase 12B-3: stores a stream without holding it in memory. The S3 API needs the length up
+   * front, so the caller says how many bytes the stream will deliver (the data export writes its ZIP
+   * to a temporary file first and passes the file's size).
+   */
+  putStream(key: string, body: Readable, contentType: string, contentLength: number): Promise<void>;
   signedGetUrl(
     key: string,
     options: { filename: string; contentType: string; inline: boolean; expiresInSeconds: number },
@@ -44,6 +51,17 @@ function createS3(): ObjectStorage {
     async put(key, body, contentType) {
       await client.send(
         new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+      );
+    },
+    async putStream(key, body, contentType, contentLength) {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          ContentLength: contentLength,
+        }),
       );
     },
     async signedGetUrl(key, { filename, contentType, inline, expiresInSeconds }) {

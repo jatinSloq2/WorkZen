@@ -77,7 +77,7 @@ Short records of choices that are not obvious from the code. Plan-level decision
 - **Outbox instead of queueing inside the transaction.** Redis cannot join a database transaction. The row commits with the change; the queue is told afterwards; a sweep covers a missed hand-off.
 - **One workflow per workspace for now.** The builder arrives in Phase 19. Moving or cloning issues between projects relies on that.
 
-- **Review and testing are off by default until Phase 9.** Review on without any way to approve would make Done unreachable. Phase 9 flips the default back.
+- **Review and testing default to ON for new projects (flipped in Phase 9).** Phase 7 had them off because Done would be unreachable without a way to approve; Phase 9 adds that, and migration `20270402000000_stages_default_on` changes only the column defaults. Existing projects were NOT changed: they keep their current values (off, from `20261220000100_stages_default_off`) and owners/admins/managers can switch them on in project settings.
 - **The board is a view, the server is the rule.** Any drop is accepted by the screen; the server refuses invalid moves and the card returns. Drag and drop is native HTML5 (no library); the Move menu and keyboard cover touch and screen readers.
 - **Swimlanes group, they do not assign.** Dropping a card in another lane only changes its status.
 - **Quick create only in Backlog and To Do**, the only statuses an issue can start in.
@@ -237,12 +237,253 @@ pnpm --filter api test
 
 If `pnpm db:migrate` reports drift and lists migrations that are in the database but not in this branch (for example `20270101000000_collaboration_comments` from the Phase 8 branch), the development database was shared with another branch. Do not reset it just for that: point `.env` at a database of its own for this branch and run `pnpm db:deploy`, or use `pnpm db:deploy` on the shared one. Phase 10's migrations (`202702xx`) sort after those and apply cleanly either way. The tests use their own database and are not affected.
 
+## Stage 1 follow-ups (after the 7, 8A and 10 merge)
+
+- **Timeline reads status changes from `issue_status_history`** (`historySource` in `timeline.service.ts`): who, when and the reason (`reason` is a new field on `TimelineEntryDto`, shown under the entry). `issue.transitioned` is no longer in `ACTIONS`, so a change is never listed twice; the audit rows are still written. History rows with no "from" are where an issue began (create, clone, the Phase 7 backfill) and are not listed: `issue.created` and `issue.cloned` already say that. Entry ids are `status:<id>`. Moves made before Phase 7 have no history row (the backfill wrote starting points only), so they no longer appear on old issues' timelines.
+- **Bulk assign shows a capacity summary before saving, and never blocks.** `POST /workload/assign-check/bulk` (`checkBulkAssign`) takes one person and up to 200 issues. It adds the hours of all chosen issues week by week (the week of each due date) with `projectAssignment`, so three 15 hour issues in one week are 45 hours, not three separate checks. It follows the single check's rules: only open, estimated issues with a due date and no open subtasks add hours; issues already theirs, without hours, Done, merged, in an archived project or not visible to the caller are left out. A caller who may not see the person's hours gets bands only. The bulk bar shows the result as soon as a person is chosen (`BulkAssignCapacityHint`); Apply is never disabled by it. Bulk assign has one assignee, so the summary says "Ann would be over capacity in 2 of 3 weeks", not a count of people. Each week is one `load` call, so a selection spread over very many weeks is slow.
+- **The same-card test is concurrent.** `Promise.all` of two `moveStatus` calls: exactly one wins. A second test sends two transition requests at once and asserts what holds in any order: one move on record (history and audit), each answer 200 or 409 `ISSUE_CHANGED`.
+- **Test speed.** `argonOptions` in `lib/password.ts` picks 8 KiB and 1 pass only when `NODE_ENV` is exactly `test`; every other value keeps the production profile (19 MiB, 2 passes), pinned by a unit test. Hashes carry their parameters, so old hashes still verify. Test files that never change or delete accounts reuse them: `beforeAll(resetDatabase)` then `beforeEach(resetKeepingUsers)` (workspaces, memberships, invitations, sessions and email are still fresh per test; `registerAndVerify` signs in an existing verified account). Files for sign-up, sign-in, invitations, members, organizations and isolation keep the full reset.
+- **Phase 10 UI gaps.** The reject-leave note dialog (`reject-dialog.tsx`) and the calendar rename dialog (`rename-calendar-dialog.tsx`) were already built and wired in this snapshot; nothing was added. The Phase 10 gap lines about bulk assign not warning and about the rejection note are out of date.
+
 ## Web
 
 - **One shell, many pages.** `(app)/layout.tsx` gates on the session; `AppShell` renders navigation once.
 - **Workspace routes live under `/w/<slug>`** so they never collide with `/login`, `/profile` and friends.
 - **Native `<select>`** for roles, time zones and filters: accessible everywhere and keyboard friendly, styled to match inputs.
 - **Not-yet-built navigation is shown greyed out**, not hidden, so the target structure from DESIGN.md is visible while building. One constant turns it off.
+
+## Phase 9: accountability and time
+
+**What was built.** Reviews (submit, approve, request changes, history), blockers (raise, resolve, dashboard), work logs with an append-only edit trail, one-running-timer-per-person timers with a worker auto-stop, weekly timesheets, daily updates with a team feed, and the web screens for all of them. Time tracking is for accuracy only: no screen or endpoint ranks, scores or compares people; groups are alphabetical and counts are plain text.
+
+**Migrations (in order).** `20270401000000_review_flow`, `20270402000000_stages_default_on`, `20270403000000_blockers`, `20270404000000_work_logs_timers`, `20270405000000_daily_updates`.
+
+**Choices.**
+- **Reviews extend the Phase 7 `reviews` table.** New decision value `requested` (a request entry) and columns `reviewer_id` (member, SET NULL), `requested_by_id` (user, SET NULL), `self_approved`. No second table.
+- **Decisions are allowed while the issue is In Review or Testing.** Approval goes through `applyTransition` like every status change. `applyTransition` got one additive optional fifth argument, `options.within(tx)`, so review rows and events commit in the same transaction as the move. Nothing else about it changed.
+- **Own work** is the assignee or whoever requested the review. Nobody approves it unless the project setting `allow_self_approval` is on (default off; only owners/admins can change it; audited as `project.self_approval_changed`; self approvals are marked `self_approved`). Changes requested on own work is allowed.
+- **Who may decide:** owner/admin; manager in their project; team lead for their team; employee only if named reviewer (pending request's reviewer, else the issue reviewer).
+- **Stale approval:** an approval not newer than the last entry into In Progress does not count for Done.
+- **Submitting** when review is off is refused (409 `REVIEW_NOT_REQUIRED`); submitting while already In Review records only the request.
+- **Blockers:** forward moves refused while any blocker is open (`hasOpenBlocker`), backward allowed. Resolution needs a note. The blocked flag is derived, never stored. Dashboard groups by project or by person (assignee of the blocked issue), alphabetically, with age; private-project blockers are invisible to non-members; archived projects are excluded unless filtered by project.
+- **Work logs:** own-only create/edit; soft delete (`deleted_at`); every change is stored in `work_log_edits` with the previous values; only owners/admins correct someone else's log, with a reason, audited `work_log.corrected`. No logging on archived projects, merged issues or for viewers; max 24h per day; no future dates. Never changes the estimate. `member_id` is SET NULL so time outlives the person.
+- **Timers:** table holds only running timers, `UNIQUE(member_id)` enforces one per person; a second start gets 409 `TIMER_RUNNING`. Stop deletes the row and creates a log booked on the START day in the workspace timezone (minutes rounded, min 1, capped at 720 and flagged if over 12h). A bare number typed as a duration means hours.
+- **Auto-stop:** worker job `autostop-timers` every 5 minutes stops timers older than 12h, books exactly 720 minutes, flags the log `needs_review`, audits and emits `timer.autostopped`. The owner of the log fixes it; fixing clears the flag (an admin correction does not).
+- **Timesheets:** weekly per person in the workspace timezone; hours per day and per issue; totals only. `partialView` depends on role, not on data. Own time on issues the person cannot see is one issue-less row; other people's is left out.
+- **Daily updates:** one per person per day, editable that day. Readable by the author or by a teammate (shares a team; owners/admins any) who can see EVERY linked issue; no "who is missing" lists.
+
+**Event contract** (written to `outbox_events` in the same transaction; payload has `organizationId`, `issueId`, `actorId` = member id, plus): `review.requested {reviewerIds}`, `review.approved {reviewId}`, `review.changes_requested {reviewId}`, `blocker.raised {blockerId}`, `blocker.resolved {blockerId}`, `timer.autostopped {memberId, workLogId}` (`actorId` null). Note Phase 7 events use `actorUserId`; Phase 9 follows the brief's `actorId`. Names are in `packages/shared/src/accountability.ts`.
+
+**Reuse later.** `emit(tx, orgId, event)` in `accountability.events.ts`; `visibleIssueIds` / `timeReach` in `accountability.access.ts`; `applyTransition(..., options.within)`; `hasOpenBlocker`; shared pure calcs in `time-tracking.ts` (`weekOf`, `workDateOf`, `elapsedMinutes`, `autoStopOutcome`, `buildGrid`).
+
+**Known gaps.**
+- Board cards do not show the blocked flag (the board was off limits); the server still refuses forward moves.
+- The issue timeline does not list review or blocker events (they are in the activity log).
+- A blocker is not resolved automatically when its blocking issue is done.
+- Stopping a timer on a project archived since still records the time.
+- `jobs/outbox.ts` was not touched: it marks any event processed. Phase 8B must handle the new types.
+- No picker for the blocking issue on the raise form; daily update issues are typed as keys.
+- Nothing in Phase 9 was type-checked, linted or run (no dependencies installed in the build environment).
+
+**Merge-conflict risks (Phase 8B branch).** `organizations.routes.ts` (own block at the end), `jobs/worker.ts`, `permissions.ts` and its test, `organizations.ts` ACTIVITY_ACTIONS, `packages/shared/src/index.ts`, `schema.prisma` (User/Member/Issue back-relations), `issues.service.ts` (`applyTransition`), `projects.service.ts`, `audit.service.ts` resource type union, `nav.ts`, `topbar.tsx`, `issue-screen.tsx`.
+
+
+## Phase 13A: security and admin
+
+Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding (deactivate and bulk reassign) is **deferred to Phase 13B**: it needs Phase 9 and 8B.
+
+### What was built
+
+- **Two-factor authentication (TOTP).** Enrol (password, then secret + QR + manual key, then first valid code, then ten recovery codes shown once), sign-in step, disable, regenerate. Tables `two_factor_secrets`, `recovery_codes`, `two_factor_challenges`, all linked to `users` with `ON DELETE CASCADE`.
+- **Sessions.** List, revoke one, sign out everywhere else, under `/auth/sessions`.
+- **Audit log screen and export.** The existing `activity_logs` table and `/activity` list gained filters (date range, person, action, type). CSV export, streamed, capped at 100,000 rows, formula-safe, logged.
+- **Retention.** `organizations.audit_retention_days` (null = forever, otherwise 365 or more). A worker job in its own file deletes older entries in batches.
+- **Personal data export.** `POST /auth/me/data-export` answers with a JSON download, three a day.
+- **Ownership transfer** already existed and already has an audit label (`ownership.transferred`). Not rebuilt.
+
+### Choices
+
+- **TOTP is written in the repo** (`lib/totp.ts`, about 100 lines, RFC 6238 SHA-1, 6 digits, 30 s), checked against the RFC test vectors. No TOTP package, so no extra supply-chain risk. The QR code is drawn in the browser with `qrcode`, so the secret never goes to a QR service.
+- **Secret storage.** AES-256-GCM, a fresh 12-byte nonce each time, the user id as authenticated data (a value copied to another row will not decrypt). Stored as `v1.iv.tag.ciphertext`. Key: `TWO_FACTOR_ENCRYPTION_KEY`, validated at startup (32 bytes as 64 hex characters or base64).
+- **Recovery codes** are `xxxxx-xxxxx` from a 31-character alphabet without look-alikes (about 49 bits). They are stored as an HMAC-SHA-256 keyed with the same key, not a bare hash, because a code is short enough that a plain hash could be brute-forced from a stolen database. A code is spent with `UPDATE ... WHERE id = ? AND used_at IS NULL` and the caller that sees count 1 wins, so two simultaneous requests cannot both spend it.
+- **Replay.** `two_factor_secrets.last_used_step` holds the newest accepted 30-second step. A code is accepted only from a step newer than that, compared in the database (`last_used_step IS NULL OR < step`), so two requests with the same code cannot both pass. The window is one step either side.
+- **Login flow.** A correct password with 2FA on returns `{ twoFactorRequired: true, challengeToken, expiresAt }` and sets no cookie. Only `POST /auth/login/2fa` creates the session. The challenge is stored as a SHA-256 hash, lives 5 minutes, allows 5 attempts and is single-use. The response for accounts without 2FA is unchanged (`{ user }`).
+- **Rate limiting, three layers.** Per challenge (5 attempts), per person (5 wrong codes lock them for 15 minutes across every challenge and every screen, kept in the database so it holds across API instances), and per address (`twoFactorLogin`, `twoFactorManage`). The per-person lock means someone who knows a password can lock the owner out of signing in for 15 minutes. We accept that: they already have the password, and the alternative is unlimited guessing.
+- **Enrolment asks for the password** (not in the brief). Without it a stolen session could attach an attacker's authenticator and lock the owner out. Disable and regenerate ask for password and a code, as specified; a recovery code is accepted as the code.
+- **Password reset cannot bypass 2FA.** A reset never creates a session, and login always checks for a confirmed secret. A reset also deletes half-finished challenges.
+- **Enabling or disabling signs out the other sessions** (not the current one).
+- **Audit entries for security events are written once per workspace the person belongs to**, as a `member` entry about their own membership, because the audit log is per workspace and 2FA is per person. Admins of each workspace see them. A person with no workspace has no entry. Entries never hold a secret, a code or a hash.
+- **Export.** Keyset paging in batches of 1,000, backpressure respected. The count is taken first: over the cap, the response carries `X-Export-Truncated: true`, `X-Export-Rows`, `X-Export-Total`, and the file ends with a line saying so. The cap is `exportLimits.maxRows` so a test can lower it. The export's own log entry is left out of the file by its id, so a file never contains its own record. (An earlier version bounded the snapshot to "now", which also dropped entries dated in the future; the id is exact.) A UTF-8 byte-order mark is added so Excel reads accents. A failure after the headers are sent destroys the connection so a half file never looks complete.
+- **CSV safety.** Every cell goes through `csvCell`: a cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, then normal quoting. Side effect: a text value like `-5` shows as `'-5`. All our columns are text, so this is the safe trade.
+- **Date filters are calendar days in the workspace time zone** (`from` and `to` as `YYYY-MM-DD`, both included), converted with `dayRangeInZone` in `packages/shared` (tested across daylight saving).
+- **Retention.** The job (`jobs/audit-retention.ts`) runs every 6 hours on its **own queue** (`audit-retention`) so it shares nothing with the other jobs. It deletes in batches of 1,000 and writes one `audit.purged` entry per workspace. Lowering the setting does not delete on the spot; the next run does. The setting change itself is logged with old and new value. Retention values below 365 are refused by the API and ignored by `retentionCutoff`.
+- **Personal export.** Direct response, nothing stored, so there is no link to expire. Built from the caller's own rows. Issues and comments use the same `visibleIssues` filter as every issue query, so a private project they lost access to stays out. No other person's email or name appears, and the session list has no token hashes. Each list stops at 10,000 and says so in `truncated`.
+- **Sessions are per person, not per workspace**, so they live under `/auth/sessions`, not under an organization. Another person's session id answers 404.
+
+### New environment variables
+
+- `TWO_FACTOR_ENCRYPTION_KEY` (required). Generate with `openssl rand -base64 32`. `pnpm dev` fills it in when it creates `.env` from `.env.example`; an existing `.env` needs it added by hand. **Changing it makes every stored authenticator secret unreadable and recovery codes stop matching**, so keep it stable and back it up like any other secret. Tests set a fixed key in `apps/api/vitest.config.ts`.
+
+### New packages
+
+- `qrcode` and `@types/qrcode` in `apps/web` (QR image in the browser). Nothing new in the API or shared packages.
+
+### Migrations
+
+- `20270501000000_two_factor`
+- `20270502000000_audit_retention`
+
+### Known gaps
+
+- Failed second-factor attempts are not written to the audit log (only successes and changes), to keep the log free of guessing noise. The lock and the limiter handle that.
+- A person with no workspace has no audit trail for 2FA changes.
+- No "remember this device" and no WebAuthn or SMS. TOTP only.
+- Admins cannot reset another person's 2FA. A lost device without recovery codes needs a developer (clear the person's `two_factor_secrets` row). Worth a Phase 13B admin action.
+- The retention job and export were not run against a real database in this change (see the report).
+- Web has no component tests for the new screens.
+
+### Merge-conflict risks
+
+- `apps/api/src/jobs/worker.ts`: one import and one `await startAuditRetentionJob();` line just above the "Worker started" log. 8B edits this file too.
+- `apps/api/src/modules/organizations/organizations.routes.ts`: one import, one `org.use('/activity', createAuditRouter())` block, and the activity list now validates with `auditListQuerySchema` (it was `activityListQuerySchema`).
+- `apps/api/src/modules/auth/auth.service.ts`, `auth.controller.ts`, `auth.routes.ts`: `login` now returns `{ user }` or a challenge. Phase 9 should not rely on `login` returning a bare user.
+- `packages/shared/src/organizations.ts` (`ACTIVITY_ACTIONS`), `permissions.ts` and `permissions.test.ts`: appended blocks at the end of each list. Add 8B and 9 entries below them.
+- `apps/api/prisma/schema.prisma`: new models at the end, three back-relation lines on `User`, one column on `Organization`. Migrations 202705xx sort after every existing one; if another branch also uses 202705xx, rename by timestamp before merging.
+- `apps/web`: the activity page was changed in place; `profile/page.tsx` gained a Security card at the end.
+
+
+## Phase 8B: notifications
+
+### What was built
+
+- Tables, module `modules/notifications` (routes, controller, service, repository, validators, plus access, fanout, handlers, events, email, digest, reminders, realtime), pure helpers and Zod schemas in `packages/shared/src/notifications.ts`, the permission `notifications.use`.
+- Web: bell and badge in the top bar, Inbox screen, Settings > Notifications, public `/unsubscribe` page.
+- Worker: outbox handlers (`dispatchNotificationEvent` called from `handleOutboxEvent`), queue `notification-email`, repeatable jobs for deadline reminders (30 min), digests (15 min), a sweep of stuck emails (5 min) and token purge (daily).
+- Socket.IO server (`realtime/`), attached in `server.ts`.
+
+### Event contract (shared with Phase 9, do not rename)
+
+`review.requested {reviewerIds}`, `review.approved {reviewId}`, `review.changes_requested {reviewId}`, `blocker.raised {blockerId}`, `blocker.resolved {blockerId}`, `timer.autostopped {memberId, workLogId}`. Every payload also has `organizationId`, `issueId`, `actorId` (a member id). New in this phase: `comment.created`, `mention.created`, `issue.assigned`, `time_off.requested {approverIds}`, `time_off.decided {decision}`. The existing `issue.status_changed` keeps its `actorUserId`. The outbox row's `organizationId` is the authority; the payload's is not trusted.
+
+### Choices
+
+- Review and blocker are one kind each; `data.event` says which. `review.requested` goes only to `reviewerIds`.
+- Recipients: subscribers, assignee, reporter, reviewers, minus the actor. A mentioned person gets `mention`, not also `comment`. Assignment goes to the new assignee only. `timer.autostopped` goes to the stopped member.
+- No text is stored. The summary is built on read from the live issue, after the access check.
+- Access is checked when creating, and on every read, push and email. Losing access to a private project hides old rows and stops email and push.
+- Quiet by default: in-app on for everything; email on only for mention, assignment, review, and time-off kinds. Quiet hours delay email only (inbox and push stay immediate), default off, evaluated in the person's chosen zone (default: the workspace zone).
+- A digest (daily at 08:00, weekly from Monday 08:00, local) replaces instant email. Empty digests are skipped.
+- Reminders: assignee only, from 08:00 workspace-local, once per issue per member per day (`dl:<issueId>:<date>`), overdue repeats daily, never changes status.
+- Email: BullMQ job per row, 5 attempts, exponential backoff from 5 s, claim by compare-and-set so a retry never sends twice, `dead` after the last attempt, stable Message-ID. Unsubscribe confirm page requires a click so link scanners cannot spend the token.
+- Realtime: the worker publishes ids only on Redis; the API process re-checks access, then emits to `user:<id>` only (never a project room). The web app uses polling plus refetch on focus, not a socket client.
+
+### Reuse later
+
+`createNotifications` (the only way to create one), `accessWhere` and `visibleProjectIds` (notifications.access), `record*` and `relayEvents` (notifications.events, call inside the transaction, relay after commit), `authenticateSocket`, and the pure helpers in `packages/shared/src/notifications.ts`.
+
+### Known gaps
+
+- Small duplicate window if the worker dies between the SMTP send and the database update (the stable Message-ID lets mail clients collapse it).
+- Web has no live socket client; the bell can lag up to a minute.
+- A real Socket.IO connection is not covered by tests; the authenticator and the push check are.
+- Inbox shows no grouping and no per-project mute.
+
+### Merge-conflict risks
+
+`schema.prisma` (back-relations on OrganizationMember, Issue, Project, and models at the end), shared `index.ts` and `permissions.ts` (appended), `organizations.routes.ts`, `jobs/worker.ts`, `jobs/queues.ts`, `jobs/outbox.ts`, `server.ts`, `app.ts`, comments, issues and time-off services, `tests/helpers.ts`, `tests/fake-queues.ts`, `topbar.tsx`, `nav.ts` and `middleware.ts`. Phase 9 migrations must sort after `20270303000000`.
+
+## Phase 13B: member offboarding and admin-initiated two-factor reset
+
+### Job 1: the 8B and Phase 9 contract check
+
+`tests/notification-contract.test.ts` drives the real Phase 9 endpoints (submit a review, approve, request changes, raise and resolve a blocker) and the real `autoStopTimers()` job, drains the outbox through `handleOutboxEvent`, and checks who gets which notification: the named reviewers, the issue's people, the timer's owner; never the actor; nothing for someone who cannot open the project. Reading the emit sites against the 8B schemas found no mismatch (`actorId` is a member id on Phase 9 events, `actorUserId` on Phase 7 events, and the 8B handlers already read each one correctly), so no 8B handler was changed. The tests were written but not run here.
+
+### Job 2A: offboarding
+
+- `GET /organizations/:orgId/members/:memberId/offboarding` (preview) and `POST .../offboard` (execute), permission `members.offboard` (owner and admin). The service also applies `canManageRole`: only the owner offboards an admin, nobody the owner, nobody themselves (404 for another workspace's member).
+- The preview counts everything and lists only what the caller may open (private projects the caller cannot open are counted in `hidden`). Owners and admins open every project, so that branch has no end-to-end test.
+- Execute validates every choice first, then does everything in ONE transaction: new project owner or manager for each project they run, issue reassignment through the existing assign path (`issues.writeAssignment`, extracted from `assign`; history and notifications as usual, status never changes), pending review requests re-asked of a chosen reviewer or the project manager (a new `requested` entry whose "asked by" is the caller), the running timer stopped into a work log flagged `needsReview`, pending time off they requested cancelled, team lead roles and memberships ended, then the EXISTING `members.remove` (given the transaction, no second removal path), then sessions revoked, then one audit entry `member.offboarded` with counts. Outbox events are relayed after commit.
+- Errors: 409 `MEMBER_RUNS_PROJECTS` while they run a project without a new runner, 422 `CHOICE_REQUIRED`, 422 `REVIEWER_INVALID`, 409 `TOO_MANY_ISSUES` (over 500 open issues), 403 `OFFBOARD_SELF`/`OFFBOARD_OWNER`/`FORBIDDEN`, 404 `MEMBER_NOT_FOUND` (also the answer to a second call).
+- Pending time off they would decide needs nothing: approvers are worked out when a request is decided.
+
+### Job 2B: two-factor reset
+
+- `GET/POST/DELETE .../members/:memberId/two-factor-reset`, permission `members.reset_2fa`. An admin cannot reset an admin or the owner; the owner can reset an admin; nobody resets themselves. A person without two-factor gives 409 `TWO_FACTOR_NOT_ENABLED`; a second request while one waits gives 409 `RESET_PENDING` (also enforced by a unique key on `pending_user_id`).
+- The person is emailed (who asked, when it takes effect, a cancel link with a random single-use token stored as a SHA-256 hash). The link opens `/two-factor-reset/cancel?token=...`, which asks for a click and posts to the public `POST /api/v1/two-factor-resets/cancel`.
+- It can also be cancelled by an owner or admin, or by signing in with a valid second factor.
+- Worker job `jobs/two-factor-resets.ts` (own queue, every 5 minutes, one line at the end of the worker's job list) calls `applyDue`: it removes the secret, recovery codes and challenges and revokes every session. Afterwards sign-in is by password alone. The person is not forced to enrol again (no such step exists); the email asks them to turn it on again.
+- Every step is audited in EVERY workspace the person belongs to. Only the requesting workspace sees who asked.
+- Table `two_factor_resets` (migration `20270801000000_two_factor_resets`): user (ON DELETE CASCADE), organization requested from (CASCADE), requested by (single-column FK, SET NULL; the tenant match is checked in code), token hash, effective at, status, timestamps.
+
+### Environment
+
+`TWO_FACTOR_RESET_DELAY_HOURS` (default 48, minimum 1).
+
+### Choices and deviations
+
+- The existing removal is a hard delete of the membership row, so after offboarding comments, work logs, blockers and history stay but show "Former member" instead of the name. A second, soft-delete removal path would have been a bigger change; the existing path was reused as asked.
+- Sessions belong to the user, not to a workspace. They are revoked only when the person has no other workspace; otherwise the deleted membership already locks them out of this one.
+- Offboarding does not emit `timer.autostopped` (the existing manual stop does not either); the work log is flagged for review and its audit entry is `timer.autostopped`.
+- Open issues in archived projects are not reassigned; they become unassigned and are counted in the preview.
+
+### Known gaps
+
+- Type check, lint, tests and `prisma migrate dev` were not run when this was written (no dependencies installed in the build environment).
+- No separate "reset pending" badge on the member row: the notice and the cancel button are inside the Reset two-factor dialog.
+- The offboard dialog lists up to 100 members in its pickers.
+
+### Merge-conflict risks
+
+`schema.prisma` (back-relations on User, Organization, OrganizationMember; model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `organizations.routes.ts`, `jobs/worker.ts`, `config/env.ts`, `middleware/rate-limit.ts`, `app.ts`, `two-factor.service.ts` (one call after sign-in), `issues.service.ts` (`writeAssignment`), `members.service.ts` (`remove` takes an optional transaction), `members-tab.tsx`, `members/api.ts`, `middleware.ts`, `.env.example`. Migrations must sort after `20270502000000` and use `202708xx`.
+
+## Phase 12B-3: owner data export
+
+### What was built
+
+- Table `data_exports` (migration `20271401000000_data_exports`). The owner asks for an export; a worker job builds one ZIP of CSV and JSON files plus a README; the owner downloads it with a signed link.
+- Endpoints under `/organizations/:orgId/data-exports`, all behind the new permission `data.export` (owner only). Admins are refused (403), strangers get 404.
+- Worker file `jobs/data-exports.ts` (own queue `data-export`, concurrency 1, one line at the end of the worker's job list). It holds the build job and the purge job (every 10 minutes).
+- Web: "Data export" under settings (`/settings/data-export`), owners only, with request, list, download, expiry date, loading, empty and error states.
+
+### Rules enforced
+
+- **One at a time, by the database.** `data_exports.active_organization_id` is UNIQUE and nullable. It holds the organization id while the export is queued or running and NULL otherwise. Two simultaneous requests leave exactly one active row; the other gets 409 `EXPORT_IN_PROGRESS` (a unique violation is mapped to 409 too). Requests first take `SELECT ... FOR UPDATE` on the organization row so the answers are clean.
+- **Two a day.** Requests in a rolling 24 hours are counted, failed ones included. The third gets 429 `DATA_EXPORT_LIMIT`. The list returns `canRequest`, `blockedReason` and `nextRequestAt`.
+- **Download.** `POST /:exportId/download` checks the permission and the status, then creates a fresh signed link valid for the smaller of 24 hours and the time left before the file expires. Each call writes `data_export.downloaded`. 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`.
+- **Retention.** Files live 7 days after the build finished. The purge job deletes the file, marks the export `expired` and writes `data_export.expired`.
+- **Stuck jobs.** Queued or running for more than an hour: the purge job marks it failed, which frees the slot. Queued for over 2 minutes: the purge job puts the job on the queue again. A late-finishing build finds its row already failed and deletes its own file.
+- **Failure.** A compare-and-set to `failed` stores a safe error text (only `ExportError` messages verbatim, anything else gets a generic text), frees the slot, writes `data_export.failed` and an outbox event `data_export.failed` in the same transaction.
+
+### What the ZIP holds
+
+`README.txt` (every file and column), `manifest.json` (row counts), `workspace.json`, and CSVs for members, departments, teams, team members, projects, project members, project teams, milestones, issues, custom fields, issue custom field values, labels, issue labels, comments (plain text, deleted ones left out), time off, holiday calendars, holidays, work logs (deleted ones left out), reviews and blockers. People are referred to by member id.
+
+Private projects are included. The `requested` and `completed` audit entries carry `includesPrivateProjects: true`, `privateProjects` (a count) and `includesAttachments: false`.
+
+Never included: password hashes, sessions, two-factor secrets and recovery codes, token hashes, notification rows, billing and payment data, unsubscribe tokens, other organizations' data. Every query has an explicit `select` and is scoped by `organization_id`; there is no `include`.
+
+### Choices and deviations
+
+- A fifth audit action, `data_export.failed`, was added to the four asked for.
+- Attachments are NOT in this version (said in the README and here). Files are not copied; only metadata would be possible later.
+- The ZIP is built with `archiver` into a temporary file, then uploaded with the new `ObjectStorage.putStream(key, stream, contentType, contentLength)`. A temp file gives S3 a content length without adding `@aws-sdk/lib-storage`. Entries are appended one at a time and awaited, because archiver starts every appended stream at once and does not pass on source errors.
+- Rows are read in keyset batches of 500 by `id`. CSV uses `csvRow` from `lib/csv.ts` (formula-safe), with a BOM.
+- The failure notice is a new notification kind `data_export`. It goes to the current owner (role owner), not the requester, has no error text, and email is on by default. Handler `notifyDataExportFailed` lives in `modules/workspace-export/`; the only edit to 8B code is one line at the end of `HANDLERS`.
+- The module is named `workspace-export` so it does not clash with the 13A personal export in `modules/data-export`.
+
+### For later work to reuse
+
+`runDataExport`, `purgeDataExports`, `failDataExport` (`jobs/data-exports.ts`), `enqueueDataExport` (`jobs/queues.ts`), `ObjectStorage.putStream`, `EXPORT_FILES` (shared `data-export.ts`; the README is generated from it, so a new file needs one entry there plus one source in the job).
+
+### Known gaps
+
+- Type check, lint, tests and `prisma migrate dev` were not run (no dependencies in the build environment). `pnpm-lock.yaml` is not updated: run `pnpm install` after adding `archiver` and `@types/archiver`.
+- No attachments. No per-file download progress.
+
+### Merge-conflict risks
+
+`schema.prisma` (back-relations on Organization and OrganizationMember, model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `notifications.ts` (new kind), `notifications.handlers.ts`, `notifications.dto.ts`, `organizations.routes.ts`, `queues.ts`, `worker.ts`, `storage.ts`, `fake-storage.ts`, `fake-queues.ts`, `nav.ts`, `apps/api/package.json`. All edits are appended at the end of their lists.
+
 
 ## Phase 11A: search and the filter builder
 

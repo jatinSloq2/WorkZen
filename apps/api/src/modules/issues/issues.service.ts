@@ -37,6 +37,7 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as notify from '../notifications/notifications.events';
 import * as customFields from '../custom-fields/custom-fields.service';
 import { findMember } from '../members/members.repository';
 import * as workflows from '../workflows/workflows.service';
@@ -590,6 +591,7 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
   const fieldValues = await customFields.prepare(ctx, project.id, input.customFields);
   customFields.assertRequiredOnCreate(fieldValues);
 
+  const outboxIds: string[] = []; // Phase 8B: assignment event, relayed after the commit
   const id = await prisma.$transaction(async (tx) => {
     const number = await repo.nextIssueNumber(project.id, tx);
     const row = await repo.createIssue(
@@ -648,9 +650,19 @@ export async function create(ctx: OrgContext, input: CreateIssueInput) {
           to: { id: assignee.id, name: assignee.user.name },
         },
       });
+      outboxIds.push(
+        ...(await notify.recordAssigned(tx, {
+          organizationId: organization.id,
+          issueId: row.id,
+          actorId: membership.id,
+          fromId: null,
+          toId: assignee.id,
+        })),
+      );
     }
     return row.id;
   });
+  await notify.relayEvents(outboxIds);
   return get(ctx, id);
 }
 
@@ -763,7 +775,6 @@ export async function update(ctx: OrgContext, ref: string, input: UpdateIssueInp
 }
 
 export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInput) {
-  const { organization, user } = ctx;
   const row = await loadVisible(ctx, ref);
   if (row.project.archivedAt) throw archivedError();
   if (row.mergedIntoId) throw mergedError();
@@ -779,24 +790,58 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
   );
   // Phase 10: note the new assignee's projected workload in the log. It never blocks the change.
   const capacity = target ? await capacityNote(ctx, row.id, target.id) : null;
+  let outboxIds: string[] = []; // Phase 8B
   await prisma.$transaction(async (tx) => {
-    await repo.updateIssue(row.id, { assigneeId: target?.id ?? null }, tx);
-    await audit.record(tx, {
-      organizationId: organization.id,
-      actorId: user.id,
-      action: 'issue.assigned',
-      resourceType: 'issue',
-      resourceId: row.id,
-      metadata: {
-        key: issueKey(row.project.key, row.number),
-        title: row.title,
-        from: row.assignee ? { id: row.assignee.id, name: row.assignee.user.name } : null,
-        to: target ? { id: target.id, name: target.user.name } : null,
-        ...(capacity ? { capacity } : {}),
-      },
-    });
+    outboxIds = await writeAssignment(ctx, tx, row, target, capacity);
   });
+  await notify.relayEvents(outboxIds);
   return get(ctx, row.id);
+}
+
+/**
+ * The write half of `assign`: the new assignee, the `issue.assigned` outbox event (Phase 8B) and
+ * the activity entry, inside the caller's transaction. Phase 13B offboarding calls it once per
+ * issue so a hand-over writes exactly what a normal assignment writes. The caller has already
+ * checked who may assign whom (`resolveAssignee`) and relays the returned outbox ids after the
+ * commit. It never touches the status.
+ */
+export async function writeAssignment(
+  ctx: OrgContext,
+  tx: Prisma.TransactionClient,
+  issue: {
+    id: string;
+    title: string;
+    number: number;
+    project: { key: string };
+    assignee: { id: string; user: { name: string } } | null;
+  },
+  target: { id: string; user: { name: string } } | null,
+  capacity?: object | null,
+): Promise<string[]> {
+  const { organization, user } = ctx;
+  await repo.updateIssue(issue.id, { assigneeId: target?.id ?? null }, tx);
+  const outboxIds = await notify.recordAssigned(tx, {
+    organizationId: organization.id,
+    issueId: issue.id,
+    actorId: ctx.membership.id,
+    fromId: issue.assignee?.id ?? null,
+    toId: target?.id ?? null,
+  });
+  await audit.record(tx, {
+    organizationId: organization.id,
+    actorId: user.id,
+    action: 'issue.assigned',
+    resourceType: 'issue',
+    resourceId: issue.id,
+    metadata: {
+      key: issueKey(issue.project.key, issue.number),
+      title: issue.title,
+      from: issue.assignee ? { id: issue.assignee.id, name: issue.assignee.user.name } : null,
+      to: target ? { id: target.id, name: target.user.name } : null,
+      ...(capacity ? { capacity } : {}),
+    },
+  });
+  return outboxIds;
 }
 
 /**
@@ -806,18 +851,29 @@ export async function assign(ctx: OrgContext, ref: string, input: AssignIssueInp
  * Rules, in order (workflows.service holds the first group):
  *   1. the move exists in the workflow, and the project has not turned that stage off
  *   2. a reason is given where the move needs one (a move back)
- *   3. the issue is not blocked (hook until Phase 9)
+ *   3. the issue is not blocked when the move goes forward (open blockers, Phase 9)
  *   4. Done has an approval when the project requires review
  *   5. a parent has no open children, unless the project allows it (Phase 6)
  *   6. every required custom field has a value (Phase 6)
  * Then ONE transaction updates the issue, writes the history row, the activity entry and the
  * outbox event for notifications. The outbox is handed to the queue after the commit.
  */
+export type TransitionOptions = {
+  /**
+   * Phase 9. Runs inside the same transaction, after the status and its history are written, so a
+   * review entry (or any record that belongs to this move) and its outbox events commit or fail
+   * together with the move. Return the ids of the outbox events it wrote: they are handed to the
+   * queue after the commit, like the status event.
+   */
+  within?: (tx: Prisma.TransactionClient) => Promise<string[] | void>;
+};
+
 export async function applyTransition(
   ctx: OrgContext,
   row: repo.IssueRow,
   statusId: string,
   reason?: string,
+  options?: TransitionOptions,
 ) {
   const { organization, user } = ctx;
   const key = issueKey(row.project.key, row.number);
@@ -860,7 +916,7 @@ export async function applyTransition(
     reviewerId: row.reviewer?.id ?? null,
   };
 
-  const eventId = await prisma.$transaction(async (tx) => {
+  const eventIds = await prisma.$transaction(async (tx) => {
     // Only moves the issue if it is still where this request saw it.
     const moved = await repo.moveStatus(organization.id, row.id, from.id, target.id, tx);
     if (!moved) {
@@ -903,10 +959,11 @@ export async function applyTransition(
       },
       tx,
     );
-    return outbox.id;
+    const extra = (await options?.within?.(tx)) ?? [];
+    return [outbox.id, ...extra];
   });
   // After the commit. A failure here is harmless: the sweep finds the unprocessed event.
-  await relayOutboxEvent(eventId);
+  for (const id of eventIds) await relayOutboxEvent(id);
   return true;
 }
 

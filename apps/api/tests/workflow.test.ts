@@ -1,12 +1,14 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_TRANSITIONS } from '@work/shared';
 import { handleOutboxEvent, sweepOutbox } from '../src/jobs/outbox';
 import { prisma } from '../src/lib/prisma';
 import * as issuesRepo from '../src/modules/issues/issues.repository';
 import { outboxJobs } from './fake-queues';
-import { activityActions, addMember, createOrg, resetDatabase, signedInClient } from './helpers';
+import { activityActions, addMember, createOrg, resetDatabase, resetKeepingUsers, signedInClient } from './helpers';
 
-beforeEach(resetDatabase);
+// The accounts of this file are made once and reused; every test still gets fresh workspaces.
+beforeAll(resetDatabase);
+beforeEach(resetKeepingUsers);
 
 async function setup() {
   const owner = await signedInClient('owner@example.com', 'Olive Owner');
@@ -27,8 +29,9 @@ type Issue = { id: string; key: string; status: { id: string; category: string }
 type Cat = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'testing' | 'done';
 
 /**
- * Review and testing default to OFF until Phase 9, so rule tests turn them on first. The default
- * itself is tested in "new projects" below.
+ * Review and testing default to ON for new projects (Phase 9). The helper still sets them
+ * explicitly so rule tests do not depend on the default. The default itself is tested in "new
+ * projects" below; pass `stages = false` to keep what the API created.
  */
 async function project(s: S, key = 'WEB', extra: object = {}, stages = true) {
   const res = await s.owner
@@ -73,14 +76,18 @@ const historyOf = (issueId: string) =>
   });
 
 describe('new projects', () => {
-  it('start with review and testing off until Phase 9', async () => {
+  it('start with review and testing on (Phase 9 default)', async () => {
     const s = await setup();
-    const p = await project(s, 'OFF', {}, false);
+    const p = await project(s, 'ONN', {}, false);
     const row = await prisma.project.findUniqueOrThrow({ where: { id: p.id } });
-    expect(row).toMatchObject({ reviewRequired: false, testingRequired: false });
-    // So Done is reachable without any approval: In Progress goes straight to Done.
+    expect(row).toMatchObject({ reviewRequired: true, testingRequired: true });
+    // So In Progress goes to In Review, not straight to Done.
     const i = await issue(s, p.id);
-    await walk(s, i.id, ['todo', 'in_progress', 'done']);
+    await walk(s, i.id, ['todo', 'in_progress']);
+    const ids = await statusIds(s);
+    const res = await move(s, i.id, ids.done);
+    expect(res.status).toBe(409);
+    await move(s, i.id, ids.in_review).expect(200);
   });
 });
 
@@ -567,10 +574,49 @@ describe('two people moving the same card', () => {
     const p = await project(s);
     const i = await issue(s, p.id);
     const ids = await statusIds(s);
-    const won = await issuesRepo.moveStatus(s.org.id, i.id, ids.backlog, ids.todo, prisma);
-    expect(won).toBe(true);
-    const lost = await issuesRepo.moveStatus(s.org.id, i.id, ids.backlog, ids.todo, prisma);
-    expect(lost).toBe(false);
+    // Both writes start together from Backlog. The update only applies while the card is still
+    // where the caller saw it, so the database lets exactly one of them through, whatever the order.
+    const results = await Promise.all([
+      issuesRepo.moveStatus(s.org.id, i.id, ids.backlog, ids.todo, prisma),
+      issuesRepo.moveStatus(s.org.id, i.id, ids.backlog, ids.todo, prisma),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: i.id } });
+    expect(row.statusId).toBe(ids.todo);
+  });
+
+  it('records one move when two people send the same move at the same moment', async () => {
+    const s = await setup();
+    const p = await project(s);
+    const i = await issue(s, p.id);
+    const ids = await statusIds(s);
+    const before = (await historyOf(i.id)).length;
+
+    const [a, b] = await Promise.all([
+      move(s, i.id, ids.todo, undefined, s.owner),
+      move(s, i.id, ids.todo, undefined, s.admin.client),
+    ]);
+    const answers = [a, b];
+    // Which request reaches the database first is not ours to choose, so the test fixes only what
+    // must hold in every order: someone succeeds, anyone else is told the card changed or finds it
+    // already there (a 200 that changed nothing), and exactly one move is on record.
+    expect(answers.map((r) => r.status).filter((code) => code === 200).length).toBeGreaterThan(0);
+    for (const r of answers) {
+      expect([200, 409]).toContain(r.status);
+      if (r.status === 409) expect(r.body.code).toBe('ISSUE_CHANGED');
+    }
+
+    const history = await historyOf(i.id);
+    expect(history).toHaveLength(before + 1);
+    expect(history[history.length - 1]).toMatchObject({
+      from: { category: 'backlog' },
+      to: { category: 'todo' },
+    });
+    expect(
+      await prisma.activityLog.count({ where: { resourceId: i.id, action: 'issue.transitioned' } }),
+    ).toBe(1);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: i.id } });
+    expect(row.statusId).toBe(ids.todo);
   });
 });
 

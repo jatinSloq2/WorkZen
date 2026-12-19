@@ -50,6 +50,9 @@ import { SubtasksPanel } from '@/features/issues/subtasks-panel';
 import { CloneDialog, MergeDialog, MoveDialog } from '@/features/issues/transfer-dialogs';
 import { IssueFieldsCard } from '@/features/custom-fields/issue-fields-card';
 import { workspacePath } from '@/features/navigation/nav';
+import { BlockerPanel } from '@/features/accountability/blocker-panel';
+import { ReviewPanel } from '@/features/accountability/review-panel';
+import { WorkLogPanel } from '@/features/accountability/work-log-panel';
 import { useOrg } from '@/features/organizations/org-context';
 import { PersonField } from '@/features/projects/person-field';
 import { ApiError } from '@/lib/api-client';
@@ -350,6 +353,9 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
             <IssueFieldsCard issue={issue} />
             <SubtasksPanel issue={issue} />
             <LinksPanel issue={issue} />
+            <ReviewPanel issue={issue} />
+            <BlockerPanel issue={issue} />
+            <WorkLogPanel issue={issue} />
             <DiscussionPanel issue={issue} />
           </BentoGrid>
         </div>

@@ -5,19 +5,15 @@ type Db = Prisma.TransactionClient;
 /**
  * HOOK: is this issue held up by an open blocker?
  *
- * The blockers table arrives in Phase 9 (accountability). Until then nothing can block an issue,
- * so this answers false. When Phase 9 adds `blockers`, replace the body with a lookup of an
- * unresolved blocker on the issue:
- *
- *   return (await db.blocker.count({ where: { organizationId, issueId, resolvedAt: null } })) > 0;
- *
- * `assertMoveAllowed` already calls it for every move toward Done, so nothing else changes.
+ * Phase 9: true while the issue has at least one unresolved row in `blockers`. The "blocked" flag
+ * is always derived from these rows, never stored as a status. `assertMoveAllowed` calls this for
+ * every FORWARD move, so a blocked issue cannot move forward but may still move backward.
  * Note: a "blocked by" LINK between two issues is not a blocker. Links stay informative.
  */
 export async function hasOpenBlocker(
-  _organizationId: string,
-  _issueId: string,
-  _db: Db,
+  organizationId: string,
+  issueId: string,
+  db: Db,
 ): Promise<boolean> {
-  return false;
+  return (await db.blocker.count({ where: { organizationId, issueId, resolvedAt: null } })) > 0;
 }

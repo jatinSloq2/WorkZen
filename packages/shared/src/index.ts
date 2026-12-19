@@ -16,3 +16,17 @@ export * from './permissions';
 export * from './workflow';
 export * from './filter';
 export * from './search';
+
+// Phase 9: accountability and time
+export * from './accountability';
+export * from './reviews';
+export * from './blockers';
+export * from './time-tracking';
+export * from './daily-updates';
+export * from './notifications';
+export * from './security';
+export * from './offboarding';
+export * from './two-factor-reset';
+
+// Phase 12B-3: owner data export
+export * from './data-export';
