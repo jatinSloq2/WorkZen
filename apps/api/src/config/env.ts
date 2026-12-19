@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
+/** A secret that may be missing or left blank in .env, but is checked when it is there. */
+const optionalSecret = (min: number) =>
+  z.preprocess((v) => (v === '' ? undefined : v), z.string().min(min).optional());
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -40,25 +44,15 @@ const schema = z.object({
   // MinIO and most self-hosted stores need path-style URLs. AWS S3 works with either.
   S3_FORCE_PATH_STYLE: bool.default('true'),
 
-  // Phase 13A. Encrypts two-factor secrets at rest (AES-256-GCM). 32 random bytes, written as 64 hex
-  // characters or as base64: `openssl rand -base64 32`. Required, so a missing key stops the API at
-  // startup instead of failing the first enrolment. Changing it makes stored secrets unreadable.
-  TWO_FACTOR_ENCRYPTION_KEY: z
-    .string({ required_error: 'Set it to 32 random bytes: openssl rand -base64 32' })
-    .transform((value, ctx) => {
-      const raw = value.trim();
-      const key = /^[0-9a-fA-F]{64}$/.test(raw)
-        ? Buffer.from(raw, 'hex')
-        : Buffer.from(raw, 'base64');
-      if (key.length !== 32) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Must be 32 bytes, as 64 hex characters or base64: openssl rand -base64 32',
-        });
-        return z.NEVER;
-      }
-      return key;
-    }),
+  // Phase 15: billing. With BILLING_PROVIDER=none (the default) the app runs on the Free plan and
+  // the billing actions that need a provider answer 503. An empty value counts as unset.
+  BILLING_PROVIDER: z.enum(['none', 'razorpay']).default('none'),
+  RAZORPAY_KEY_ID: optionalSecret(1),
+  RAZORPAY_KEY_SECRET: optionalSecret(1),
+  // The secret that signs webhooks. Set in the provider's dashboard; never sent to the browser.
+  BILLING_WEBHOOK_SECRET: optionalSecret(16),
+  // Days a paid plan keeps working after a payment fails.
+  BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(60).default(7),
 });
 
 function load() {
@@ -68,6 +62,17 @@ function load() {
     throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);
   }
   const e = parsed.data;
+  if (e.BILLING_PROVIDER === 'razorpay') {
+    const missing = [
+      ['RAZORPAY_KEY_ID', e.RAZORPAY_KEY_ID],
+      ['RAZORPAY_KEY_SECRET', e.RAZORPAY_KEY_SECRET],
+      ['BILLING_WEBHOOK_SECRET', e.BILLING_WEBHOOK_SECRET],
+    ].filter(([, value]) => !value);
+    if (missing.length > 0) {
+      const lines = missing.map(([name]) => `  - ${name}: required when BILLING_PROVIDER=razorpay`);
+      throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);
+    }
+  }
   return { ...e, COOKIE_SECURE: e.COOKIE_SECURE ?? e.NODE_ENV === 'production' };
 }
 

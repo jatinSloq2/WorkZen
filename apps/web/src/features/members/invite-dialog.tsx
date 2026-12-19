@@ -9,6 +9,7 @@ import {
   ROLE_LABELS,
   type InviteMemberInput,
 } from '@work/shared';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -29,6 +30,8 @@ import { applyApiError } from '@/features/auth/form-errors';
 import { invitationsApi } from '@/features/invitations/api';
 import { overviewKey } from '@/features/organizations/hooks';
 import { useOrg } from '@/features/organizations/org-context';
+import { workspacePath } from '@/features/navigation/nav';
+import { ApiError } from '@/lib/api-client';
 
 export function InviteDialog({
   open,
@@ -37,7 +40,8 @@ export function InviteDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { organization } = useOrg();
+  const { organization, can } = useOrg();
+  const [limitReached, setLimitReached] = useState(false);
   const queryClient = useQueryClient();
   const roles = assignableRoles(organization.role);
   const [formError, setFormError] = useState<string>();
@@ -62,9 +66,11 @@ export function InviteDialog({
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(undefined);
+    setLimitReached(false);
     try {
       await invite.mutateAsync(values);
     } catch (err) {
+      setLimitReached(err instanceof ApiError && err.status === 402);
       setFormError(applyApiError(err, setError));
     }
   });
@@ -88,7 +94,21 @@ export function InviteDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          {formError && <Alert variant="error">{formError}</Alert>}
+          {formError && (
+            <Alert variant="error">
+              <span>
+                {formError}
+                {limitReached && can('billing.manage') && (
+                  <>
+                    {' '}
+                    <Link className="underline" href={workspacePath(organization.slug, '/settings/billing')}>
+                      Open billing
+                    </Link>
+                  </>
+                )}
+              </span>
+            </Alert>
+          )}
           <TextField
             label="Email address"
             type="email"

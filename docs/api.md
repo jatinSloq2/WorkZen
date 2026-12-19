@@ -292,60 +292,21 @@ Who is in `people`: owner and admin everyone who can hold work; a manager themse
 
 An issue being assigned that has open children adds no hours: `assign-check` answers `counts: false, reason: 'has_open_children'`. `assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.
 
-## Phase 8B notifications
+## Billing (Phase 15)
 
-Under `/organizations/:orgId/notifications`, all needing `notifications.use`. Every row is re-checked for access on every read, so another workspace's or a private project's notification is never returned or counted.
+Under `/organizations/:orgId/billing`. Amounts are integers in paise. A stranger gets 404 as everywhere else. Provider ids and secrets are never returned.
 
-| Method and path | What |
-| --- | --- |
-| `GET /?page=&pageSize=&filter=all\|unread` | `{ items, page, pageSize, total, unread }`. `items[]`: `id`, `kind`, `summary`, `readAt`, `createdAt`, `actor`, `issue` (key, title, projectName) and `href`. Text is built at read time from the live issue. Trashed issues are hidden |
-| `GET /unread-count` | `{ unread }`, visible rows only |
-| `POST /:id/read` | `{ unread }`. A row the caller cannot see is a 404 |
-| `POST /read-all` | `{ unread }`. Marks only rows the caller can see |
-| `GET /preferences` | `{ preferences }`: per kind `{ inApp, email }`, `quietHours` `{ enabled, start, end, timezone }`, `digest` (`off`, `daily`, `weekly`) and `organizationTimezone` |
-| `PUT /preferences` | Partial update of `kinds`, `quietHours` or `digest`; returns `{ preferences }` |
-
-Public, rate limited (30 an hour): `POST /api/v1/notifications/unsubscribe { token }` returns `{ result: { target, label } }`. The token is single use, valid 30 days, stored only as a SHA-256 hash, and turns off email for one kind (or the digest). A used, expired or unknown token gives the same 400.
-
-Socket.IO on the API origin, path `/socket.io`: the session cookie is the credential and the `Origin` must equal `WEB_ORIGIN`. A connection joins only the room `user:<userId>`. Events: `notification:new` (`{ organizationId, notification }`) and `notification:unread` (`{ organizationId, unread }`). The server re-checks access before each push. The web app polls the unread count every minute and on focus instead.
-
-## Phase 13A: security and admin
-
-All routes use the usual `{ success, data }` envelope unless noted. Codes are never logged or returned except the one-time lists below.
-
-### Two-factor authentication (`/auth`)
-
-| Method and path | Who | Body | Answer |
-| --- | --- | --- | --- |
-| `POST /auth/login` | anyone | `email`, `password` | `{ user }`, **or** `{ twoFactorRequired: true, challengeToken, expiresAt }` with no cookie when 2FA is on |
-| `POST /auth/login/2fa` | anyone with a challenge | `challengeToken`, `code` (6 digits or a recovery code) | `{ user }` and the session cookie. `401 INVALID_CODE`, `401 INVALID_CHALLENGE` (unknown, used, expired or out of attempts), `429 TWO_FACTOR_LOCKED` |
-| `GET /auth/2fa` | signed in | | `{ twoFactor: { enabled, pending, enabledAt, recoveryCodesRemaining } }` |
-| `POST /auth/2fa/enroll` | signed in | `password` | `{ enrollment: { secret, otpauthUri, issuer, accountName } }`. `400 INVALID_PASSWORD`, `409 TWO_FACTOR_ALREADY_ENABLED` |
-| `POST /auth/2fa/confirm` | signed in | `code` | `{ recoveryCodes: string[10] }`, shown once. Signs out the other sessions. `400 INVALID_CODE`, `409 NO_PENDING_ENROLLMENT` |
-| `POST /auth/2fa/disable` | signed in | `password`, `code` | `{ message }`. Signs out the other sessions. `409 TWO_FACTOR_NOT_ENABLED` |
-| `POST /auth/2fa/recovery-codes` | signed in | `password`, `code` | `{ recoveryCodes: string[10] }`, replaces every old code |
-
-A TOTP code is accepted one 30-second step either side of now, and never twice. Five wrong codes lock the person for 15 minutes (`429 TWO_FACTOR_LOCKED`). Per-address limits: `/login/2fa` 30 per 15 minutes; the other four 20 per 15 minutes per person.
-
-### Sessions (`/auth/sessions`, signed in, own sessions only)
-
-- `GET /auth/sessions` returns `{ sessions: [{ id, device, ipAddress, createdAt, lastSeenAt, current }] }`. `device` reads like "Chrome on Windows". No token hash.
-- `DELETE /auth/sessions/:sessionId` revokes one. Revoking the current one also clears the cookie. Another person's id, an unknown id and a revoked id are all `404 SESSION_NOT_FOUND`.
-- `POST /auth/sessions/revoke-others` returns `{ revoked, message }`.
-
-A revoked session is refused on its next request.
-
-### Personal data export
-
-`POST /auth/me/data-export` (signed in, 3 per day) answers `200` with the JSON file itself (`Content-Disposition: attachment`, `Cache-Control: no-store`), not the envelope: `format`, `exportedAt`, `account`, `sessions`, and per workspace `organization`, `role`, `profile`, `teams`, `skills`, `capacity`, `timeOff`, `issuesReported`, `issuesAssigned`, `comments` and `truncated`.
-
-### Audit log (`/organizations/:orgId/activity`)
-
-| Method and path | Permission | Notes |
+| Method and path | Needs | What |
 | --- | --- | --- |
-| `GET /activity` | `audit.read` | Now also takes `from`, `to` (`YYYY-MM-DD`, workspace time zone, both included), `actorId` (user id), `action`, `resourceType`. `422` for a backwards range or unknown type |
-| `GET /activity/export` | `audit.export` | Same filters. CSV, newest first, at most 100,000 rows. Headers `X-Export-Rows`, `X-Export-Total`, `X-Export-Truncated`. A truncated file ends with a line saying so. Writes an `audit.exported` entry |
-| `GET /activity/retention` | `audit.retention` | `{ retention: { days: number \| null, minDays: 365 } }` |
-| `PUT /activity/retention` | `audit.retention` | `{ days: null }` keeps forever; otherwise an integer from 365 to 36500. Writes `audit.retention_changed` with `from` and `to` |
+| `GET /plans` | any member | `{ plans[] }`: `code`, `name`, `monthlyPricePaise` (null for Enterprise), `memberLimit` (null = none), `selfServe`, `position` |
+| `GET /` | `members.manage` (owner, admin) | `{ configured, subscription, usage, state, graceDays }`. `usage` is `members`, `openInvitations`, `used`, `limit` (the limit that applies now, null = none), `planLimit`, `atLimit`, `overLimit`. `state` is `free`, `trialing`, `active`, `canceling`, `past_due`, `grace_ended` or `canceled` |
+| `POST /checkout` `{ planCode }` | `billing.manage` (owner) | `201 { planCode, checkoutUrl }`. `planCode` is `starter`, `growth` or `business`. Nothing is charged and the plan does not change until the signed webhook says it was paid. 409 for a plan you are already on |
+| `POST /cancel` | `billing.manage` | Cancels at the end of the paid period. Returns the overview. Repeating it changes nothing |
+| `POST /resume` | `billing.manage` | Undoes a cancellation that has not taken effect. 409 `BILLING_RESUME_UNSUPPORTED` with Razorpay, which cannot undo one |
+| `GET /payments?page=&pageSize=` and `GET /invoices` | `billing.manage` | The same paged list: `amountPaise`, `currency`, `status` (`succeeded`, `failed`), `paidAt`, `failureReason`, `invoiceRef` (the provider's reference, **not** a tax invoice), `planCode` |
 
-A stranger from another workspace gets `404` on all of these. New action labels: `security.two_factor_enabled`, `security.two_factor_disabled`, `security.recovery_codes_regenerated`, `security.recovery_code_used`, `security.session_revoked`, `security.sessions_revoked`, `security.data_exported`, `audit.exported`, `audit.retention_changed`, `audit.purged`.
+With no provider configured, `checkout`, `cancel` and `resume` answer **503** "Billing is not configured". Reading plans, the overview and payments still works, so the app and its Free limit keep working.
+
+**Member limit.** Creating an invitation and accepting one answer **402** `MEMBER_LIMIT_REACHED` when members plus open invitations would pass the limit that applies. Nothing else is limited.
+
+**Webhook.** `POST /api/v1/billing/webhook` is public and has no session or CSRF check. The credential is the HMAC SHA-256 signature of the raw body (Razorpay: `X-Razorpay-Signature`). 400 for a missing or wrong signature (nothing is stored), 503 with no provider, 200 for a processed or repeated event, 500 when processing failed (the provider retries).

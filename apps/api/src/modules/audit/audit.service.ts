@@ -1,11 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import {
-  dayRangeInZone,
-  type ActivityAction,
-  type ActivityDto,
-  type ActivityListQuery,
-  type AuditListQuery,
-} from '@work/shared';
+import type { ActivityAction, ActivityDto, ActivityListQuery } from '@work/shared';
 import { pageOf, skipTake } from '../../lib/pagination';
 import * as repo from './audit.repository';
 
@@ -33,7 +27,8 @@ export type ActivityInput = {
     | 'attachment'
     | 'holiday_calendar'
     | 'holiday'
-    | 'time_off';
+    | 'time_off'
+    | 'subscription';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };
@@ -81,15 +76,10 @@ export const toActivityDto = (row: Row): ActivityDto => ({
   createdAt: row.createdAt.toISOString(),
 });
 
-/** The older callers (overview) pass only paging and an action; the screen adds the rest. */
-export type ActivityQuery = ActivityListQuery &
-  Partial<Pick<AuditListQuery, 'from' | 'to' | 'actorId' | 'resourceType'>>;
-
-export async function list(organizationId: string, query: ActivityQuery, timezone = 'UTC') {
-  const { start, end } = dayRangeInZone(query, timezone);
+export async function list(organizationId: string, query: ActivityListQuery) {
   const { rows, total } = await repo.listActivity(
     organizationId,
-    { action: query.action, actorId: query.actorId, resourceType: query.resourceType, start, end },
+    { action: query.action },
     skipTake(query.page, query.pageSize),
   );
   return pageOf(rows.map(toActivityDto), total, query.page, query.pageSize);

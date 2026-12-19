@@ -15,6 +15,7 @@ import { prisma } from '../../lib/prisma';
 import { enqueueEmail, type EmailJob } from '../../jobs/queues';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import { assertCanAddMember } from '../billing/billing.limits';
 import { findMemberByEmail } from '../members/members.repository';
 import { createMember } from '../organizations/organizations.repository';
 import { toSummaryDto } from '../organizations/organizations.service';
@@ -63,6 +64,7 @@ export async function invite(ctx: OrgContext, input: InviteMemberInput): Promise
   const token = generateToken();
   const now = new Date();
   const created = await prisma.$transaction(async (tx) => {
+    await assertCanAddMember(tx, organization.id, { replacingEmail: input.email });
     // One open invitation per address: a new one replaces the old link.
     await repo.revokeOpenForEmail(organization.id, input.email, now, tx);
     const row = await repo.createInvitation(
@@ -216,6 +218,7 @@ export async function accept(user: User, token: string) {
       if (await findMemberByEmail(row.organizationId, user.email, tx)) {
         throw new AppError(409, 'ALREADY_MEMBER', 'You are already in this workspace');
       }
+      await assertCanAddMember(tx, row.organizationId, { excludeInvitationId: row.id });
       const now = new Date();
       if ((await repo.consume(row.id, user.id, now, tx)) !== 1) throw invalidLink();
       const member = await createMember(

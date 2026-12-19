@@ -237,14 +237,6 @@ pnpm --filter api test
 
 If `pnpm db:migrate` reports drift and lists migrations that are in the database but not in this branch (for example `20270101000000_collaboration_comments` from the Phase 8 branch), the development database was shared with another branch. Do not reset it just for that: point `.env` at a database of its own for this branch and run `pnpm db:deploy`, or use `pnpm db:deploy` on the shared one. Phase 10's migrations (`202702xx`) sort after those and apply cleanly either way. The tests use their own database and are not affected.
 
-## Stage 1 follow-ups (after the 7, 8A and 10 merge)
-
-- **Timeline reads status changes from `issue_status_history`** (`historySource` in `timeline.service.ts`): who, when and the reason (`reason` is a new field on `TimelineEntryDto`, shown under the entry). `issue.transitioned` is no longer in `ACTIONS`, so a change is never listed twice; the audit rows are still written. History rows with no "from" are where an issue began (create, clone, the Phase 7 backfill) and are not listed: `issue.created` and `issue.cloned` already say that. Entry ids are `status:<id>`. Moves made before Phase 7 have no history row (the backfill wrote starting points only), so they no longer appear on old issues' timelines.
-- **Bulk assign shows a capacity summary before saving, and never blocks.** `POST /workload/assign-check/bulk` (`checkBulkAssign`) takes one person and up to 200 issues. It adds the hours of all chosen issues week by week (the week of each due date) with `projectAssignment`, so three 15 hour issues in one week are 45 hours, not three separate checks. It follows the single check's rules: only open, estimated issues with a due date and no open subtasks add hours; issues already theirs, without hours, Done, merged, in an archived project or not visible to the caller are left out. A caller who may not see the person's hours gets bands only. The bulk bar shows the result as soon as a person is chosen (`BulkAssignCapacityHint`); Apply is never disabled by it. Bulk assign has one assignee, so the summary says "Ann would be over capacity in 2 of 3 weeks", not a count of people. Each week is one `load` call, so a selection spread over very many weeks is slow.
-- **The same-card test is concurrent.** `Promise.all` of two `moveStatus` calls: exactly one wins. A second test sends two transition requests at once and asserts what holds in any order: one move on record (history and audit), each answer 200 or 409 `ISSUE_CHANGED`.
-- **Test speed.** `argonOptions` in `lib/password.ts` picks 8 KiB and 1 pass only when `NODE_ENV` is exactly `test`; every other value keeps the production profile (19 MiB, 2 passes), pinned by a unit test. Hashes carry their parameters, so old hashes still verify. Test files that never change or delete accounts reuse them: `beforeAll(resetDatabase)` then `beforeEach(resetKeepingUsers)` (workspaces, memberships, invitations, sessions and email are still fresh per test; `registerAndVerify` signs in an existing verified account). Files for sign-up, sign-in, invitations, members, organizations and isolation keep the full reset.
-- **Phase 10 UI gaps.** The reject-leave note dialog (`reject-dialog.tsx`) and the calendar rename dialog (`rename-calendar-dialog.tsx`) were already built and wired in this snapshot; nothing was added. The Phase 10 gap lines about bulk assign not warning and about the rejection note are out of date.
-
 ## Web
 
 - **One shell, many pages.** `(app)/layout.tsx` gates on the session; `AppShell` renders navigation once.
@@ -252,106 +244,39 @@ If `pnpm db:migrate` reports drift and lists migrations that are in the database
 - **Native `<select>`** for roles, time zones and filters: accessible everywhere and keyboard friendly, styled to match inputs.
 - **Not-yet-built navigation is shown greyed out**, not hidden, so the target structure from DESIGN.md is visible while building. One constant turns it off.
 
-## Phase 13A: security and admin
+## Phase 15: billing
 
-Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding (deactivate and bulk reassign) is **deferred to Phase 13B**: it needs Phase 9 and 8B.
+**Built.** Plans, one subscription per organization, an append-only payment record and an idempotent webhook log; a provider interface with a Razorpay adapter (plain HTTPS, no SDK) and a fake provider for the tests; owner-only checkout, cancel and resume; a signed webhook; the member limit with its grace period; a daily worker job; and Settings, Billing in the web app (`/w/<slug>/settings/billing`).
 
-### What was built
+**Rules.**
 
-- **Two-factor authentication (TOTP).** Enrol (password, then secret + QR + manual key, then first valid code, then ten recovery codes shown once), sign-in step, disable, regenerate. Tables `two_factor_secrets`, `recovery_codes`, `two_factor_challenges`, all linked to `users` with `ON DELETE CASCADE`.
-- **Sessions.** List, revoke one, sign out everywhere else, under `/auth/sessions`.
-- **Audit log screen and export.** The existing `activity_logs` table and `/activity` list gained filters (date range, person, action, type). CSV export, streamed, capped at 100,000 rows, formula-safe, logged.
-- **Retention.** `organizations.audit_retention_days` (null = forever, otherwise 365 or more). A worker job in its own file deletes older entries in batches.
-- **Personal data export.** `POST /auth/me/data-export` answers with a JSON download, three a day.
-- **Ownership transfer** already existed and already has an audit label (`ownership.transferred`). Not rebuilt.
+- Money is integer paise everywhere (`INTEGER` columns, `number` that must be a safe integer, `formatPaise` with integer arithmetic only). Prices and limits are rows in `plans`, never constants. **The seeded prices (project.md section 12) are placeholders: confirm them with real customers before launch.**
+- `effectiveLimit(subscription, now)` in `packages/shared/src/billing-rules.ts` is the one pure function. The plan's limit holds while `active`, `trialing`, or `past_due` inside the grace period (`BILLING_GRACE_DAYS`, default 7). After the grace period, after cancellation, or once a scheduled cancellation reaches the end of the paid period, the Free limit applies. A paid period that merely passed without a renewal event does **not** end access (a late webhook never punishes anyone). A `past_due` row with no grace date counts as ended, so a bug cannot give unlimited grace. Enterprise has no limit.
+- **Nothing is deleted and nobody is locked out.** The limit is checked only by `assertCanAddMember`, called with one added line in invitation create and in accept. It counts members plus open (unexpired, unrevoked) invitations, ignoring the invitation being replaced or accepted, and locks the subscription row so concurrent invites cannot both fit. After a downgrade an organization can be over its limit: members stay, only adding is refused (402), and the banner says so.
+- A failed payment sets `past_due` and starts the grace period once; further failures do not extend it. A success clears it. The daily job (`jobs/billing.ts`, scheduled `billing-daily`) sets `canceled` on past-due rows whose grace ended and on `cancel_at_period_end` rows whose period ended. It re-checks each row inside its transaction, so a second run does nothing. A `canceled` row keeps its plan and provider ids, so a late successful payment can reactivate it with the right plan.
+- Reading is available without a provider (so the Free plan and its usage show). Only actions that need the provider (`checkout`, `cancel`, `resume`) and the webhook answer 503 "billing is not configured". This is one reading of "billing endpoints answer 503"; if you want the read endpoints to 503 too, add `requireBilling()` to them.
 
-### Choices
+**Checkout.** A checkout never changes the plan. It stores `pending_plan_id` and `pending_provider_subscription_id` (the current plan keeps working) and returns the provider's payment URL. The signed webhook for the paid first charge promotes the pending plan, resets the period, audits `billing.plan_changed`, and then (after the commit, best effort) cancels the replaced provider subscription. There is no proration. A provider subscription is created before the database write; if that write fails, an unpaid provider subscription is left behind, which charges nothing.
 
-- **TOTP is written in the repo** (`lib/totp.ts`, about 100 lines, RFC 6238 SHA-1, 6 digits, 30 s), checked against the RFC test vectors. No TOTP package, so no extra supply-chain risk. The QR code is drawn in the browser with `qrcode`, so the secret never goes to a QR service.
-- **Secret storage.** AES-256-GCM, a fresh 12-byte nonce each time, the user id as authenticated data (a value copied to another row will not decrypt). Stored as `v1.iv.tag.ciphertext`. Key: `TWO_FACTOR_ENCRYPTION_KEY`, validated at startup (32 bytes as 64 hex characters or base64).
-- **Recovery codes** are `xxxxx-xxxxx` from a 31-character alphabet without look-alikes (about 49 bits). They are stored as an HMAC-SHA-256 keyed with the same key, not a bare hash, because a code is short enough that a plain hash could be brute-forced from a stolen database. A code is spent with `UPDATE ... WHERE id = ? AND used_at IS NULL` and the caller that sees count 1 wins, so two simultaneous requests cannot both spend it.
-- **Replay.** `two_factor_secrets.last_used_step` holds the newest accepted 30-second step. A code is accepted only from a step newer than that, compared in the database (`last_used_step IS NULL OR < step`), so two requests with the same code cannot both pass. The window is one step either side.
-- **Login flow.** A correct password with 2FA on returns `{ twoFactorRequired: true, challengeToken, expiresAt }` and sets no cookie. Only `POST /auth/login/2fa` creates the session. The challenge is stored as a SHA-256 hash, lives 5 minutes, allows 5 attempts and is single-use. The response for accounts without 2FA is unchanged (`{ user }`).
-- **Rate limiting, three layers.** Per challenge (5 attempts), per person (5 wrong codes lock them for 15 minutes across every challenge and every screen, kept in the database so it holds across API instances), and per address (`twoFactorLogin`, `twoFactorManage`). The per-person lock means someone who knows a password can lock the owner out of signing in for 15 minutes. We accept that: they already have the password, and the alternative is unlimited guessing.
-- **Enrolment asks for the password** (not in the brief). Without it a stolen session could attach an attacker's authenticator and lock the owner out. Disable and regenerate ask for password and a code, as specified; a recovery code is accepted as the code.
-- **Password reset cannot bypass 2FA.** A reset never creates a session, and login always checks for a confirmed secret. A reset also deletes half-finished challenges.
-- **Enabling or disabling signs out the other sessions** (not the current one).
-- **Audit entries for security events are written once per workspace the person belongs to**, as a `member` entry about their own membership, because the audit log is per workspace and 2FA is per person. Admins of each workspace see them. A person with no workspace has no entry. Entries never hold a secret, a code or a hash.
-- **Export.** Keyset paging in batches of 1,000, backpressure respected. The count is taken first: over the cap, the response carries `X-Export-Truncated: true`, `X-Export-Rows`, `X-Export-Total`, and the file ends with a line saying so. The cap is `exportLimits.maxRows` so a test can lower it. The export's own log entry is left out of the file by its id, so a file never contains its own record. (An earlier version bounded the snapshot to "now", which also dropped entries dated in the future; the id is exact.) A UTF-8 byte-order mark is added so Excel reads accents. A failure after the headers are sent destroys the connection so a half file never looks complete.
-- **CSV safety.** Every cell goes through `csvCell`: a cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, then normal quoting. Side effect: a text value like `-5` shows as `'-5`. All our columns are text, so this is the safe trade.
-- **Date filters are calendar days in the workspace time zone** (`from` and `to` as `YYYY-MM-DD`, both included), converted with `dayRangeInZone` in `packages/shared` (tested across daylight saving).
-- **Retention.** The job (`jobs/audit-retention.ts`) runs every 6 hours on its **own queue** (`audit-retention`) so it shares nothing with the other jobs. It deletes in batches of 1,000 and writes one `audit.purged` entry per workspace. Lowering the setting does not delete on the spot; the next run does. The setting change itself is logged with old and new value. Retention values below 365 are refused by the API and ignored by `retentionCutoff`.
-- **Personal export.** Direct response, nothing stored, so there is no link to expire. Built from the caller's own rows. Issues and comments use the same `visibleIssues` filter as every issue query, so a private project they lost access to stays out. No other person's email or name appears, and the session list has no token hashes. Each list stops at 10,000 and says so in `truncated`.
-- **Sessions are per person, not per workspace**, so they live under `/auth/sessions`, not under an organization. Another person's session id answers 404.
+**Webhook design.** Mounted in `app.ts` before `express.json()` for the one path `/api/v1/billing/webhook` with `express.raw`; no other route's parsing changed. The signature is the hex HMAC SHA-256 of the raw bytes, compared with `timingSafeEqual`. Then: parse, insert the `webhook_events` row (unique provider + event id), and apply inside one transaction that first locks the event row, then the subscription row. A repeat of a processed event answers 200 and does nothing; a repeat of one that failed is processed again. Errors store `error` (500 chars) and answer 500. The organization is always found from the stored provider subscription id, never from the payload. Out-of-order protection: events about the current provider subscription older than `last_event_at` change nothing (their payments are still recorded), the paid period only moves forward, and a cancellation never revives. Stored payloads drop `email`, `contact`, `card`, `vpa`, `wallet`, `bank`, `upi` and `acquirer_data`. The signature header is redacted from request logs.
 
-### New environment variables
+**Razorpay mapping** (`parseRazorpayWebhook`, unit tested with sample payloads): `subscription.charged` is a payment success; `subscription.pending` and `subscription.halted` are a payment failure; `subscription.activated`, `.updated`, `.authenticated` are updates; `subscription.cancelled` and `.completed` are a cancellation; everything else is stored and ignored. The event id is the `x-razorpay-event-id` header and the time is the body's `created_at`.
 
-- `TWO_FACTOR_ENCRYPTION_KEY` (required). Generate with `openssl rand -base64 32`. `pnpm dev` fills it in when it creates `.env` from `.env.example`; an existing `.env` needs it added by hand. **Changing it makes every stored authenticator secret unreadable and recovery codes stop matching**, so keep it stable and back it up like any other secret. Tests set a fixed key in `apps/api/vitest.config.ts`.
+**Env vars.** `BILLING_PROVIDER` (`none` default, or `razorpay`), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `BILLING_WEBHOOK_SECRET` (min 16 chars), `BILLING_GRACE_DAYS` (default 7). With `razorpay` all three secrets are required at startup; with `none` the app starts with them unset. Empty values count as unset. **No new packages.**
 
-### New packages
+**Tax and GST.** This phase stores the paid amount and the provider's invoice reference only. **It does not produce tax or GST invoices. Indian GST invoicing needs legal and accounting review before any customer is charged.**
 
-- `qrcode` and `@types/qrcode` in `apps/web` (QR image in the browser). Nothing new in the API or shared packages.
+**Known gaps.**
+- Razorpay documents that a cancelled subscription cannot be reactivated and does not document undoing a scheduled cancel, so `resume` answers 409 with Razorpay (the fake provider supports it). Unverified against a live account.
+- Razorpay plan ids must be created in its dashboard with the same price and stored by hand in `plans.provider_plan_ids`; until then checkout answers 409 `BILLING_PLAN_UNAVAILABLE`. There is no admin screen for this.
+- The webhook mapping, header names and `subscription.pending`/`halted` semantics come from Razorpay's documentation and were never run against Razorpay. A failed first authorisation is not surfaced.
+- Plan changes between paid plans create a new subscription (no proration, no provider-side plan update).
+- A webhook delayed longer than the grace period would start an already-expired grace (the grace is counted from the event time).
+- `fetchSubscription` is on the interface but nothing calls it yet (no reconciliation job).
+- No rate limit on `checkout`. Payments use a 32-bit amount (up to about 2.1 crore rupees per charge).
+- Test seam: `useBillingForTests` in `providers/index.ts`.
+- `tests/helpers.ts` `createOrg` now moves the new workspace to Enterprise so older suites that add many members are not capped at 3; `billing.test.ts` creates its workspaces without it.
 
-### Migrations
+**Merge-conflict risks.** `app.ts` (one import, one mount before `express.json`), `schema.prisma` (back-relations inside `Organization`, models appended at the end), `config/env.ts` (a helper above the schema, a block at the end of it, a check in `load()`), `packages/shared` `index.ts` and `ACTIVITY_ACTIONS` (appended), `organizations.routes.ts`, `organizations.service.ts` (one line in the create transaction), `invitations.service.ts` (two lines), `jobs/worker.ts` (an import, a scheduler line, a handler line), `audit.service.ts` (one union member), `lib/logger.ts` (one redact path), `tests/helpers.ts` (`createOrg`), the navigation `nav.ts` and `invite-dialog.tsx`. Phase 9, 11A and 13B branches that also touch the worker, the shared lists or `schema.prisma` will conflict only on those appended lines.
 
-- `20270501000000_two_factor`
-- `20270502000000_audit_retention`
-
-### Known gaps
-
-- Failed second-factor attempts are not written to the audit log (only successes and changes), to keep the log free of guessing noise. The lock and the limiter handle that.
-- A person with no workspace has no audit trail for 2FA changes.
-- No "remember this device" and no WebAuthn or SMS. TOTP only.
-- Admins cannot reset another person's 2FA. A lost device without recovery codes needs a developer (clear the person's `two_factor_secrets` row). Worth a Phase 13B admin action.
-- The retention job and export were not run against a real database in this change (see the report).
-- Web has no component tests for the new screens.
-
-### Merge-conflict risks
-
-- `apps/api/src/jobs/worker.ts`: one import and one `await startAuditRetentionJob();` line just above the "Worker started" log. 8B edits this file too.
-- `apps/api/src/modules/organizations/organizations.routes.ts`: one import, one `org.use('/activity', createAuditRouter())` block, and the activity list now validates with `auditListQuerySchema` (it was `activityListQuerySchema`).
-- `apps/api/src/modules/auth/auth.service.ts`, `auth.controller.ts`, `auth.routes.ts`: `login` now returns `{ user }` or a challenge. Phase 9 should not rely on `login` returning a bare user.
-- `packages/shared/src/organizations.ts` (`ACTIVITY_ACTIONS`), `permissions.ts` and `permissions.test.ts`: appended blocks at the end of each list. Add 8B and 9 entries below them.
-- `apps/api/prisma/schema.prisma`: new models at the end, three back-relation lines on `User`, one column on `Organization`. Migrations 202705xx sort after every existing one; if another branch also uses 202705xx, rename by timestamp before merging.
-- `apps/web`: the activity page was changed in place; `profile/page.tsx` gained a Security card at the end.
-
-
-## Phase 8B: notifications
-
-### What was built
-
-- Tables, module `modules/notifications` (routes, controller, service, repository, validators, plus access, fanout, handlers, events, email, digest, reminders, realtime), pure helpers and Zod schemas in `packages/shared/src/notifications.ts`, the permission `notifications.use`.
-- Web: bell and badge in the top bar, Inbox screen, Settings > Notifications, public `/unsubscribe` page.
-- Worker: outbox handlers (`dispatchNotificationEvent` called from `handleOutboxEvent`), queue `notification-email`, repeatable jobs for deadline reminders (30 min), digests (15 min), a sweep of stuck emails (5 min) and token purge (daily).
-- Socket.IO server (`realtime/`), attached in `server.ts`.
-
-### Event contract (shared with Phase 9, do not rename)
-
-`review.requested {reviewerIds}`, `review.approved {reviewId}`, `review.changes_requested {reviewId}`, `blocker.raised {blockerId}`, `blocker.resolved {blockerId}`, `timer.autostopped {memberId, workLogId}`. Every payload also has `organizationId`, `issueId`, `actorId` (a member id). New in this phase: `comment.created`, `mention.created`, `issue.assigned`, `time_off.requested {approverIds}`, `time_off.decided {decision}`. The existing `issue.status_changed` keeps its `actorUserId`. The outbox row's `organizationId` is the authority; the payload's is not trusted.
-
-### Choices
-
-- Review and blocker are one kind each; `data.event` says which. `review.requested` goes only to `reviewerIds`.
-- Recipients: subscribers, assignee, reporter, reviewers, minus the actor. A mentioned person gets `mention`, not also `comment`. Assignment goes to the new assignee only. `timer.autostopped` goes to the stopped member.
-- No text is stored. The summary is built on read from the live issue, after the access check.
-- Access is checked when creating, and on every read, push and email. Losing access to a private project hides old rows and stops email and push.
-- Quiet by default: in-app on for everything; email on only for mention, assignment, review, and time-off kinds. Quiet hours delay email only (inbox and push stay immediate), default off, evaluated in the person's chosen zone (default: the workspace zone).
-- A digest (daily at 08:00, weekly from Monday 08:00, local) replaces instant email. Empty digests are skipped.
-- Reminders: assignee only, from 08:00 workspace-local, once per issue per member per day (`dl:<issueId>:<date>`), overdue repeats daily, never changes status.
-- Email: BullMQ job per row, 5 attempts, exponential backoff from 5 s, claim by compare-and-set so a retry never sends twice, `dead` after the last attempt, stable Message-ID. Unsubscribe confirm page requires a click so link scanners cannot spend the token.
-- Realtime: the worker publishes ids only on Redis; the API process re-checks access, then emits to `user:<id>` only (never a project room). The web app uses polling plus refetch on focus, not a socket client.
-
-### Reuse later
-
-`createNotifications` (the only way to create one), `accessWhere` and `visibleProjectIds` (notifications.access), `record*` and `relayEvents` (notifications.events, call inside the transaction, relay after commit), `authenticateSocket`, and the pure helpers in `packages/shared/src/notifications.ts`.
-
-### Known gaps
-
-- Small duplicate window if the worker dies between the SMTP send and the database update (the stable Message-ID lets mail clients collapse it).
-- Web has no live socket client; the bell can lag up to a minute.
-- A real Socket.IO connection is not covered by tests; the authenticator and the push check are.
-- Inbox shows no grouping and no per-project mute.
-
-### Merge-conflict risks
-
-`schema.prisma` (back-relations on OrganizationMember, Issue, Project, and models at the end), shared `index.ts` and `permissions.ts` (appended), `organizations.routes.ts`, `jobs/worker.ts`, `jobs/queues.ts`, `jobs/outbox.ts`, `server.ts`, `app.ts`, comments, issues and time-off services, `tests/helpers.ts`, `tests/fake-queues.ts`, `topbar.tsx`, `nav.ts` and `middleware.ts`. Phase 9 migrations must sort after `20270303000000`.
+**Environment of this run.** The uploaded repository snapshot did not contain Phases 8B or 13A (its newest migration is `20270203000000`, and it has no notifications, Socket.IO or two-factor code). Every edit to an existing file is therefore also delivered as a patch to apply on `mvp-stage-2b`, rather than as a whole-file replacement.

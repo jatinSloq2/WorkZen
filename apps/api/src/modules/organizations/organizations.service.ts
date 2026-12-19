@@ -13,6 +13,7 @@ import { prisma } from '../../lib/prisma';
 import { slugCandidates, slugify } from '../../lib/slug';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import { ensureFreeSubscription } from '../billing/billing.limits';
 import { countOpenInvitations } from '../invitations/invitations.repository';
 import { seedIssueDefaults } from '../issues/issues.defaults';
 import { countOpenAssignedTo, visibleIssues } from '../issues/issues.repository';
@@ -63,6 +64,7 @@ export async function create(user: User, input: CreateOrganizationInput) {
           tx,
         );
         await seedIssueDefaults(tx, org.id);
+        await ensureFreeSubscription(tx, org.id);
         await audit.record(tx, {
           organizationId: org.id,
           actorId: user.id,

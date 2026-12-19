@@ -1,20 +1,14 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
-import { mailbox, notificationEmailJobs, notificationPushes, outboxJobs } from './fake-queues';
+import { mailbox, outboxJobs } from './fake-queues';
 
 export const ORIGIN = 'http://localhost:3000';
 export const PASSWORD = 'correct horse battery';
 
 export const app = createApp({ rateLimit: { enabled: false, store: 'memory' } });
 
-/**
- * True after `resetKeepingUsers`, until the next full reset. While it is true, accounts that are
- * already registered and verified are signed in as they are, not registered again.
- */
-let keepingUsers = false;
-
-async function clearWorkspaces() {
+export async function resetDatabase() {
   // An issue's type and status are protected (ON DELETE RESTRICT), so issues go first. After
   // that, deleting organizations cascades to members, projects, invitations and the activity log.
   await prisma.issue.deleteMany();
@@ -22,34 +16,9 @@ async function clearWorkspaces() {
   await prisma.session.deleteMany();
   await prisma.emailVerification.deleteMany();
   await prisma.passwordReset.deleteMany();
+  await prisma.user.deleteMany();
   mailbox.length = 0;
   outboxJobs.length = 0;
-  notificationEmailJobs.length = 0;
-  notificationPushes.length = 0;
-}
-
-export async function resetDatabase() {
-  await clearWorkspaces();
-  await prisma.user.deleteMany();
-  keepingUsers = false;
-}
-
-/**
- * Like `resetDatabase`, but the accounts stay, so the next test signs in instead of registering,
- * verifying and signing in again. For files whose tests never change or delete an account, never
- * count users and never need an address to be unregistered. Call `resetDatabase` once in
- * `beforeAll` so the file starts with no accounts, then this one in `beforeEach`:
- *
- *   beforeAll(resetDatabase);
- *   beforeEach(resetKeepingUsers);
- *
- * Every test still gets fresh workspaces, memberships, invitations, sessions and emails. Files that
- * test sign-up, sign-in, passwords, invitations of new accounts or removal of accounts keep the
- * plain `beforeEach(resetDatabase)`.
- */
-export async function resetKeepingUsers() {
-  await clearWorkspaces();
-  keepingUsers = true;
 }
 
 /** A supertest agent that sends the Origin header a browser would. */
@@ -89,10 +58,6 @@ export function tokenFrom(email: { text: string } | undefined) {
 }
 
 export async function registerAndVerify(email = 'ada@example.com', name = 'Ada Lovelace') {
-  if (keepingUsers) {
-    const kept = await prisma.user.findUnique({ where: { email }, select: { emailVerifiedAt: true } });
-    if (kept?.emailVerifiedAt) return { email, name };
-  }
   const c = client();
   await c.post('/auth/register', { name, email, password: PASSWORD }).expect(201);
   await c.post('/auth/verify-email', { token: tokenFrom(lastEmailTo(email)) }).expect(200);
@@ -120,6 +85,13 @@ export function rawPost(c: Client, path: string, body: Buffer, contentType: stri
 /** Creates a workspace and returns its summary. The caller becomes the owner. */
 export async function createOrg(c: Client, name = 'Acme Studio', extra: object = {}) {
   const res = await c.post('/organizations', { name, ...extra }).expect(201);
+  // Phase 15: new workspaces start on Free (3 members). Most suites add many members, so they run
+  // on the unlimited Enterprise plan. billing.test.ts creates its workspaces without this helper.
+  const enterprise = await prisma.plan.findUniqueOrThrow({ where: { code: 'enterprise' } });
+  await prisma.organizationSubscription.updateMany({
+    where: { organizationId: res.body.data.organization.id },
+    data: { planId: enterprise.id },
+  });
   return res.body.data.organization as {
     id: string;
     name: string;

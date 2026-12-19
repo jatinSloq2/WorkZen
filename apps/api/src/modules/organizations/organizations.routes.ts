@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  auditListQuerySchema,
+  activityListQuerySchema,
   changeRoleSchema,
   createOrganizationSchema,
   invitationListQuerySchema,
@@ -28,9 +28,8 @@ import { createProjectsRouter } from '../projects/projects.routes';
 import { createTeamsRouter } from '../teams/teams.routes';
 import { createTimeOffRouter } from '../time-off/time-off.routes';
 import { createWorkloadRouter } from '../workload/workload.routes';
-import { createNotificationsRouter } from '../notifications/notifications.routes';
-import { createAuditRouter } from '../audit/audit.routes';
 import * as invitations from '../invitations/invitations.controller';
+import { createBillingRouter } from '../billing/billing.routes';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
 
@@ -99,7 +98,7 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.get(
     '/activity',
     requirePermission('audit.read'),
-    validateQuery(auditListQuerySchema),
+    validateQuery(activityListQuerySchema),
     audit.list,
   );
 
@@ -120,11 +119,9 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/holidays', createHolidaysRouter());
   org.use('/time-off', createTimeOffRouter());
   org.use('/workload', createWorkloadRouter());
-  // Phase 8B
-  org.use('/notifications', createNotificationsRouter());
 
-  // Phase 13A: audit export and retention, under the same /activity path as the list.
-  org.use('/activity', createAuditRouter());
+  // Phase 15
+  org.use('/billing', createBillingRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

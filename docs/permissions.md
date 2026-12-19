@@ -116,20 +116,6 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 
 Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
 
+## Billing (Phase 15)
 
-## Phase 8B notifications
-
-| Permission | owner | admin | manager | team lead | employee | viewer |
-| --- | --- | --- | --- | --- | --- | --- |
-| `notifications.use` (own inbox, own preferences) | all | all | all | all | all | all |
-
-The permission only opens a person's own inbox. What a notification may show is decided separately, every time it is created, listed, pushed or emailed: the person must still be an active member, and must still be able to open the issue's project (`visibleProjects`, the same rule as everywhere). A time-off notification is shown only while the person still reaches the requester (owner, admin, the reporting manager, or a lead of the requester's team). A person who loses access keeps the old rows in the database but never sees them, and no email or push is sent for them. The unsubscribe endpoint is public: the single-use token is the credential.
-## Phase 13A permissions
-
-| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
-| --- | --- | --- | --- | --- | --- | --- |
-| `audit.read` (screen and filters, from Phase 2) | all | all | - | - | - | - |
-| `audit.export` (CSV export of the filtered log) | all | all | - | - | - | - |
-| `audit.retention` (see and change how long entries are kept) | all | all | - | - | - | - |
-
-Security, sessions and the personal data export are about the signed-in person only, so they have no permission: any signed-in person manages their own two-factor settings and sessions and nobody else's. The server returns `404` for another person's session id and for any other workspace's audit data.
+`billing.manage` was already in the list (owner only) and is the only billing permission added; no new one was needed. It guards `checkout`, `cancel`, `resume`, `payments` and `invoices`. Owners and admins can read the plan and usage (`GET /billing`) because that needs `members.manage`. Any member can list the plans. The webhook has no user: its credential is the signature. The member limit is enforced by `assertCanAddMember`, called when an invitation is created and when one is accepted, and nowhere else.

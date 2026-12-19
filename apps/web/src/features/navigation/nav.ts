@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  Bell,
   CreditCard,
   FolderKanban,
   CalendarDays,
@@ -48,7 +47,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'overview', label: 'Overview', icon: Home, path: '', enabled: true },
       { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: true },
       { id: 'issues', label: 'Issues', icon: ListTodo, path: '/issues', enabled: true },
-      { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: true },
+      { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: false },
       {
         id: 'trash',
         label: 'Trash',
@@ -94,13 +93,6 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: 'custom_fields.manage',
       },
       { id: 'holidays', label: 'Holidays', icon: CalendarDays, path: '/settings/holidays', enabled: true },
-      {
-        id: 'notification-settings',
-        label: 'Notifications',
-        icon: Bell,
-        path: '/settings/notifications',
-        enabled: true,
-      },
       { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', enabled: true },
       {
         id: 'integrations',
@@ -113,9 +105,10 @@ export const NAV_SECTIONS: NavSection[] = [
         id: 'billing',
         label: 'Billing',
         icon: CreditCard,
-        path: '/billing',
-        enabled: false,
-        permission: 'billing.manage',
+        path: '/settings/billing',
+        enabled: true,
+        // Owners manage billing; admins see a read-only summary (the screen checks billing.manage).
+        permission: 'members.manage',
       },
     ],
   },
