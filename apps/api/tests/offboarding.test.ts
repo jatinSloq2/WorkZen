@@ -284,7 +284,7 @@ describe('offboarding', () => {
     const entry = (await w.ann.client.post(`${w.base}/time-off`, { startDate: '2027-03-01', endDate: '2027-03-05' }).expect(201)).body.data.entry;
     // Lena leads Alpha and would decide Ann's request. After she leaves the admin still can.
     await offboard(w, w.owner, w.lead.membershipId).expect(200);
-    await w.lead.client.post(`${w.base}/time-off/${entry.id}/decision`, { decision: 'approved' }).expect(404);
+    await w.lead.client.post(`${w.base}/time-off/${entry.id}/decision`, { decision: 'approved' }).expect(401); // their only workspace, so the sign-in is gone too
     await w.admin.client.post(`${w.base}/time-off/${entry.id}/decision`, { decision: 'approved' }).expect(200);
   });
 });
@@ -300,8 +300,8 @@ describe('after offboarding', () => {
     await offboard(w, w.owner, w.ann.membershipId, fullChoices(w, h.sec)).expect(200);
 
     // No way back into this workspace; the session is gone because it was their only workspace.
-    await w.ann.client.get(`${w.base}/projects`).expect(404);
-    await w.ann.client.get(`/organizations/${w.org.id}/notifications`).expect(404);
+    await w.ann.client.get(`${w.base}/projects`).expect(401);
+    await w.ann.client.get(`/organizations/${w.org.id}/notifications`).expect(401);
     expect(await prisma.session.count({ where: { user: { email: 'ann@example.com' }, revokedAt: null } })).toBe(0);
     expect(await prisma.user.count({ where: { email: 'ann@example.com' } })).toBe(1); // the account stays
 
@@ -379,6 +379,7 @@ describe('one transaction', () => {
   it('undoes everything when it fails after the hand-over', async () => {
     const w = await world();
     const h = await holdings(w);
+    const assignedBefore = (await eventsOf(w, 'issue.assigned')).length;
     const spy = vi.spyOn(hooks, 'beforeRemoval').mockRejectedValueOnce(new Error('boom'));
     const res = await offboard(w, w.owner, w.ann.membershipId, fullChoices(w, h.sec));
     expect(res.status).toBe(500);
@@ -394,7 +395,7 @@ describe('one transaction', () => {
     const actions = await activityActions(w.org.id);
     expect(actions).not.toContain('member.offboarded');
     expect(actions).not.toContain('member.removed');
-    expect(await eventsOf(w, 'issue.assigned')).toHaveLength(3); // only the three made when the issues were created
+    expect(await eventsOf(w, 'issue.assigned')).toHaveLength(assignedBefore); // nothing new was recorded
     expect(logsUrl(w, h.a2.id)).toBeTruthy();
   });
 });

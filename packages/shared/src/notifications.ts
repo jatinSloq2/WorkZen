@@ -458,13 +458,7 @@ export const OUTBOX_MENTION_CREATED = 'mention.created';
 export const OUTBOX_ISSUE_ASSIGNED = 'issue.assigned';
 export const OUTBOX_TIME_OFF_REQUESTED = 'time_off.requested';
 export const OUTBOX_TIME_OFF_DECIDED = 'time_off.decided';
-// Phase 9
-export const OUTBOX_REVIEW_REQUESTED = 'review.requested';
-export const OUTBOX_REVIEW_APPROVED = 'review.approved';
-export const OUTBOX_REVIEW_CHANGES_REQUESTED = 'review.changes_requested';
-export const OUTBOX_BLOCKER_RAISED = 'blocker.raised';
-export const OUTBOX_BLOCKER_RESOLVED = 'blocker.resolved';
-export const OUTBOX_TIMER_AUTOSTOPPED = 'timer.autostopped';
+// The Phase 9 event names (OUTBOX_REVIEW_*, OUTBOX_BLOCKER_*, OUTBOX_TIMER_AUTOSTOPPED) live in accountability.ts.
 
 const id = z.string().min(1).max(36);
 const idList = z.array(id).max(500);
