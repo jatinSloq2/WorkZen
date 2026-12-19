@@ -158,3 +158,11 @@ Deciding a review uses `work.approve` plus the rules in decisions.md (nobody app
 | `members.reset_2fa` | all | all | - | - | - | - |
 
 Both also check the target: nobody acts on themselves, an admin cannot act on an admin or the owner, only the owner can offboard an admin, and the owner cannot be offboarded. Another workspace's member is a `404`.
+
+## Phase 12A-1 permissions
+
+| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
+| --- | --- | --- | --- | --- | --- | --- |
+| `templates.manage` | all | all | project | - | - | - |
+
+Using a template needs `issues.create` and the right to create issues in the chosen project. Managers manage only templates limited to projects they own, manage or belong to; workspace-wide templates are for owners and admins. Templates tied only to private projects the caller cannot open are invisible (`404`).

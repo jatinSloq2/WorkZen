@@ -140,6 +140,9 @@ model Organization {
   // Phase 13B
   twoFactorResets TwoFactorReset[]
 
+  // Phase 12A-1
+  issueTemplates IssueTemplate[]
+
   @@map("organizations")
 }
 
@@ -210,6 +213,8 @@ model OrganizationMember {
   dailyUpdates      DailyUpdate[]
   // Phase 13B
   twoFactorResetsRequested TwoFactorReset[] @relation("TwoFactorResetRequester")
+  // Phase 12A-1
+  issueTemplatesCreated IssueTemplate[] @relation("IssueTemplateCreator")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -454,6 +459,8 @@ model Project {
   milestones   Milestone[]
   issues       Issue[]
   customFieldLinks CustomFieldProject[]
+  // Phase 12A-1
+  templateLinks IssueTemplateProject[]
   // Phase 8B
   notifications    Notification[]
 
@@ -552,6 +559,9 @@ model IssueType {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   issues       Issue[]
+  // Phase 12A-1
+  templates     IssueTemplate[]
+  templateItems IssueTemplateItem[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -611,6 +621,9 @@ model Label {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   issues       IssueLabel[]
+  // Phase 12A-1
+  templateLabels     IssueTemplateLabel[]
+  templateItemLabels IssueTemplateItemLabel[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -1634,4 +1647,123 @@ model TwoFactorReset {
   @@index([organizationId])
   @@index([requestedById])
   @@map("two_factor_resets")
+}
+
+// ---------- Phase 12A-1: issue templates ----------
+
+enum IssueTemplateScope {
+  organization
+  projects
+}
+
+/// A reusable issue, with an optional subtree of subtasks (issue_template_items). Soft delete.
+model IssueTemplate {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  name           String             @db.VarChar(80)
+  scope          IssueTemplateScope @default(organization)
+  /// May hold {{date}}, {{week}}, {{month}}, {{project}} and {{creator}}.
+  titlePattern   String             @map("title_pattern") @db.VarChar(200)
+  /// A sanitized rich-text document (packages/shared rich-text.ts), or null.
+  description    Json?
+  /// Null means the workspace's first issue type.
+  typeId         String?            @map("type_id") @db.Char(36)
+  priority       IssuePriority      @default(medium)
+  estimateHours  Decimal?           @map("estimate_hours") @db.Decimal(6, 2)
+  /// The due date is this many days after the issues are created. Null: no due date.
+  dueInDays      Int?               @map("due_in_days")
+  /// Raw custom field values by field id. Checked again when the template is used.
+  customValues   Json?              @map("custom_values")
+  /// Cleared if that person is removed. Single-column key, like issues.reporter_id.
+  createdById    String?            @map("created_by_id") @db.Char(36)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  deletedAt      DateTime?          @map("deleted_at")
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type         IssueType?           @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Cascade, map: "issue_templates_type_fkey")
+  createdBy    OrganizationMember?  @relation("IssueTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  projects     IssueTemplateProject[]
+  labels       IssueTemplateLabel[]
+  items        IssueTemplateItem[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, deletedAt, name], map: "issue_templates_org_deleted_name_idx")
+  @@index([organizationId, typeId])
+  @@index([createdById])
+  @@map("issue_templates")
+}
+
+/// The projects a template is limited to (scope = projects).
+model IssueTemplateProject {
+  organizationId String @map("organization_id") @db.Char(36)
+  templateId     String @map("template_id") @db.Char(36)
+  projectId      String @map("project_id") @db.Char(36)
+
+  template IssueTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_projects_template_fkey")
+  project  Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_projects_project_fkey")
+
+  @@id([templateId, projectId])
+  @@index([organizationId, templateId])
+  @@index([organizationId, projectId])
+  @@map("issue_template_projects")
+}
+
+model IssueTemplateLabel {
+  organizationId String @map("organization_id") @db.Char(36)
+  templateId     String @map("template_id") @db.Char(36)
+  labelId        String @map("label_id") @db.Char(36)
+
+  template IssueTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_labels_template_fkey")
+  label    Label         @relation(fields: [organizationId, labelId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_labels_label_fkey")
+
+  @@id([templateId, labelId])
+  @@index([organizationId, templateId])
+  @@index([organizationId, labelId])
+  @@map("issue_template_labels")
+}
+
+/// One subtask of a template. parent_id null means a direct child of the template's own issue.
+/// Levels: the template's issue is level 1, so items are level 2 or 3 (checked by the service).
+model IssueTemplateItem {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String        @map("organization_id") @db.Char(36)
+  templateId     String        @map("template_id") @db.Char(36)
+  parentId       String?       @map("parent_id") @db.Char(36)
+  /// Order among its siblings, from 0.
+  position       Int
+  titlePattern   String        @map("title_pattern") @db.VarChar(200)
+  description    Json?
+  typeId         String?       @map("type_id") @db.Char(36)
+  priority       IssuePriority @default(medium)
+  estimateHours  Decimal?      @map("estimate_hours") @db.Decimal(6, 2)
+  dueInDays      Int?          @map("due_in_days")
+  customValues   Json?         @map("custom_values")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  template IssueTemplate       @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_items_template_fkey")
+  parent   IssueTemplateItem?  @relation("IssueTemplateItemChildren", fields: [organizationId, templateId, parentId], references: [organizationId, templateId, id], onDelete: Cascade, map: "issue_template_items_parent_fkey")
+  children IssueTemplateItem[] @relation("IssueTemplateItemChildren")
+  type     IssueType?          @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_items_type_fkey")
+  labels   IssueTemplateItemLabel[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, templateId, id])
+  @@index([organizationId, templateId, parentId], map: "issue_template_items_parent_idx")
+  @@index([organizationId, typeId])
+  @@map("issue_template_items")
+}
+
+model IssueTemplateItemLabel {
+  organizationId String @map("organization_id") @db.Char(36)
+  itemId         String @map("item_id") @db.Char(36)
+  labelId        String @map("label_id") @db.Char(36)
+
+  item  IssueTemplateItem @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_item_labels_item_fkey")
+  label Label             @relation(fields: [organizationId, labelId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_item_labels_label_fkey")
+
+  @@id([itemId, labelId])
+  @@index([organizationId, itemId])
+  @@index([organizationId, labelId])
+  @@map("issue_template_item_labels")
 }

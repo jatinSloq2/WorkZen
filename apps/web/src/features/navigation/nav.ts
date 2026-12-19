@@ -5,6 +5,7 @@ import {
   FolderKanban,
   CalendarDays,
   CalendarOff,
+  FileStack,
   Gauge,
   Home,
   Inbox,
@@ -150,6 +151,21 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/daily-updates',
         enabled: true,
         permission: 'daily_updates.view',
+      },
+    ],
+  },
+  // Phase 12A-1: issue templates. Its own block, appended at the end.
+  {
+    id: 'templates',
+    label: 'Templates',
+    items: [
+      {
+        id: 'issue-templates',
+        label: 'Issue templates',
+        icon: FileStack,
+        path: '/templates',
+        enabled: true,
+        permission: 'issues.create',
       },
     ],
   },

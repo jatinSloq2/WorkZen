@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_LABELS,
@@ -43,6 +43,8 @@ import { AssignCapacityHint } from '@/features/workload/assign-capacity-hint';
 import { AssigneeField } from './assignee-field';
 import { useIssueCache, useIssueMeta } from './hooks';
 import { LabelsPicker } from './labels-picker';
+import { templatesApi } from '@/features/templates/api';
+import { useTemplates } from '@/features/templates/hooks';
 
 type Person = { id: string; name: string } | null;
 type Errors = Partial<
@@ -81,6 +83,7 @@ export function IssueFormDialog({
   const cache = useIssueCache(organization.id);
   const meta = useIssueMeta(organization.id);
   const me = useMe();
+  const queryClient = useQueryClient();
   const needsProject = !projectId && !parent;
   const projects = useQuery({
     queryKey: ['projects', organization.id, 'for-issue-form'],
@@ -98,6 +101,8 @@ export function IssueFormDialog({
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState('');
   const [estimate, setEstimate] = useState('');
+  // Phase 12A-1: create from a template instead of filling in the fields by hand.
+  const [templateId, setTemplateId] = useState('');
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, FieldDraft>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Errors>({});
@@ -110,10 +115,17 @@ export function IssueFormDialog({
     chosenProject,
     open && Boolean(chosenProject),
   );
+  const templates = useTemplates(
+    organization.id,
+    chosenProject,
+    open && !parent && Boolean(chosenProject),
+  );
+  const template = (templates.data ?? []).find((t) => t.id === templateId);
 
   function reset() {
     setFieldDrafts({});
     setFieldErrors({});
+    setTemplateId('');
     setProject('');
     setTitle('');
     setDescription('');
@@ -144,6 +156,47 @@ export function IssueFormDialog({
       if (f.required && isEmptyDraft(d)) missing[f.id] = `${f.name} is required`;
       const v = valueOf(f, d);
       if (v !== null && !(f.type === 'checkbox' && v === false)) customValues[f.id] = v;
+    }
+    if (template) {
+      // The template may already hold a required field's value, so the server reports what is missing.
+      if (!chosenProject) {
+        setErrors({ projectId: 'Choose a project' });
+        return;
+      }
+      setPending(true);
+      try {
+        const made = await templatesApi.use(organization.id, template.id, {
+          projectId: chosenProject,
+          title: title.trim() === '' ? undefined : title.trim(),
+          assigneeId: assignee?.id ?? null,
+          dueDate: dueDate || undefined,
+          customFields: customValues,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['issues', organization.id] });
+        toast.success(
+          made.keys.length === 1 ? `${made.rootKey} created` : `${made.keys.length} issues created, from ${made.rootKey}`,
+        );
+        reset();
+        onOpenChange(false);
+        router.push(workspacePath(organization.slug, `/issues/${made.rootKey}`));
+      } catch (err) {
+        if (err instanceof ApiError && err.fieldErrors) {
+          const next: Errors = {};
+          const cf: Record<string, string> = {};
+          for (const [k, v] of Object.entries(err.fieldErrors)) {
+            if (k.startsWith('customFields.')) cf[k.slice('customFields.'.length)] = v[0] ?? '';
+            else next[k as keyof Errors] = v[0];
+          }
+          setErrors(next);
+          setFieldErrors(cf);
+          setFormError(err.message);
+        } else {
+          setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');
+        }
+      } finally {
+        setPending(false);
+      }
+      return;
     }
     const parsed = createIssueSchema.safeParse({
       projectId: parent ? undefined : (projectId ?? (project || undefined)),
@@ -234,20 +287,46 @@ export function IssueFormDialog({
               {errors.projectId && <p className="text-[13px] text-danger">{errors.projectId}</p>}
             </div>
           )}
+          {!parent && (templates.data ?? []).length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="issue-template">From template (optional)</Label>
+              <SelectField
+                id="issue-template"
+                value={templateId || 'none'}
+                onValueChange={(v) => setTemplateId(v === 'none' ? '' : v)}
+                options={[
+                  { value: 'none', label: 'No template' },
+                  ...(templates.data ?? []).map((t) => ({
+                    value: t.id,
+                    label: t.issueCount > 1 ? `${t.name} (${t.issueCount} issues)` : t.name,
+                  })),
+                ]}
+              />
+              {template && (
+                <p className="text-[13px] text-muted-foreground">
+                  Creates {template.issueCount === 1 ? 'one issue' : `${template.issueCount} issues`}. Type,
+                  priority, labels and estimate come from the template; leave the title empty to use its title.
+                </p>
+              )}
+            </div>
+          )}
           <TextField
-            label="Title"
+            label={template ? 'Title (optional)' : 'Title'}
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             error={errors.title}
+            placeholder={template?.title}
           />
-          <TextareaField
-            label="Description (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            error={errors.description}
-          />
-          <div className="grid gap-4 sm:grid-cols-3">
+          {!template && (
+            <TextareaField
+              label="Description (optional)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              error={errors.description}
+            />
+          )}
+          <div className={template ? 'hidden' : 'grid gap-4 sm:grid-cols-3'}>
             <div className="space-y-1.5">
               <Label htmlFor="issue-type">Type</Label>
               <SelectField
@@ -294,14 +373,16 @@ export function IssueFormDialog({
               <DatePicker id="issue-due" clearable value={dueDate} onChange={setDueDate} />
               {errors.dueDate && <p className="text-[13px] text-danger">{errors.dueDate}</p>}
             </div>
-            <TextField
-              label="Estimate in hours (optional)"
-              inputMode="decimal"
-              value={estimate}
-              onChange={(e) => setEstimate(e.target.value)}
-              error={errors.estimateHours}
-              placeholder="e.g. 3.5"
-            />
+            {!template && (
+              <TextField
+                label="Estimate in hours (optional)"
+                inputMode="decimal"
+                value={estimate}
+                onChange={(e) => setEstimate(e.target.value)}
+                error={errors.estimateHours}
+                placeholder="e.g. 3.5"
+              />
+            )}
           </div>
           <AssignCapacityHint
             assigneeId={assignee?.id}
@@ -310,11 +391,13 @@ export function IssueFormDialog({
             }
             dueDate={dueDate}
           />
-          <div className="space-y-1.5">
-            <Label>Labels</Label>
-            <LabelsPicker value={labelIds} onChange={setLabelIds} />
-            {errors.labelIds && <p className="text-[13px] text-danger">{errors.labelIds}</p>}
-          </div>
+          {!template && (
+            <div className="space-y-1.5">
+              <Label>Labels</Label>
+              <LabelsPicker value={labelIds} onChange={setLabelIds} />
+              {errors.labelIds && <p className="text-[13px] text-danger">{errors.labelIds}</p>}
+            </div>
+          )}
           {customFields.length > 0 && (
             <div className="space-y-4 border-t border-border pt-4">
               {customFields.map((f) => (
@@ -336,7 +419,7 @@ export function IssueFormDialog({
               Cancel
             </Button>
             <Button type="submit" loading={pending}>
-              {parent ? (parent.isEpic ? 'Add issue' : 'Add subtask') : 'Create issue'}
+              {parent ? (parent.isEpic ? 'Add issue' : 'Add subtask') : template ? 'Create from template' : 'Create issue'}
             </Button>
           </DialogFooter>
         </form>

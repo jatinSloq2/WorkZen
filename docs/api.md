@@ -377,3 +377,18 @@ Events: see the Phase 9 section of decisions.md.
 - `POST` same path starts a reset (201, `{ reset }`). 409 `RESET_PENDING` / `TWO_FACTOR_NOT_ENABLED`, 403 `RESET_SELF`/`FORBIDDEN`.
 - `DELETE` same path cancels the waiting reset (404 `NO_PENDING_RESET` if none).
 - `POST /api/v1/two-factor-resets/cancel` `{ token }` is public (rate limited); 400 `INVALID_TOKEN` for an unknown or used token. Tokens and hashes are never returned.
+
+## Phase 12A-1 issue templates (`/organizations/:orgId/issue-templates`)
+
+Reading and using need `issues.create`; creating, changing and deleting need `templates.manage` (managers only for templates limited to projects they belong to). Templates that exist only in private projects the caller cannot open are `404`.
+
+| Method and path | Body or query | Answer |
+| --- | --- | --- |
+| `GET /` | `?projectId=` only templates that fit that project | `{ templates: IssueTemplateDto[] }` |
+| `GET /:templateId` | | `{ template }` |
+| `POST /` | name, scope (`organization` or `projects`), projectIds, title, description (rich text), typeId, priority, estimateHours, dueInDays, labelIds, customFields, children (subtask tree, two levels below the issue) | `201 { template }` |
+| `PUT /:templateId` | the same, whole template | `{ template }` |
+| `DELETE /:templateId` | | `{ deleted: true }` (soft delete) |
+| `POST /:templateId/issues` | projectId, title?, assigneeId?, dueDate?, customFields? | `201 { rootKey, keys, issues: [{ id, key, title, parentKey, level }] }` |
+
+Errors: `422 VALIDATION_FAILED` (a fourth level, more than 30 issues, bad values), `409 TEMPLATE_NAME_TAKEN`, `409 TEMPLATE_LIMIT`, `422 EPIC_CANNOT_HAVE_PARENT`, `404 TEMPLATE_NOT_FOUND`, `404 PROJECT_NOT_FOUND`, `422 CUSTOM_FIELD_REQUIRED` (every missing field in `errors["customFields.<id>"]`). `POST /:templateId/issues` creates everything in one transaction or nothing.
