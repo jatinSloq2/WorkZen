@@ -436,6 +436,78 @@ Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding 
 
 `schema.prisma` (back-relations on User, Organization, OrganizationMember; model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `organizations.routes.ts`, `jobs/worker.ts`, `config/env.ts`, `middleware/rate-limit.ts`, `app.ts`, `two-factor.service.ts` (one call after sign-in), `issues.service.ts` (`writeAssignment`), `members.service.ts` (`remove` takes an optional transaction), `members-tab.tsx`, `members/api.ts`, `middleware.ts`, `.env.example`. Migrations must sort after `20270502000000` and use `202708xx`.
 
+## Phase 12A-1: issue templates
+
+Issue templates only. Project templates and recurring tasks come later and call `createIssuesFromTemplate`.
+
+### What was built
+
+- Tables `issue_templates`, `issue_template_items` (the subtask tree), `issue_template_projects`, `issue_template_labels`, `issue_template_item_labels`. Module `modules/issue-templates` (routes, controller, service, repository, `issue-templates.use.service.ts`). Shared: `packages/shared/src/issue-templates.ts` (limits, variables, schemas, DTOs), permission `templates.manage`, three audit actions.
+- Web: Templates screen (`/w/<slug>/templates`: list, create, edit, preview, delete, with loading, empty and error states), "From template" choice in the New issue dialog, nav item "Issue templates".
+- Migration `20271201000000_issue_templates`. The task gave no migration range, so I picked `202712xx`; rename by timestamp if another branch uses it.
+
+### The service function
+
+```ts
+createIssuesFromTemplate(
+  params: {
+    organizationId: string;
+    templateId: string;
+    actorUserId: string;          // the reporter; their role and visibility decide what is allowed
+    projectId: string;
+    overrides?: { title?: string; assigneeId?: string | null; dueDate?: string | null; customFields?: Record<string, unknown> };
+    now?: Date;                   // variables and due dates; default new Date()
+  },
+  tx?: Prisma.TransactionClient,
+): Promise<{ rootKey: string; keys: string[]; issues: { id; key; title; parentKey; level }[]; outboxIds: string[] }>
+```
+
+It lives in `issue-templates.use.service.ts`, takes no request object (it loads the membership itself), and applies the rules of `actorUserId`. Without `tx` it opens one transaction, commits and relays outbox events. With `tx` it runs in the caller's transaction, and the caller MUST call `relayEvents(outboxIds)` (`notifications.events`) after the commit; `outboxIds` is empty in the first case. Errors are `AppError`s: 404 `ORGANIZATION_NOT_FOUND`, 403 `FORBIDDEN`, 404 `PROJECT_NOT_FOUND`, 404 `TEMPLATE_NOT_FOUND`, 422 `CUSTOM_FIELD_REQUIRED` and the usual 422s.
+
+### Key choices
+
+- **`issues.service.create` is not called, its steps are repeated.** The brief says to create through the existing service and not to edit it. It cannot join a transaction (it opens its own `prisma.$transaction`) and it reads a parent through the shared client, so a subtask could never see its uncommitted parent. Calling it N times would also give N commits, so "nothing half created" would need compensation (deleting rows, burned numbers, events already relayed). The wrapper in `issue-templates.use.service.ts` therefore does the same steps with the same repository functions inside one transaction: type, starting status, `resolveAssignee`, `resolveLabels`, `customFields.prepare/save`, `nextIssueNumber`, `createIssue`, `replaceLabels`, status history, `issue.created` (plus `issue.assigned` and the assignment outbox event). `resolveParent` is not needed because the tree is built by the writer, with the depth and size already checked. `tests/issue-templates.test.ts` compares the rows with those of `POST /issues`. **If `create` changes, change the wrapper too.** The proper fix is a later refactor of `create` into a `createWithin(tx, ...)` that both use.
+- **Validate everything first, write once.** Every title, description, type, label, custom field value and the assignee is checked before the transaction starts, so a refusal costs nothing. The write phase is one transaction, parents before children, one number each.
+- **Template description is rich text, the issue description is plain text.** Issue descriptions are still plain text (see Phase 8A gaps), so the sanitized document is flattened with `plainText` after the variables are filled in. Mentions in a template become plain `@name` and images are removed when it is saved (a template has no issue to attach files to).
+- **Variables** are a fixed list (`date`, `week`, `month`, `project`, `creator`), one regex pass and a table lookup. Unknown names, other case (`{{Date}}`), `constructor` and `__proto__` stay as typed; inserted values are never read again. `date` is today in the organization time zone, `week` is the ISO week (`2026-W51`), `month` is `December 2026`. Due dates are that date plus `dueInDays`. The preview in the web app uses the same shared function.
+- **Limits.** Three levels (the issue, its subtasks, their subtasks), at most 30 issues in total, 200 templates per workspace, due in 0 to 365 days. Checked on save by the schema and again when used.
+- **Subtasks keep their own values; required custom fields pass down.** Each subtask has title, description, type, priority, estimate, due offset, labels and custom field values. A required custom field with no value on a subtask takes the first issue's value, so one value in the form satisfies the whole tree. Missing required fields are reported together (422 `CUSTOM_FIELD_REQUIRED`, `errors["customFields.<id>"]` for each, names in the message). A value stored on a template for a field that does not apply to the target project is ignored; a value sent in the request for such a field is refused.
+- **Overrides.** Title (may hold variables), assignee, due date and custom field values apply to the first issue only.
+- **Scope and visibility.** A template is workspace-wide or limited to chosen projects. A template limited to projects the caller cannot open does not exist for them (404); a template that covers both shows only the visible projects. Using a template in a project it does not cover, or a template id that is hidden, is the same 404 `TEMPLATE_NOT_FOUND`. A project the caller cannot open is 404 `PROJECT_NOT_FOUND`. Naming a private project the caller cannot open in a template is 422, with the same answer as for a project that does not exist.
+- **Who manages.** `templates.manage`: owner and admin (`all`), manager (`project`). Using and reading need `issues.create`. A manager manages only templates limited to projects, every one of which they own, manage or belong to (directly or through a team), and cannot widen a template beyond that. Workspace-wide templates are owner and admin only. `canManage` on each template tells the screen what to show.
+- **Soft delete.** `deleted_at`; the row, its items and its links stay. Names are unique among live templates, ignoring case, checked in code (no database key, so two simultaneous saves with one name can both win).
+- **Edit replaces the whole template** (`PUT`): links and items are deleted and written again in one transaction, so item ids change.
+- **Foreign keys.** Every table has `organization_id` and composite keys `(organization_id, id)` to projects, labels, issue types, templates and items. `created_by_id` is a single-column key with `SET NULL`, like `issues.reporter_id`, because a composite `SET NULL` cannot clear `organization_id`. Custom field values are JSON keyed by field id with no key (they are checked on save and filtered on use).
+- **Issue types** are `ON DELETE CASCADE` from templates, not `RESTRICT`: with `RESTRICT`, deleting a workspace could fail depending on the cascade order. No endpoint deletes an issue type yet; the Phase 14 builder must decide what happens to templates that use one.
+- **Audit.** `template.created`, `template.updated`, `template.deleted` (resource type `issue_template`) in the same transaction. `issue.created` entries made from a template carry `template: <id>` in their metadata.
+
+### Known gaps
+
+- The web form does not edit custom field values or per-subtask type, labels and description; it keeps whatever the template already has when editing. The API accepts all of them.
+- The template description is a plain text area in the form (a template with formatting keeps it until the text is changed).
+- Subtasks are a flat list with a level choice, no drag and drop.
+- The first issue's reviewer and start date are not part of a template.
+- Using a template always creates a new top-level issue (or epic); it cannot add a subtree under an existing issue.
+- Type check, lint and tests could not be run here (no dependencies installed and installs not allowed). See the report.
+
+### Merge-conflict risks
+
+`schema.prisma` (back-relations on Organization, Project, IssueType, Label, OrganizationMember; models at the end), `organizations.routes.ts` (own block at the end), `permissions.ts` and its test, `organizations.ts` (`ACTIVITY_ACTIONS`, appended), `audit.service.ts` (one resource type), shared `index.ts`, `nav.ts` (new section at the end), `issue-form-dialog.tsx`.
+
+### Commands to run
+
+```
+pnpm install
+pnpm --filter api exec prisma generate
+pnpm --filter api exec prisma migrate dev    # applies 20271201000000_issue_templates; stop if it proposes a new migration
+pnpm -r typecheck
+pnpm lint
+pnpm --filter @work/shared test
+pnpm --filter api exec vitest run tests/issue-templates.test.ts
+pnpm --filter api test
+pnpm --filter web test
+```
+
 ## Phase 12B-1: CSV export of issues
 
 ### What was built

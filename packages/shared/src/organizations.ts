@@ -247,6 +247,10 @@ export const ACTIVITY_ACTIONS = {
   'security.two_factor_reset_applied': 'Two-factor authentication was reset',
   // Phase 12B-1
   'issues.exported': 'Exported issues to CSV',
+  // Phase 12A-1
+  'template.created': 'Created an issue template',
+  'template.updated': 'Changed an issue template',
+  'template.deleted': 'Deleted an issue template',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

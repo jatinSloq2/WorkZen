@@ -248,6 +248,10 @@ export const PERMISSIONS = {
   // owner) is decided by `canManageRole`, in the service.
   'members.offboard': { owner: 'all', admin: 'all' },
   'members.reset_2fa': { owner: 'all', admin: 'all' },
+  // Phase 12A-1. Using a template needs only `issues.create`. Managing them: owners and admins
+  // manage every template; a manager only those limited to projects they belong to, which the
+  // service checks (scope `project`).
+  'templates.manage': { owner: 'all', admin: 'all', manager: 'project' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;

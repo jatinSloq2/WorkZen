@@ -26,5 +26,8 @@ export * from './security';
 export * from './offboarding';
 export * from './two-factor-reset';
 
+// Phase 12A-1: issue templates
+export * from './issue-templates';
+
 // Phase 12B-1: CSV export of issues
 export * from './issue-export';
