@@ -245,12 +245,12 @@ export const ACTIVITY_ACTIONS = {
   'security.two_factor_reset_requested': 'Asked for a two-factor reset',
   'security.two_factor_reset_cancelled': 'Cancelled a two-factor reset',
   'security.two_factor_reset_applied': 'Two-factor authentication was reset',
-  // Phase 12B-1
-  'issues.exported': 'Exported issues to CSV',
-  // Phase 12A-1
-  'template.created': 'Created an issue template',
-  'template.updated': 'Changed an issue template',
-  'template.deleted': 'Deleted an issue template',
+  // Phase 12B-3: owner data export
+  'data_export.requested': 'Asked for an export of all workspace data',
+  'data_export.completed': 'A data export was built',
+  'data_export.failed': 'A data export failed',
+  'data_export.downloaded': 'Made a download link for a data export',
+  'data_export.expired': 'A data export was deleted after 7 days',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

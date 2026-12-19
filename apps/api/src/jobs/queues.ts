@@ -1,5 +1,5 @@
 import { Queue } from 'bullmq';
-import { NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
+import { DATA_EXPORT_QUEUE, NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
 import { createRedis, getRedis } from '../lib/redis';
 
 export const QUEUE_NAMES = {
@@ -85,4 +85,23 @@ export type NotificationPush = {
 /** Best effort. A missed push is covered by the refocus poll in the web app. */
 export async function publishNotificationPush(push: NotificationPush): Promise<void> {
   await getRedis().publish(NOTIFICATION_PUSH_CHANNEL, JSON.stringify(push));
+}
+
+// ---------- Phase 12B-3: owner data export ----------
+
+let dataExportQueue: Queue<{ exportId: string }> | undefined;
+
+/**
+ * Hands one export to the worker (jobs/data-exports.ts, its own queue). The job id is the export
+ * id, so queueing it twice (the API after the commit, then the purge job's re-queue of a row that
+ * never started) is one job. No retries: a failed build is recorded on the export, and asking
+ * again is the owner's decision.
+ */
+export async function enqueueDataExport(exportId: string): Promise<void> {
+  dataExportQueue ??= new Queue(DATA_EXPORT_QUEUE, { connection: createRedis() });
+  await dataExportQueue.add(
+    'build',
+    { exportId },
+    { jobId: exportId, attempts: 1, removeOnComplete: 100, removeOnFail: 100 },
+  );
 }

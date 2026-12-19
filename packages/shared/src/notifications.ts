@@ -22,6 +22,7 @@ export const NOTIFICATION_KINDS = [
   'time_off_requested',
   'time_off_decided',
   'timer_autostopped',
+  'data_export',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -36,6 +37,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   time_off_requested: 'Time off requests',
   time_off_decided: 'Time off decisions',
   timer_autostopped: 'Timer stopped automatically',
+  data_export: 'Data export',
 };
 
 export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
@@ -49,6 +51,7 @@ export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
   time_off_requested: 'Someone asks you to approve their time off.',
   time_off_decided: 'Your time off request is approved or rejected.',
   timer_autostopped: 'A timer you left running was stopped for you.',
+  data_export: 'A workspace data export you asked for could not be built.',
 };
 
 export const NOTIFICATION_CHANNELS = ['inApp', 'email'] as const;
@@ -75,6 +78,7 @@ export const DEFAULT_CHANNELS: Record<NotificationKind, ChannelPrefs> = {
   time_off_requested: { inApp: true, email: true },
   time_off_decided: { inApp: true, email: true },
   timer_autostopped: { inApp: true, email: false },
+  data_export: { inApp: true, email: true },
 };
 
 export const DIGEST_CHOICES = ['off', 'daily', 'weekly'] as const;
@@ -368,6 +372,8 @@ export function summarizeNotification(
       return `${who(actorName)} ${d.decision === 'rejected' ? 'rejected' : 'approved'} your time off${dateRange(d)}`;
     case 'timer_autostopped':
       return 'Your timer was stopped automatically';
+    case 'data_export':
+      return 'Your data export failed. You can try again from Data export in settings';
   }
 }
 

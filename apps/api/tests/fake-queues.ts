@@ -32,3 +32,11 @@ export async function publishNotificationPush(push: NotificationPush) {
 }
 
 export const NOTIFICATION_PUSH_CHANNEL = 'notifications:push';
+
+// Phase 12B-3
+/** Export ids handed to the queue during a test. */
+export const dataExportJobs: string[] = [];
+
+export async function enqueueDataExport(exportId: string) {
+  dataExportJobs.push(exportId);
+}

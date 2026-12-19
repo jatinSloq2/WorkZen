@@ -221,15 +221,6 @@ All tables carry `organization_id` and composite keys to their issue; optional p
 
 Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.
 
-## Phase 12A-1: issue templates
+## Phase 12B-3: data exports
 
-Migration `20271201000000_issue_templates`. All tables carry `organization_id`; foreign keys to tenant tables are composite.
-
-- `issue_templates`: name, scope (`organization`, `projects`), `title_pattern`, `description` (JSON, sanitized rich text), `type_id`, `priority`, `estimate_hours`, `due_in_days`, `custom_values` (JSON by field id), `created_by_id` (SET NULL), soft delete (`deleted_at`).
-- `issue_template_items`: the subtree. `parent_id` null is a direct child of the template's issue; composite self key `(organization_id, template_id, parent_id)`; `position` orders siblings. Same value columns as the template.
-- `issue_template_projects`, `issue_template_labels`, `issue_template_item_labels`: links, all `ON DELETE CASCADE`.
-- Type keys are `ON DELETE CASCADE` (see decisions.md).
-
-## Phase 12B-1: issue export
-
-No tables, columns or migrations. The export reads `issues` (and their type, status, people, labels, parent and custom field values) in keyset batches ordered by `(created_at, id)`, which the primary key and the existing `organization_id` indexes serve. `issues.exported` entries go into `activity_logs`.
+Migration `20271401000000_data_exports` adds `data_exports`: `id`, `organization_id` (FK organizations, CASCADE), `requested_by_id` (single-column FK organization_members, SET NULL), `status` (queued, running, done, failed, expired), `active_organization_id` (nullable, UNIQUE: set while queued or running, so only one export is active per workspace), `storage_key`, `size_bytes` (BIGINT), `started_at`, `finished_at`, `expires_at`, `error` (VARCHAR 500), `created_at`, `updated_at`. Also UNIQUE `(organization_id, id)` and indexes on `(organization_id, created_at)`, `(status, created_at)`, `(status, expires_at)` and `requested_by_id`.

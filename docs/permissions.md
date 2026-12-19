@@ -159,14 +159,10 @@ Deciding a review uses `work.approve` plus the rules in decisions.md (nobody app
 
 Both also check the target: nobody acts on themselves, an admin cannot act on an admin or the owner, only the owner can offboard an admin, and the owner cannot be offboarded. Another workspace's member is a `404`.
 
-## Phase 12A-1 permissions
+## Phase 12B-3 permissions
 
 | Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
 | --- | --- | --- | --- | --- | --- | --- |
-| `templates.manage` | all | all | project | - | - | - |
+| `data.export` | all | - | - | - | - | - |
 
-Using a template needs `issues.create` and the right to create issues in the chosen project. Managers manage only templates limited to projects they own, manage or belong to; workspace-wide templates are for owners and admins. Templates tied only to private projects the caller cannot open are invisible (`404`).
-
-## Phase 12B-1 permissions
-
-No new permission. `GET /organizations/:orgId/exports/issues` needs `members.view`, the same permission as reading the issue list, so every role may export what it can see (viewers included). What a person sees is decided per row by the issue visibility rule, never by the route. The "Assignee email" column follows `members.manage` (owner and admin), as emails do everywhere else. The route is rate limited to five exports an hour per person.
+Owner only. Requesting, listing, reading and downloading an export all use it. Another workspace's exports return 404.

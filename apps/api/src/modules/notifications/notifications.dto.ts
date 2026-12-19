@@ -13,6 +13,7 @@ export function hrefFor(slug: string, row: Pick<NotificationRow, 'kind' | 'issue
   if (row.kind === 'time_off_requested' || row.kind === 'time_off_decided') {
     return `/w/${slug}/time-off`;
   }
+  if (row.kind === 'data_export') return `/w/${slug}/settings/data-export`;
   return `/w/${slug}`;
 }
 
