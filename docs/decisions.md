@@ -391,3 +391,47 @@ Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding 
 ### Merge-conflict risks
 
 `schema.prisma` (back-relations on OrganizationMember, Issue, Project, and models at the end), shared `index.ts` and `permissions.ts` (appended), `organizations.routes.ts`, `jobs/worker.ts`, `jobs/queues.ts`, `jobs/outbox.ts`, `server.ts`, `app.ts`, comments, issues and time-off services, `tests/helpers.ts`, `tests/fake-queues.ts`, `topbar.tsx`, `nav.ts` and `middleware.ts`. Phase 9 migrations must sort after `20270303000000`.
+
+## Phase 13B: member offboarding and admin-initiated two-factor reset
+
+### Job 1: the 8B and Phase 9 contract check
+
+`tests/notification-contract.test.ts` drives the real Phase 9 endpoints (submit a review, approve, request changes, raise and resolve a blocker) and the real `autoStopTimers()` job, drains the outbox through `handleOutboxEvent`, and checks who gets which notification: the named reviewers, the issue's people, the timer's owner; never the actor; nothing for someone who cannot open the project. Reading the emit sites against the 8B schemas found no mismatch (`actorId` is a member id on Phase 9 events, `actorUserId` on Phase 7 events, and the 8B handlers already read each one correctly), so no 8B handler was changed. The tests were written but not run here.
+
+### Job 2A: offboarding
+
+- `GET /organizations/:orgId/members/:memberId/offboarding` (preview) and `POST .../offboard` (execute), permission `members.offboard` (owner and admin). The service also applies `canManageRole`: only the owner offboards an admin, nobody the owner, nobody themselves (404 for another workspace's member).
+- The preview counts everything and lists only what the caller may open (private projects the caller cannot open are counted in `hidden`). Owners and admins open every project, so that branch has no end-to-end test.
+- Execute validates every choice first, then does everything in ONE transaction: new project owner or manager for each project they run, issue reassignment through the existing assign path (`issues.writeAssignment`, extracted from `assign`; history and notifications as usual, status never changes), pending review requests re-asked of a chosen reviewer or the project manager (a new `requested` entry whose "asked by" is the caller), the running timer stopped into a work log flagged `needsReview`, pending time off they requested cancelled, team lead roles and memberships ended, then the EXISTING `members.remove` (given the transaction, no second removal path), then sessions revoked, then one audit entry `member.offboarded` with counts. Outbox events are relayed after commit.
+- Errors: 409 `MEMBER_RUNS_PROJECTS` while they run a project without a new runner, 422 `CHOICE_REQUIRED`, 422 `REVIEWER_INVALID`, 409 `TOO_MANY_ISSUES` (over 500 open issues), 403 `OFFBOARD_SELF`/`OFFBOARD_OWNER`/`FORBIDDEN`, 404 `MEMBER_NOT_FOUND` (also the answer to a second call).
+- Pending time off they would decide needs nothing: approvers are worked out when a request is decided.
+
+### Job 2B: two-factor reset
+
+- `GET/POST/DELETE .../members/:memberId/two-factor-reset`, permission `members.reset_2fa`. An admin cannot reset an admin or the owner; the owner can reset an admin; nobody resets themselves. A person without two-factor gives 409 `TWO_FACTOR_NOT_ENABLED`; a second request while one waits gives 409 `RESET_PENDING` (also enforced by a unique key on `pending_user_id`).
+- The person is emailed (who asked, when it takes effect, a cancel link with a random single-use token stored as a SHA-256 hash). The link opens `/two-factor-reset/cancel?token=...`, which asks for a click and posts to the public `POST /api/v1/two-factor-resets/cancel`.
+- It can also be cancelled by an owner or admin, or by signing in with a valid second factor.
+- Worker job `jobs/two-factor-resets.ts` (own queue, every 5 minutes, one line at the end of the worker's job list) calls `applyDue`: it removes the secret, recovery codes and challenges and revokes every session. Afterwards sign-in is by password alone. The person is not forced to enrol again (no such step exists); the email asks them to turn it on again.
+- Every step is audited in EVERY workspace the person belongs to. Only the requesting workspace sees who asked.
+- Table `two_factor_resets` (migration `20270801000000_two_factor_resets`): user (ON DELETE CASCADE), organization requested from (CASCADE), requested by (single-column FK, SET NULL; the tenant match is checked in code), token hash, effective at, status, timestamps.
+
+### Environment
+
+`TWO_FACTOR_RESET_DELAY_HOURS` (default 48, minimum 1).
+
+### Choices and deviations
+
+- The existing removal is a hard delete of the membership row, so after offboarding comments, work logs, blockers and history stay but show "Former member" instead of the name. A second, soft-delete removal path would have been a bigger change; the existing path was reused as asked.
+- Sessions belong to the user, not to a workspace. They are revoked only when the person has no other workspace; otherwise the deleted membership already locks them out of this one.
+- Offboarding does not emit `timer.autostopped` (the existing manual stop does not either); the work log is flagged for review and its audit entry is `timer.autostopped`.
+- Open issues in archived projects are not reassigned; they become unassigned and are counted in the preview.
+
+### Known gaps
+
+- Type check, lint, tests and `prisma migrate dev` were not run when this was written (no dependencies installed in the build environment).
+- No separate "reset pending" badge on the member row: the notice and the cancel button are inside the Reset two-factor dialog.
+- The offboard dialog lists up to 100 members in its pickers.
+
+### Merge-conflict risks
+
+`schema.prisma` (back-relations on User, Organization, OrganizationMember; model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `organizations.routes.ts`, `jobs/worker.ts`, `config/env.ts`, `middleware/rate-limit.ts`, `app.ts`, `two-factor.service.ts` (one call after sign-in), `issues.service.ts` (`writeAssignment`), `members.service.ts` (`remove` takes an optional transaction), `members-tab.tsx`, `members/api.ts`, `middleware.ts`, `.env.example`. Migrations must sort after `20270502000000` and use `202708xx`.

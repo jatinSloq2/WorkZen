@@ -9,7 +9,7 @@ import {
   type MemberDto,
   type Role,
 } from '@work/shared';
-import { Crown, LogOut, MoreHorizontal, UserMinus, Users } from 'lucide-react';
+import { Crown, KeyRound, LogOut, MoreHorizontal, UserMinus, UserRoundX, Users } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/layout/states';
@@ -38,7 +38,9 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { formatDate } from '@/lib/format';
 import { useRouter } from 'next/navigation';
 import { membersApi } from './api';
+import { OffboardDialog } from './offboard-dialog';
 import { RoleBadge } from './role-badge';
+import { TwoFactorResetDialog } from './two-factor-reset-dialog';
 
 const PAGE_SIZE = 25;
 type Pending = { kind: 'remove' | 'transfer' | 'leave'; member: MemberDto } | null;
@@ -55,6 +57,10 @@ export function MembersTab() {
   const [role, setRole] = useState<Role | ''>('');
   const [sort, setSort] = useState<SortState>({ key: 'name', order: 'asc' });
   const [pending, setPending] = useState<Pending>(null);
+  // Phase 13B
+  const [offboarding, setOffboarding] = useState<MemberDto | null>(null);
+  const [resetting, setResetting] = useState<MemberDto | null>(null);
+  const canAdminister = myRole === 'owner' || myRole === 'admin';
   const q = useDebouncedValue(search.trim());
 
   const query = {
@@ -180,6 +186,16 @@ export function MembersTab() {
                   <Crown className="size-4" aria-hidden /> Transfer ownership
                 </DropdownMenuItem>
               )}
+              {manageable && canAdminister && (
+                <DropdownMenuItem onSelect={() => setResetting(m)}>
+                  <KeyRound className="size-4" aria-hidden /> Reset two-factor
+                </DropdownMenuItem>
+              )}
+              {manageable && canAdminister && (
+                <DropdownMenuItem destructive onSelect={() => setOffboarding(m)}>
+                  <UserRoundX className="size-4" aria-hidden /> Offboard
+                </DropdownMenuItem>
+              )}
               {manageable && (
                 <DropdownMenuItem
                   destructive
@@ -296,6 +312,16 @@ export function MembersTab() {
               : 'Remove member'
         }
         onConfirm={confirm}
+      />
+      <OffboardDialog
+        member={offboarding}
+        open={offboarding !== null}
+        onOpenChange={(open) => !open && setOffboarding(null)}
+      />
+      <TwoFactorResetDialog
+        member={resetting}
+        open={resetting !== null}
+        onOpenChange={(open) => !open && setResetting(null)}
       />
     </>
   );

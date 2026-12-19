@@ -38,6 +38,8 @@ model User {
   twoFactorSecret     TwoFactorSecret?
   recoveryCodes       RecoveryCode[]
   twoFactorChallenges TwoFactorChallenge[]
+  // Phase 13B
+  twoFactorResets     TwoFactorReset[]
 
   @@map("users")
 }
@@ -135,6 +137,9 @@ model Organization {
   // Phase 13A. Null keeps audit entries forever; otherwise the number of days to keep them.
   auditRetentionDays Int? @map("audit_retention_days")
 
+  // Phase 13B
+  twoFactorResets TwoFactorReset[]
+
   @@map("organizations")
 }
 
@@ -203,6 +208,8 @@ model OrganizationMember {
   workLogEdits      WorkLogEdit[] @relation("WorkLogEditor")
   timers            Timer[]
   dailyUpdates      DailyUpdate[]
+  // Phase 13B
+  twoFactorResetsRequested TwoFactorReset[] @relation("TwoFactorResetRequester")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -1587,4 +1594,44 @@ model DailyUpdateIssue {
   @@index([organizationId, dailyUpdateId])
   @@index([organizationId, issueId])
   @@map("daily_update_issues")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 13B: admin-started two-factor reset
+// ---------------------------------------------------------------------------------------------
+
+enum TwoFactorResetStatus {
+  pending
+  cancelled
+  applied
+}
+
+/// A delayed, cancellable reset of a PERSON's two-factor authentication, started by an owner or
+/// admin of a workspace the person belongs to. Two-factor is per user, so the row belongs to the
+/// user (removed with them) and records the workspace it was requested from. Only the SHA-256 of
+/// the cancel token is stored. `pending_user_id` holds the user id while the row is pending and is
+/// NULL afterwards; its unique key is what allows only one pending reset per person.
+model TwoFactorReset {
+  id             String               @id @default(uuid()) @db.Char(36)
+  userId         String               @map("user_id") @db.Char(36)
+  organizationId String               @map("organization_id") @db.Char(36)
+  requestedById  String?              @map("requested_by_id") @db.Char(36)
+  tokenHash      String               @unique @map("token_hash") @db.Char(64)
+  effectiveAt    DateTime             @map("effective_at")
+  status         TwoFactorResetStatus @default(pending)
+  pendingUserId  String?              @unique @map("pending_user_id") @db.Char(36)
+  cancelledAt    DateTime?            @map("cancelled_at")
+  appliedAt      DateTime?            @map("applied_at")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestedBy  OrganizationMember? @relation("TwoFactorResetRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, effectiveAt])
+  @@index([organizationId])
+  @@index([requestedById])
+  @@map("two_factor_resets")
 }

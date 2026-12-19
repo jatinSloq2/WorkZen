@@ -216,3 +216,7 @@ All tables carry `organization_id` and composite keys to their issue; optional p
 - `work_logs`: `member_id` (SET NULL), `issue_id`, `work_date` (workspace day), `minutes`, `note`, `source` (manual or timer), `needs_review`, `deleted_at`. `work_log_edits`: append-only previous values with `action` (edited, confirmed, deleted) and `correction`.
 - `timers`: only running timers; `UNIQUE(member_id)` allows one per person.
 - `daily_updates`: unique per member and day; `daily_update_issues` links the issues.
+
+## Phase 13B: two-factor resets
+
+Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.

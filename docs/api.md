@@ -363,3 +363,17 @@ All under `/organizations/:orgId`. Cross-organization and private-project access
 - `GET|PUT /daily-updates/me?date=`; `GET /daily-updates?date=&teamId=` feed.
 - `PATCH /projects/:id` accepts `allowSelfApproval` (owner/admin only).
 Events: see the Phase 9 section of decisions.md.
+
+## Phase 13B: offboarding and two-factor reset
+
+### Offboarding (`/organizations/:orgId/members/:memberId`, `members.offboard`)
+
+- `GET /offboarding` returns `{ preview }`: open issues by project, pending reviews, blockers, timer, time off, projects they run, teams, sessions, `blockedBy`.
+- `POST /offboard` with `{ issues: { default?, perProject: [{ projectId, assigneeId|null }] }, reviews?: { to: memberId | 'project_manager' }, projects: [{ projectId, newRunnerId }] }` returns `{ result }` with counts. One transaction. Errors: 403 `OFFBOARD_SELF`/`OFFBOARD_OWNER`/`FORBIDDEN`, 404 `MEMBER_NOT_FOUND`, 409 `MEMBER_RUNS_PROJECTS`/`TOO_MANY_ISSUES`, 422 `CHOICE_REQUIRED`/`REVIEWER_INVALID`/`PROJECT_RUNNER_NOT_ELIGIBLE`.
+
+### Two-factor reset (`members.reset_2fa`)
+
+- `GET /organizations/:orgId/members/:memberId/two-factor-reset` returns `{ reset: { memberId, twoFactorEnabled, pending, delayHours } }`.
+- `POST` same path starts a reset (201, `{ reset }`). 409 `RESET_PENDING` / `TWO_FACTOR_NOT_ENABLED`, 403 `RESET_SELF`/`FORBIDDEN`.
+- `DELETE` same path cancels the waiting reset (404 `NO_PENDING_RESET` if none).
+- `POST /api/v1/two-factor-resets/cancel` `{ token }` is public (rate limited); 400 `INVALID_TOKEN` for an unknown or used token. Tokens and hashes are never returned.

@@ -244,6 +244,10 @@ export const PERMISSIONS = {
   // kept are their own permissions, so they can be split from reading later.
   'audit.export': { owner: 'all', admin: 'all' },
   'audit.retention': { owner: 'all', admin: 'all' },
+  // Phase 13B. Whether the caller may act on THIS member (an admin never acts on an admin or the
+  // owner) is decided by `canManageRole`, in the service.
+  'members.offboard': { owner: 'all', admin: 'all' },
+  'members.reset_2fa': { owner: 'all', admin: 'all' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;

@@ -29,6 +29,7 @@ import { generateTotpSecret, otpauthUri, verifyTotp } from '../../lib/totp';
 import { recordSecurityEvent } from '../audit/security-events';
 import * as authRepo from '../auth/auth.repository';
 import { startSession } from '../auth/session.service';
+import { cancelOnSignIn as cancelResetOnSignIn } from '../two-factor-reset/two-factor-reset.service';
 import * as repo from './two-factor.repository';
 
 const ISSUER = 'Workzen';
@@ -287,6 +288,7 @@ export async function completeLogin(
 
   const user = await authRepo.updateUser(challenge.userId, { lastLoginAt: now });
   await startSession(user.id, req, res);
+  await cancelResetOnSignIn(user.id); // Phase 13B: a waiting admin reset is cancelled by signing in
   if (factor === 'recovery') {
     const remaining = await repo.countUnusedRecoveryCodes(user.id);
     await prisma.$transaction((tx) =>
