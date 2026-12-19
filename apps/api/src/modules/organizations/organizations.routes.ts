@@ -31,6 +31,9 @@ import { createWorkloadRouter } from '../workload/workload.routes';
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
+// Phase 11A
+import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
+import { createSearchRouter } from '../search/search.routes';
 
 /**
  * Request path for everything under /organizations/:orgId:
@@ -112,12 +115,17 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/issues/:issueRef/timeline', createTimelineRouter());
   org.use('/issues/:issueRef/attachments', createAttachmentsRouter());
   org.use('/issues/:issueRef', createReactionsRouter());
+  // Phase 11A: the issue list with a `filter` parameter. Answers only when ?filter= is present and
+  // otherwise passes on to the existing list below, which is unchanged.
+  org.get('/issues', ...issueFilteredListRoute);
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());
   org.use('/holidays', createHolidaysRouter());
   org.use('/time-off', createTimeOffRouter());
   org.use('/workload', createWorkloadRouter());
+  // Phase 11A
+  org.use('/search', createSearchRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

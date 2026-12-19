@@ -45,7 +45,10 @@ export type IssueQuery = Partial<
     | 'sort'
     | 'order'
   >
->;
+> & {
+  /** The advanced filter tree as JSON text (Phase 11A). The API answers 400 when it is not valid. */
+  filter?: string;
+};
 
 const base = (orgId: string) => `/organizations/${orgId}/issues`;
 type One = { issue: IssueDetailDto };

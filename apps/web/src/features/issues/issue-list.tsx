@@ -37,6 +37,7 @@ import { issuesKey, useIssueMeta } from './hooks';
 import { BulkBar } from './bulk-bar';
 import { IssueFormDialog } from './issue-form-dialog';
 import { LabelsDialog } from './labels-dialog';
+import { IssueFilterControl, useIssueFilterParam } from '@/features/search/issue-filter-control';
 
 const PAGE_SIZE = 20;
 
@@ -75,6 +76,7 @@ export function IssueList({
   const { fields: customFields } = useCustomFields(organization.id, fixed.projectId);
   const [fieldFilters, setFieldFilters] = useState<FieldFilter[]>([]);
   const [shownFieldIds, setShownFieldIds] = useVisibleFieldColumns(organization.id);
+  const advancedFilter = useIssueFilterParam();
 
   const query: IssueQuery = {
     page,
@@ -89,6 +91,7 @@ export function IssueList({
     labelId: labelId || undefined,
     topLevel: topLevel ? '1' : undefined,
     cf: toQuery(fieldFilters),
+    filter: advancedFilter.json,
     sort: sort.key as IssueQuery['sort'],
     order: sort.order,
   };
@@ -338,6 +341,7 @@ export function IssueList({
             reset();
           }}
         />
+        <IssueFilterControl state={advancedFilter} onChange={reset} />
         <span className="ml-auto flex gap-3">
           <ColumnsPicker fields={customFields} value={shownFieldIds} onChange={setShownFieldIds} />
           {can('labels.manage') && (

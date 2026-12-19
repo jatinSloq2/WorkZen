@@ -6,6 +6,7 @@ import {
   CalendarOff,
   Gauge,
   Home,
+  Search,
   Inbox,
   ListChecks,
   ListTodo,
@@ -47,6 +48,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'overview', label: 'Overview', icon: Home, path: '', enabled: true },
       { id: 'my-issues', label: 'My issues', icon: ListChecks, path: '/my-issues', enabled: true },
       { id: 'issues', label: 'Issues', icon: ListTodo, path: '/issues', enabled: true },
+      { id: 'search', label: 'Search', icon: Search, path: '/search', enabled: true },
       { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: false },
       {
         id: 'trash',

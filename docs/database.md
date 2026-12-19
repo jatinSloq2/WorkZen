@@ -185,3 +185,15 @@ Deleting an organization cascades to projects and everything in them, but **issu
 ## Planned (from project.md)
 
 Workflow transitions and status history (6), collaboration (7), accountability (8), billing (12).
+
+## Phase 11A: search and filter indexes
+
+No table was added. Migration `20270601000000_search_indexes` adds:
+
+- FULLTEXT: `issues(title)`, `issues(description)`, `comments(body_text)`. Used by the search's `search` filter (`MATCH ... AGAINST` in boolean mode). Adding the first FULLTEXT index to an InnoDB table rebuilds it and blocks writes while it runs.
+- `issues(organization_id, updated_at)`: the default sort and the "updated" filter.
+- `issues(organization_id, created_at)`: the "created" filter and sort.
+- `issues(organization_id, type_id)`: the issue type filter.
+- `custom_field_values(field_id, number_value)` and `custom_field_values(field_id, date_value)`: custom number and date filters.
+
+Existing indexes already serve the other filter paths: `(organization_id, assignee_id, status_id)`, `(organization_id, project_id, status_id)`, `(organization_id, due_date)`, `(organization_id, parent_id)`, reporter, reviewer, `(organization_id, deleted_at)`, `(organization_id, merged_into_id)`, and the label and custom option link tables.

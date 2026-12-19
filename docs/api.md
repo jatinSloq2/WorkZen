@@ -291,3 +291,58 @@ Each person has `scheduledHours`, `holidayHours`, `leaveHours`, `availableHours`
 Who is in `people`: owner and admin everyone who can hold work; a manager themselves and the people in projects they own, manage or belong to; a team lead themselves and the people in teams they lead; an employee only themselves. Viewers get 403. `teams` is filled only for owner, admin (all teams) and team lead (their teams), because a team total is shown only to someone who sees every member. Issues are limited to what the caller may see, so a private project's issues never appear to someone outside it (`partialView` says so).
 
 An issue being assigned that has open children adds no hours: `assign-check` answers `counts: false, reason: 'has_open_children'`. `assign-check` returns the band without hours or percentages (`detailed: false`) when the caller may not see that person's workload. The existing `POST /issues/:id/assign` is unchanged for callers; it now also records the new assignee's projected band in the activity entry.
+
+## Phase 11A: search and the issue filter
+
+### `GET /organizations/:orgId/search`
+
+Any member may search (`members.view`). Everything returned is limited to what the caller may already see, with the same visibility the lists use, so something hidden is not in a result, a total or any count. A stranger gets 404.
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Required, 1 to 100 characters. Words are reduced to letters, digits and underscores, so quotes and operators in the text are ignored. |
+| `kind` | `issues`, `projects`, `people` or `comments`. Left out, every kind returns its first 5 results and its exact total. With a kind, results are paged. |
+| `page`, `pageSize` | Default 20, hard cap 50 (422 above it). |
+| `projectId` | Only this project's issues and comments. Choosing a project includes it even if archived. |
+| `includeArchived` | `1` includes archived projects. |
+| `filter` | An issue filter tree as JSON (see below). Narrows issues and comments. 400 when it is not valid, whatever `kind` is. |
+
+Response: `{ query, page, pageSize, jump, issues?, projects?, people?, comments? }`. Each group is `{ total, items }`.
+
+- `jump`: when `q` is an issue key (`WEB-12`, any case, or a key the issue had before a move) that the caller can open: `{ id, key, title, matchedKey }`. `key` is the current key. A key that does not exist and one the caller may not see both give `null`, and the whole response is otherwise identical.
+- Text that matches is returned as parts, `{ text, match }[]`, never as HTML (`title`, `snippet`, a project or person's `name`).
+- Issues: the issue with the typed key first (`exact: 'key'`), then an identical title (`exact: 'title'`), then titles containing the words, then descriptions. Merged-away issues, trashed issues and issues of archived projects are not listed.
+- Comments: the plain-text body. Deleted comments and comments of merged-away or hidden issues never appear.
+- Projects: key and name, exact match first.
+- People: name, designation, skills. `email` is searchable and returned only to people who may manage members (`members.manage`), and is `null` for everyone else.
+
+Matching: words of three letters or more (not stop words) use the full-text indexes, each word required and matched as a prefix ("logi" finds "login"). Shorter or very common words fall back to a substring match.
+
+### `GET /organizations/:orgId/issues?filter=<json>`
+
+The existing issue list, plus a `filter` parameter. All of the list's own parameters (`q`, `status`, `assignee`, `sort`, `page`, ...) still apply, and the filter tree is applied on top of them and on top of visibility. Without `filter` the request is handled exactly as before.
+
+Filter tree (JSON, at most 4000 characters): a group is `{ "type": "group", "op": "and" | "or", "children": [...] }` and a condition is `{ "type": "condition", "field": "...", "operator": "...", "value": ... }`. Groups nest at most 3 levels (the root counts), with at most 25 conditions and 60 nodes. An empty group asks for nothing.
+
+| Field | Operators (value) |
+| --- | --- |
+| `status`, `type`, `project` | `is_any_of`, `is_none_of` (ids) |
+| `statusCategory` | `is_any_of`, `is_none_of` (`backlog`, `todo`, `in_progress`, `in_review`, `testing`, `done`) |
+| `priority` | `is_any_of`, `is_none_of` (`low`, `medium`, `high`, `urgent`) |
+| `assignee` | `is_any_of`, `is_none_of` (ids or `"me"`), `is_empty` (unassigned), `is_not_empty` |
+| `reporter` | `is_any_of`, `is_none_of` (ids or `"me"`) |
+| `reviewer` | as `assignee` |
+| `labels` | `has_any`, `has_all`, `has_none` (ids), `is_empty` |
+| `parent` | `is_any_of` (issue ids), `is_empty`, `is_not_empty` |
+| `epic` | `is_any_of`, `is_none_of` (epic ids, at any depth) |
+| `dueDate` | `before`, `after` (a day), `between` (`{from,to}`), `today`, `overdue`, `is_empty`, `is_not_empty` |
+| `startDate` | as `dueDate` without `overdue` |
+| `created`, `updated` | `before`, `after`, `between`, `today`, `within_days` (a number of days). Days are in the organization's timezone. |
+| `estimate` | `range` (`{min?, max?}`), `is_empty`, `is_not_empty` |
+| `title` | `contains`, `not_contains` (text) |
+| `text` | `contains` (title or description) |
+| `cf:<fieldId>` | by type: text and link `contains`; number `range`; date `before`, `after`, `between`; single select `is_any_of`, `is_none_of`; multi select `has_any`, `has_all`, `has_none`; checkbox `is` (true or false); person `is_any_of` (ids or `"me"`). All also have `is_empty` and `is_not_empty` except checkbox. |
+
+Days are `YYYY-MM-DD`. Overdue means due before today in the organization's timezone and not in a Done category; it never changes a status. Ids that do not exist match nothing, so a filter cannot be used to probe for hidden items.
+
+Errors: any problem with the filter is `400` with code `INVALID_FILTER`. `errors` has one entry per problem keyed by its place in the tree, for example `filter.children.1.operator`. The messages do not depend on whether an id exists.

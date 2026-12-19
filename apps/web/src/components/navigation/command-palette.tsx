@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ROLE_LABELS } from '@work/shared';
+import { ROLE_LABELS, parseIssueKey } from '@work/shared';
 import { useSignOut } from '@/features/auth/hooks';
 import { issuesApi } from '@/features/issues/api';
 import { useStatusChange } from '@/features/issues/status-change';
 import { NAV_SECTIONS } from '@/features/navigation/nav';
+import { searchApi } from '@/features/search/api';
 import { useOrganizations } from '@/features/organizations/hooks';
 import { projectsApi } from '@/features/projects/api';
 import { useProjectWorkflow } from '@/features/board/workflow';
@@ -129,6 +130,14 @@ function CommandPalette() {
     enabled: searching,
     staleTime: 15_000,
   });
+  // Phase 11A: a typed key (WEB-12, or an old key after a move) jumps to its issue.
+  const jump = useQuery({
+    queryKey: ['palette', 'jump', orgId, term],
+    queryFn: () => searchApi.search(orgId, { q: term, kind: 'issues', pageSize: 1 }),
+    enabled: searching && parseIssueKey(term) !== null,
+    staleTime: 15_000,
+  });
+  const jumpHit = jump.data?.jump ?? null;
   const active = actions.activeIssue;
   const workflow = useProjectWorkflow(orgId, active?.projectId, open && Boolean(active));
 
@@ -139,11 +148,21 @@ function CommandPalette() {
     activeIssue: current ? active : null,
     statuses: workflow.data?.statuses ?? [],
     moves: workflow.data?.moves ?? null,
-    issueHits: (issues.data?.items ?? []).map((i) => ({
-      key: i.key,
-      title: i.title,
-      statusName: i.status.name,
-    })),
+    issueHits: [
+      ...(jumpHit
+        ? [
+            {
+              key: jumpHit.key,
+              title: jumpHit.title,
+              statusName: jumpHit.matchedKey !== jumpHit.key ? `was ${jumpHit.matchedKey}` : 'Go to issue',
+            },
+          ]
+        : []),
+      ...(issues.data?.items ?? [])
+        .filter((i) => i.key !== jumpHit?.key)
+        .map((i) => ({ key: i.key, title: i.title, statusName: i.status.name })),
+    ],
+    searchTerm: term,
     projectHits: (projects.data?.items ?? []).map((p) => ({ id: p.id, key: p.key, name: p.name })),
   });
 
@@ -198,14 +217,16 @@ function CommandPalette() {
                 ? 'Searching'
                 : 'Nothing matches that. Try an issue key like WEB-12, or a page name.'}
             </Command.Empty>
-            {GROUP_ORDER.map((group) => {
+            {/* A typed key puts its issue first, so Enter goes straight there. */}
+            {(jumpHit ? (['Issues', ...GROUP_ORDER.filter((g) => g !== 'Issues')] as PaletteGroup[]) : GROUP_ORDER).map((group) => {
               const inGroup = items.filter((i) => i.group === group);
               if (inGroup.length === 0) return null;
               return (
                 <Command.Group key={group} heading={group}>
                   {inGroup.map((item) => {
                     const Icon = ICONS[item.icon] ?? ListTodo;
-                    const fromServer = group === 'Issues' || group === 'Projects';
+                    const fromServer =
+                      group === 'Issues' || group === 'Projects' || item.id === 'search-everything';
                     return (
                       <Command.Item
                         key={item.id}

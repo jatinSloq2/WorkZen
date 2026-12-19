@@ -110,3 +110,31 @@ describe('change status of the open issue', () => {
     expect(labels(base, 'Change status')).toEqual([]);
   });
 });
+
+describe('Search everything (Phase 11A)', () => {
+  const search = (input: PaletteInput) => buildPaletteItems(input).find((i) => i.id === 'search-everything');
+
+  it('is offered inside a workspace and opens the search page', () => {
+    const item = search(base);
+    expect(item).toBeDefined();
+    expect(item!.label).toBe('Search everything');
+    expect(item!.group).toBe('Actions');
+    expect(item!.action).toEqual({ type: 'navigate', href: expect.stringMatching(/\/search$/) });
+  });
+
+  it('carries what was typed to the search page, encoded', () => {
+    const item = search({ ...base, searchTerm: '  login & bug? ' });
+    expect(item!.hint).toBe('“login & bug?”');
+    expect(item!.action).toEqual({ type: 'navigate', href: expect.stringMatching(/\/search\?q=login%20%26%20bug%3F$/) });
+  });
+
+  it('is not offered outside a workspace', () => {
+    expect(search({ ...base, role: null, slug: null, organizations: [] })).toBeUndefined();
+  });
+
+  it('is offered to every role, since search only shows what the person may see', () => {
+    for (const role of ['viewer', 'employee', 'manager', 'admin', 'owner'] as const) {
+      expect(search({ ...base, role })).toBeDefined();
+    }
+  });
+});

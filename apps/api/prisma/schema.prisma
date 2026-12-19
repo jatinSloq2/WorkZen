@@ -643,6 +643,12 @@ model Issue {
   @@index([reviewerId])
   @@index([organizationId, deletedAt])
   @@index([organizationId, mergedIntoId])
+  // Phase 11A: search and the filter builder.
+  @@index([organizationId, updatedAt])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, typeId])
+  @@fulltext([title])
+  @@fulltext([description])
   @@map("issues")
 }
 
@@ -799,6 +805,9 @@ model CustomFieldValue {
   @@unique([organizationId, id])
   @@index([organizationId, fieldId])
   @@index([memberValueId])
+  // Phase 11A: filtering issues by a custom field's number or date.
+  @@index([fieldId, numberValue])
+  @@index([fieldId, dateValue])
   @@map("custom_field_values")
 }
 
@@ -952,6 +961,8 @@ model Comment {
   @@unique([organizationId, issueId, id])
   @@index([organizationId, issueId, parentId, createdAt])
   @@index([authorId])
+  // Phase 11A: global search over comment text.
+  @@fulltext([bodyText])
   @@map("comments")
 }
 

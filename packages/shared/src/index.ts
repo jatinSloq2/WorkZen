@@ -14,3 +14,5 @@ export * from './working-days';
 export * from './workload';
 export * from './permissions';
 export * from './workflow';
+export * from './filter';
+export * from './search';

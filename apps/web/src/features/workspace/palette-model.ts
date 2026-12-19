@@ -45,6 +45,8 @@ export type PaletteInput = {
   moves: { fromStatusId: string; toStatusId: string; requiresReason: boolean }[] | null;
   issueHits: { key: string; title: string; statusName: string }[];
   projectHits: { id: string; key: string; name: string }[];
+  /** What is typed in the box (Phase 11A), so "Search everything" can carry it to the search page. */
+  searchTerm?: string;
 };
 
 const allowed = (role: Role | null, permission?: Permission) =>
@@ -104,6 +106,22 @@ export function buildPaletteItems(input: PaletteInput): PaletteItem[] {
         icon: item.id,
       });
     }
+    // Phase 11A: the full search page, with what was typed.
+    const term = (input.searchTerm ?? '').trim();
+    items.push({
+      id: 'search-everything',
+      group: 'Actions',
+      label: 'Search everything',
+      keywords: 'find search issues projects people comments',
+      hint: term ? `“${term}”` : undefined,
+      action: {
+        type: 'navigate',
+        href: term
+          ? `${workspacePath(slug, '/search')}?q=${encodeURIComponent(term)}`
+          : workspacePath(slug, '/search'),
+      },
+      icon: 'search',
+    });
     if (allowed(role, 'issues.create')) {
       items.push({
         id: 'create-issue',

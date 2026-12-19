@@ -116,3 +116,13 @@ Rules that depend on the target (above) are enforced in the services. Rules that
 
 Reading comments, the timeline and files, and following an issue, need only `members.view` and the right to see the project. Only the author edits a comment.
 
+
+## Phase 11A: search and filters
+
+No new permission. Search and the filtered issue list need only `members.view`, and return only what the caller may already see: private-project issues and comments never appear for people outside the project, trashed issues, merged-away issues, deleted comments and (unless chosen) archived projects are left out, and totals are counted with the same rules, so a hidden item is never counted.
+
+| What | Who |
+| --- | --- |
+| Search issues, projects, comments, people (name, designation, skills) | every member, including viewers |
+| Search people by email, and see an email in a result | those with `members.manage` (owner, admin), as in the people list |
+| Use a filter on the issue list or in search | every member; it can only narrow what they see |
