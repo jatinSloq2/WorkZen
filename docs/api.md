@@ -382,7 +382,7 @@ Events: see the Phase 9 section of decisions.md.
 
 `GET /organizations/:orgId/exports/issues` downloads the issues the caller may see. Any member who can read issues (every role, viewers included). At most five an hour per person (`429 RATE_LIMITED` after that). A stranger gets 404.
 
-Query: the issue list's filters, with the same meaning: `q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf` (repeated). No `page`, `pageSize`, `sort` or `order`; any other parameter is 422. A `projectId` the caller cannot open is 404. Without `projectId`, issues of archived projects are left out, as in the list. Trashed and merged-away issues are never included.
+Query: the issue list's filters, with the same meaning (since 12B-4 read by the same code as the list, see below): `q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf` (repeated), and `filter` (the 11A filter tree as JSON text). No `page`, `pageSize`, `sort` or `order`; any other parameter is 422. A `projectId` the caller cannot open is 404. Without `projectId`, issues of archived projects are left out, as in the list. Trashed and merged-away issues are never included.
 
 Response: `200 text/csv; charset=utf-8`, an attachment named `issues-<workspace>[-<PROJECT>]-<date>.csv`, streamed, UTF-8 with a byte-order mark, rows ordered by creation time then id, at most 100,000 rows. Headers: `X-Export-Rows`, `X-Export-Total`, `X-Export-Truncated` (`true` when the cap cut the file; the last line of the file then reads `Export truncated: only the first N of M issues are included...`).
 
@@ -409,3 +409,12 @@ Mounted at `/organizations/:orgId/projects/:projectId/imports`. Every route need
 Refusals before the body is read: 403 (role or project), 404, 415 `UNSUPPORTED_FILE_TYPE`, 413 `FILE_TOO_LARGE`, 422 `EMPTY_FILE`, 409 `TOO_MANY_IMPORTS`. After: 422 `FILE_UTF16`, `FILE_BINARY`, `FILE_NOT_UTF8`, `FILE_EMPTY`, `FILE_NO_ROWS`, `FILE_TOO_MANY_ROWS`, `FILE_TOO_MANY_COLUMNS`, `FILE_CELL_TOO_LONG`, `FILE_UNTERMINATED_QUOTE`. Limits: 5 MB, 5,000 rows, 60 columns, 10,000 characters per cell. Rate limits per person per hour: 20 uploads, 60 checks.
 
 Audit actions: `import.uploaded` and `import.previewed` (counts only, never file content).
+
+## Phase 12B-4: the export takes the list's filter
+
+`GET /organizations/:orgId/exports/issues` now also accepts `filter`, the same JSON filter tree as `GET /organizations/:orgId/issues?filter=...`, alone or together with the plain parameters (all of them narrow, and all are combined with what the caller may see). For the same filter and the same person the file holds exactly the issues the list shows.
+
+- A tree that is not valid answers as the list does: `400 INVALID_FILTER` with `errors` keyed by the place in the tree (`filter.children.1.operator`). Nothing is logged for it. A malformed query string (unknown or paging parameters, a bad `cf`) is still `422 VALIDATION_FAILED`.
+- A filter naming a project the caller cannot open finds nothing; `projectId=` for such a project is still 404.
+- Without `filter` the response is the same as before.
+- The `issues.exported` entry records the tree under `filters.filter` (a tree over 2,000 characters is recorded as `{ omitted, conditions, characters }`), and never any content.

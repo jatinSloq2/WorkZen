@@ -35,3 +35,42 @@ export * from './csv-import';
 export * from './csv-import-values';
 export * from './csv-import-presets';
 export * from './csv-import-validate';
+
+// Phase 12B-4: the Phase 11A filter tree (its API module and the issue export import it from here).
+// `export *` is not possible: filter.ts also exports `addDays` (workload.ts has the same one) and
+// `isOverdue` (a different signature from workflow.ts's), and two `export *` of one name is an
+// error. So those two are left out. If your 11A merge already exports './filter', drop this block.
+export {
+  BUILTIN_FILTER_FIELDS,
+  CUSTOM_FIELD_OPERATORS,
+  CUSTOM_FIELD_PREFIX,
+  EMPTY_FILTER,
+  FILTER_GROUP_OPS,
+  FILTER_LIMITS,
+  countFilterConditions,
+  customFieldIdOf,
+  customFilterField,
+  dayRangeInstants,
+  filterTreeSchema,
+  isEmptyFilter,
+  isValidDay,
+  issueFilteredListQuerySchema,
+  parseFilterJson,
+  serializeFilter,
+  specFor,
+  validateFilterTree,
+  zonedDayStart,
+} from './filter';
+export type {
+  FilterCondition,
+  FilterCustomField,
+  FilterFieldSpec,
+  FilterGroup,
+  FilterGroupOp,
+  FilterNode,
+  FilterOperatorSpec,
+  FilterProblem,
+  FilterValueKind,
+  IssueFilteredListQuery,
+  ParsedFilter,
+} from './filter';

@@ -170,3 +170,7 @@ No new permission. `GET /organizations/:orgId/exports/issues` needs `members.vie
 | `import.manage` | all | all | own | - | - | - |
 
 `own` for a manager means projects they own or manage (the service checks it the way it checks `projects.manage`). The permission covers uploading a CSV, saving the mapping, checking the file and deleting a draft. A project the person cannot open is 404, not 403. Only owners and admins (`members.manage`) are told, in the check, whether an email belongs to the workspace; a manager gets one general message. Creating labels during the later import needs `labels.manage` as well, and the check reports when the person lacks it.
+
+## Phase 12B-4 permissions
+
+No new permission; the export still needs `members.view`. The filter (plain parameters and the `filter` tree) is combined with the same visibility rule as the list (`visibleTo`), so it can only narrow what a person may see: a private project's issues stay out of the file for anyone outside the project, whatever the filter says.

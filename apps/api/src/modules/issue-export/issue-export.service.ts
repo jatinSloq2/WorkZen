@@ -3,10 +3,14 @@ import type { Prisma } from '@prisma/client';
 import {
   ISSUE_EXPORT_MAX_ROWS,
   can,
+  countFilterConditions,
+  isEmptyFilter,
   issueKey,
+  parseFilterJson,
   parseIssueKey,
   plainText,
-  todayIn,
+  serializeFilter,
+  type FilterCondition,
   type IssueExportQuery,
 } from '@work/shared';
 import { csvRow } from '../../lib/csv';
@@ -17,7 +21,8 @@ import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
 import { readDoc } from '../comments/comments.service';
 import * as customFields from '../custom-fields/custom-fields.service';
-import { dateOnly, toDate, visibleTo } from '../issues/issues.service';
+import { resolveFilter } from '../issue-filter/issue-filter.service';
+import { dateOnly, visibleTo } from '../issues/issues.service';
 import * as projectsRepo from '../projects/projects.repository';
 import * as repo from './issue-export.repository';
 
@@ -47,18 +52,58 @@ const FIXED = [
 ] as const;
 
 /**
- * The filter of the issue list, for an export. It uses the list's own parameters and the same
- * rules (`visibleTo`, merged-away issues out, archived projects only when asked for by id) and
- * is kept next to them in meaning, not in code: the list builds its filter inline in
- * `issues.service.list`, which another branch is changing and which this change must not edit.
- * When that branch lands, replace this with the shared builder (see docs/decisions.md).
+ * The list's plain parameters (status, assignee, label, ...) written as filter conditions, so the
+ * 11A compiler is the only place a filter rule is turned into a where clause. They mean exactly
+ * what they mean in the list: each one narrows, and they are all ANDed with each other, with the
+ * `filter` tree and with visibility. `q` (title or issue key) and `cf` are not here: they have
+ * no tree form, and the list builds them from the same shared pieces used below.
  */
-async function whereFor(ctx: OrgContext, query: IssueExportQuery, snapshot: Date) {
-  const { organization, membership } = ctx;
-  const today = todayIn(organization.timezone);
-  const me = (v: string) => (v === 'me' ? membership.id : v);
+export function plainConditions(query: IssueExportQuery): FilterCondition[] {
+  const cond = (field: string, operator: string, value?: unknown): FilterCondition => ({
+    type: 'condition',
+    field,
+    operator,
+    ...(value === undefined ? {} : { value }),
+  });
+  return [
+    ...(query.statusId ? [cond('status', 'is_any_of', [query.statusId])] : []),
+    ...(query.category ? [cond('statusCategory', 'is_any_of', [query.category])] : []),
+    ...(query.typeId ? [cond('type', 'is_any_of', [query.typeId])] : []),
+    ...(query.priority ? [cond('priority', 'is_any_of', [query.priority])] : []),
+    ...(query.assignee
+      ? [
+          query.assignee === 'none'
+            ? cond('assignee', 'is_empty')
+            : cond('assignee', 'is_any_of', [query.assignee]),
+        ]
+      : []),
+    ...(query.reporter ? [cond('reporter', 'is_any_of', [query.reporter])] : []),
+    ...(query.labelId ? [cond('labels', 'has_any', [query.labelId])] : []),
+    ...(query.state === 'open' ? [cond('statusCategory', 'is_none_of', ['done'])] : []),
+    ...(query.state === 'closed' ? [cond('statusCategory', 'is_any_of', ['done'])] : []),
+    ...(query.overdue === '1' ? [cond('dueDate', 'overdue')] : []),
+    ...(query.topLevel === '1' ? [cond('parent', 'is_empty')] : []),
+    ...(query.parentId ? [cond('parent', 'is_any_of', [query.parentId])] : []),
+    ...(query.epicId ? [cond('epic', 'is_any_of', [query.epicId])] : []),
+  ];
+}
+
+/**
+ * What the export contains: what the person may see (`visibleTo`, the list's own helper), merged
+ * issues out, archived projects only when asked for by id, then the filters. Every filter, the
+ * plain parameters and the `filter` tree alike, goes through `resolveFilter` of the issue-filter
+ * module (the list's own reading, checking and compiling), so a bad tree answers exactly as it
+ * does for the list, and the file holds the same issues the list shows for the same filter.
+ * The filters can only narrow what visibility allows.
+ */
+async function exportWhere(ctx: OrgContext, query: IssueExportQuery, snapshot: Date) {
+  const { organization } = ctx;
   const keyed = query.q ? parseIssueKey(query.q) : null;
-  const customFilters = await customFields.filtersFor(organization.id, query.cf ?? []);
+  const [customFilters, plain, advanced] = await Promise.all([
+    customFields.filtersFor(organization.id, query.cf ?? []),
+    resolveFilter(ctx, serializeFilter({ type: 'group', op: 'and', children: plainConditions(query) })),
+    resolveFilter(ctx, query.filter),
+  ]);
 
   const where: Prisma.IssueWhereInput = {
     AND: [
@@ -78,29 +123,32 @@ async function whereFor(ctx: OrgContext, query: IssueExportQuery, snapshot: Date
             },
           ]
         : []),
-      ...(query.statusId ? [{ statusId: query.statusId }] : []),
-      ...(query.category ? [{ status: { category: query.category } }] : []),
-      ...(query.typeId ? [{ typeId: query.typeId }] : []),
-      ...(query.priority ? [{ priority: query.priority }] : []),
-      ...(query.assignee
-        ? [{ assigneeId: query.assignee === 'none' ? null : me(query.assignee) }]
-        : []),
-      ...(query.reporter ? [{ reporterId: me(query.reporter) }] : []),
-      ...(query.labelId ? [{ labels: { some: { labelId: query.labelId } } }] : []),
-      ...(query.state === 'open' ? [{ status: { category: { not: 'done' as const } } }] : []),
-      ...(query.state === 'closed' ? [{ status: { category: 'done' as const } }] : []),
-      ...(query.overdue === '1'
-        ? [{ dueDate: { lt: toDate(today)! }, status: { category: { not: 'done' as const } } }]
-        : []),
-      ...(query.topLevel === '1' ? [{ parentId: null }] : []),
-      ...(query.parentId ? [{ parentId: query.parentId }] : []),
-      ...(query.epicId
-        ? [{ OR: [{ parentId: query.epicId }, { parent: { parentId: query.epicId } }] }]
-        : []),
       ...customFilters,
+      ...(plain ? [plain] : []),
+      ...(advanced ? [advanced] : []),
     ],
   };
   return where;
+}
+
+/** Most characters of a filter tree the audit entry keeps; a longer one is summarised. */
+const AUDIT_FILTER_CHARS = 2_000;
+
+/** The filters for the log: the parameters that were set, and the tree (or a summary of a big one). Never content. */
+function filtersForLog(query: IssueExportQuery) {
+  const { filter, ...plain } = query;
+  const entries: [string, unknown][] = Object.entries(plain).filter(([, v]) => v !== undefined && v !== '');
+  const parsed = parseFilterJson(filter);
+  if (parsed.ok && !isEmptyFilter(parsed.tree)) {
+    const text = JSON.stringify(parsed.tree);
+    entries.push([
+      'filter',
+      text.length <= AUDIT_FILTER_CHARS
+        ? parsed.tree
+        : { omitted: true, conditions: countFilterConditions(parsed.tree), characters: text.length },
+    ]);
+  }
+  return Object.fromEntries(entries);
 }
 
 /** The description as plain text. Today it is a text column; a rich-text document is flattened. */
@@ -132,7 +180,7 @@ async function fieldColumns(ctx: OrgContext, projectId: string | undefined) {
  * `csvCell` (via `csvRow`), which defuses spreadsheet formulas. When more rows match than the
  * cap, the response says so in `X-Export-Truncated` and in a closing line of the file.
  *
- * Everything that can fail on bad input (an unknown project, a bad custom-field filter) is
+ * Everything that can fail on bad input (an unknown project, a bad custom-field filter, a bad filter tree) is
  * checked before the first byte, so those are ordinary error responses. The export is logged
  * before it starts, with the count and the filters and never the content.
  */
@@ -153,7 +201,7 @@ export async function streamCsv(ctx: OrgContext, query: IssueExportQuery, res: R
   }
 
   const showEmail = can(membership.role, 'members.manage');
-  const where = await whereFor(ctx, query, startedAt);
+  const where = await exportWhere(ctx, query, startedAt);
   const columns = await fieldColumns(ctx, query.projectId);
   const header = [
     ...FIXED.filter((h) => showEmail || h !== 'Assignee email'),
@@ -176,9 +224,7 @@ export async function streamCsv(ctx: OrgContext, query: IssueExportQuery, res: R
         rows: limit,
         total,
         truncated,
-        filters: Object.fromEntries(
-          Object.entries(query).filter(([, v]) => v !== undefined && v !== ''),
-        ),
+        filters: filtersForLog(query),
       },
     }),
   );

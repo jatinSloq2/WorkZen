@@ -32,6 +32,7 @@ import { createNotificationsRouter } from '../notifications/notifications.routes
 import { createOffboardingRouter } from '../offboarding/offboarding.routes';
 import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
 import { createIssueExportRouter } from '../issue-export/issue-export.routes';
+import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
 import { createCsvImportRouter } from '../csv-import/csv-import.routes';
 import { createAuditRouter } from '../audit/audit.routes';
 // Phase 9
@@ -125,6 +126,10 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/issues/:issueRef/timeline', createTimelineRouter());
   org.use('/issues/:issueRef/attachments', createAttachmentsRouter());
   org.use('/issues/:issueRef', createReactionsRouter());
+  // Phase 12B-4 (wiring 11A needs): `GET /issues?filter=` answers here, and anything without a
+  // `filter` falls through to the existing list below. It has to come BEFORE the issues router.
+  // If your 11A merge already mounts it, drop this line and the import.
+  org.get('/issues', ...issueFilteredListRoute);
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());
