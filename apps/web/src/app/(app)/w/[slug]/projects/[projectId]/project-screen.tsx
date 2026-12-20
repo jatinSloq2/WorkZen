@@ -24,7 +24,6 @@ import { PriorityBadge, StatusBadge, VisibilityBadge } from '@/features/projects
 import { projectKey } from '@/features/projects/hooks';
 import { MembersPanel } from '@/features/projects/members-panel';
 import { MilestonesCard } from '@/features/projects/milestones-card';
-import { RecurringPanel } from '@/features/recurring/recurring-panel';
 import { SettingsPanel } from '@/features/projects/settings-panel';
 import { ApiError } from '@/lib/api-client';
 import { formatDate, formatDateOnly } from '@/lib/format';
@@ -110,7 +109,6 @@ export function ProjectScreen() {
           <TabsTrigger value="board">Board</TabsTrigger>
           <TabsTrigger value="issues">Issues</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
-          {can('recurring.manage') && <TabsTrigger value="recurring">Recurring</TabsTrigger>}
           {showSettings && <TabsTrigger value="settings">Settings</TabsTrigger>}
         </TabsList>
 
@@ -254,6 +252,11 @@ export function ProjectScreen() {
 
         <TabsContent value="issues" className="pt-5">
           <ExportCsvButton projectId={p.id} />
+          {!archived && can('import.manage') && p.access.canManage && (
+            <Button asChild variant="secondary" className="mb-3 ml-3">
+              <Link href={workspacePath(organization.slug, `/projects/${p.id}/import`)}>Import CSV</Link>
+            </Button>
+          )}
           <IssueList
             fixed={{ projectId: p.id }}
             showProject={false}
@@ -264,10 +267,6 @@ export function ProjectScreen() {
 
         <TabsContent value="members" className="pt-5">
           <MembersPanel project={p} />
-        </TabsContent>
-
-        <TabsContent value="recurring" className="pt-5">
-          <RecurringPanel projectId={p.id} archived={archived} />
         </TabsContent>
 
         {showSettings && (

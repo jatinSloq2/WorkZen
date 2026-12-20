@@ -1,4 +1,3 @@
-import type { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -15,17 +14,16 @@ import { AppError } from './errors';
  */
 export interface ObjectStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
-  /**
-   * Phase 12B-3: stores a stream without holding it in memory. The S3 API needs the length up
-   * front, so the caller says how many bytes the stream will deliver (the data export writes its ZIP
-   * to a temporary file first and passes the file's size).
-   */
-  putStream(key: string, body: Readable, contentType: string, contentLength: number): Promise<void>;
   signedGetUrl(
     key: string,
     options: { filename: string; contentType: string; inline: boolean; expiresInSeconds: number },
   ): Promise<{ url: string; expiresAt: Date }>;
   remove(key: string): Promise<void>;
+  /**
+   * Phase 12B-2a. Reads a stored object into memory. `maxBytes` is a hard ceiling: an object
+   * larger than that is refused before or while it is read, so a wrong key can never fill memory.
+   */
+  get(key: string, maxBytes: number): Promise<Buffer>;
 }
 
 /** A name that is safe in a Content-Disposition header, with the real name encoded alongside. */
@@ -53,17 +51,6 @@ function createS3(): ObjectStorage {
         new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
       );
     },
-    async putStream(key, body, contentType, contentLength) {
-      await client.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          Body: body,
-          ContentType: contentType,
-          ContentLength: contentLength,
-        }),
-      );
-    },
     async signedGetUrl(key, { filename, contentType, inline, expiresInSeconds }) {
       const url = await getSignedUrl(
         client,
@@ -80,6 +67,22 @@ function createS3(): ObjectStorage {
     },
     async remove(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+    async get(key, maxBytes) {
+      const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if ((res.ContentLength ?? 0) > maxBytes) {
+        throw new AppError(413, 'FILE_TOO_LARGE', 'The stored file is larger than expected');
+      }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of res.Body as AsyncIterable<Uint8Array>) {
+        total += chunk.length;
+        if (total > maxBytes) {
+          throw new AppError(413, 'FILE_TOO_LARGE', 'The stored file is larger than expected');
+        }
+        chunks.push(Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks, total);
     },
   };
 }

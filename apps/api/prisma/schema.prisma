@@ -140,11 +140,6 @@ model Organization {
   // Phase 13B
   twoFactorResets TwoFactorReset[]
 
-  // Phase 12B-3
-  dataExports DataExport[]
-  // Phase 12A-2
-  projectTemplates ProjectTemplate[]
-
   @@map("organizations")
 }
 
@@ -215,10 +210,8 @@ model OrganizationMember {
   dailyUpdates      DailyUpdate[]
   // Phase 13B
   twoFactorResetsRequested TwoFactorReset[] @relation("TwoFactorResetRequester")
-  // Phase 12B-3
-  dataExportsRequested DataExport[] @relation("DataExportRequester")
-  // Phase 12A-2
-  projectTemplatesCreated ProjectTemplate[] @relation("ProjectTemplateCreator")
+  // Phase 12B-2a
+  importJobsCreated ImportJob[] @relation("ImportJobCreator")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -465,6 +458,8 @@ model Project {
   customFieldLinks CustomFieldProject[]
   // Phase 8B
   notifications    Notification[]
+  // Phase 12B-2a
+  importJobs       ImportJob[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -701,12 +696,6 @@ model Issue {
   @@index([reviewerId])
   @@index([organizationId, deletedAt])
   @@index([organizationId, mergedIntoId])
-  // Phase 11A: search and the filter builder.
-  @@index([organizationId, updatedAt])
-  @@index([organizationId, createdAt])
-  @@index([organizationId, typeId])
-  @@fulltext([title])
-  @@fulltext([description])
   @@map("issues")
 }
 
@@ -801,8 +790,6 @@ model CustomFieldDefinition {
   projects     CustomFieldProject[]
   values       CustomFieldValue[]
 
-  // Phase 12A-2
-  projectTemplateLinks ProjectTemplateField[]
   @@unique([organizationId, id])
   @@index([organizationId, deletedAt, position], map: "custom_field_defs_org_deleted_position_idx")
   @@map("custom_field_definitions")
@@ -865,9 +852,6 @@ model CustomFieldValue {
   @@unique([organizationId, id])
   @@index([organizationId, fieldId])
   @@index([memberValueId])
-  // Phase 11A: filtering issues by a custom field's number or date.
-  @@index([fieldId, numberValue])
-  @@index([fieldId, dateValue])
   @@map("custom_field_values")
 }
 
@@ -1033,8 +1017,6 @@ model Comment {
   @@unique([organizationId, issueId, id])
   @@index([organizationId, issueId, parentId, createdAt])
   @@index([authorId])
-  // Phase 11A: global search over comment text.
-  @@fulltext([bodyText])
   @@map("comments")
 }
 
@@ -1658,123 +1640,42 @@ model TwoFactorReset {
   @@map("two_factor_resets")
 }
 
-// Phase 12B-3: the owner's export of the whole workspace. One row per request; the ZIP itself is in
-// private storage under `storage_key` and is reached only through a signed link.
-enum DataExportStatus {
-  queued
-  running
-  done
-  failed
-  expired
-}
+// Phase 12B-2a: CSV import drafts (upload, map, preview). The file is in private object storage
+// under a key built from ids. `status` is a plain string so the next job adds statuses without a
+// migration. `revision` rises with every saved mapping; a check only saves its result if the
+// revision it ran against is still current. The composite key to projects keeps a job in one
+// tenant; the creator is single-column and SET NULL (the tenant is checked in code).
+model ImportJob {
+  id               String    @id @default(uuid()) @db.Char(36)
+  organizationId   String    @map("organization_id") @db.Char(36)
+  projectId        String    @map("project_id") @db.Char(36)
+  createdById      String?   @map("created_by_id") @db.Char(36)
+  status           String    @default("uploaded") @db.VarChar(24)
+  revision         Int       @default(1)
+  originalFileName String    @map("original_file_name") @db.VarChar(255)
+  storageKey       String?   @map("storage_key") @db.VarChar(255)
+  fileSize         Int       @map("file_size")
+  delimiter        String    @db.VarChar(12)
+  rowCount         Int       @map("row_count")
+  columnHeaders    Json      @map("column_headers")
+  sampleRows       Json      @map("sample_rows")
+  fileProblems     Json      @map("file_problems")
+  mapping          Json?
+  options          Json?
+  previewSummary   Json?     @map("preview_summary")
+  previewProblems  Json?     @map("preview_problems")
+  previewedAt      DateTime? @map("previewed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  expiresAt        DateTime  @map("expires_at")
 
-model DataExport {
-  id             String           @id @default(uuid()) @db.Char(36)
-  organizationId String           @map("organization_id") @db.Char(36)
-  /// The owner who asked. SET NULL when that member leaves; the export stays.
-  requestedById  String?          @map("requested_by_id") @db.Char(36)
-  status         DataExportStatus @default(queued)
-  /// The database rule behind "one export at a time": the organization id while queued or running,
-  /// NULL otherwise. The unique key allows one such row per organization.
-  activeOrganizationId String?    @unique @map("active_organization_id") @db.Char(36)
-  storageKey     String?          @map("storage_key") @db.VarChar(255)
-  sizeBytes      BigInt?          @map("size_bytes")
-  startedAt      DateTime?        @map("started_at")
-  finishedAt     DateTime?        @map("finished_at")
-  expiresAt      DateTime?        @map("expires_at")
-  /// A short, safe reason for a failure. Never a stack trace or a path.
-  error          String?          @db.VarChar(500)
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
-
-  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  requestedBy  OrganizationMember? @relation("DataExportRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  project   Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  createdBy OrganizationMember? @relation("ImportJobCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, id])
-  @@index([organizationId, createdAt])
-  @@index([status, createdAt])
+  @@index([organizationId, projectId, status])
   @@index([status, expiresAt])
-  @@index([requestedById])
-  @@map("data_exports")
-}
-
-// Phase 12A-2: project templates.
-//
-// A template is the settings, milestones (as day offsets from the project start), custom fields and
-// starter issue templates of a kind of project. Every link is a composite key that includes
-// organization_id. Names are unique among live templates: a deleted template sets liveSlot to NULL,
-// and the unique index treats NULLs as different.
-model ProjectTemplate {
-  id              String            @id @default(uuid()) @db.Char(36)
-  organizationId  String            @map("organization_id") @db.Char(36)
-  name            String            @db.VarChar(80)
-  description     String?           @db.VarChar(500)
-  /// Visibility of the projects made from it, as the project create service understands it.
-  visibility      ProjectVisibility @default(public)
-  reviewRequired  Boolean           @default(true) @map("review_required")
-  testingRequired Boolean           @default(true) @map("testing_required")
-  /// 1 while live, NULL once deleted. Part of the unique name index.
-  liveSlot        Int?              @default(1) @map("live_slot") @db.TinyInt
-  createdById     String?           @map("created_by_id") @db.Char(36)
-  createdAt       DateTime          @default(now()) @map("created_at")
-  updatedAt       DateTime          @updatedAt @map("updated_at")
-  deletedAt       DateTime?         @map("deleted_at")
-
-  organization   Organization                    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy      OrganizationMember?             @relation("ProjectTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  milestones     ProjectTemplateMilestone[]
-  fields         ProjectTemplateField[]
-  issueTemplates ProjectTemplateIssueTemplate[]
-
-  @@unique([organizationId, id])
-  @@unique([organizationId, name, liveSlot], map: "project_templates_org_name_live_key")
-  @@index([organizationId, deletedAt, name], map: "project_templates_org_deleted_name_idx")
   @@index([createdById])
-  @@map("project_templates")
-}
-
-model ProjectTemplateMilestone {
-  id             String   @id @default(uuid()) @db.Char(36)
-  organizationId String   @map("organization_id") @db.Char(36)
-  templateId     String   @map("template_id") @db.Char(36)
-  name           String   @db.VarChar(80)
-  description    String?  @db.VarChar(280)
-  /// Days after the project start date. Null means no due date.
-  dueOffsetDays  Int?     @map("due_offset_days")
-  position       Int
-  createdAt      DateTime @default(now()) @map("created_at")
-
-  template ProjectTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_milestones_template_fkey")
-
-  @@index([organizationId, templateId, position], map: "project_template_milestones_template_idx")
-  @@map("project_template_milestones")
-}
-
-model ProjectTemplateField {
-  organizationId String @map("organization_id") @db.Char(36)
-  templateId     String @map("template_id") @db.Char(36)
-  fieldId        String @map("field_id") @db.Char(36)
-
-  template ProjectTemplate        @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_fields_template_fkey")
-  field    CustomFieldDefinition @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade, map: "project_template_fields_field_fkey")
-
-  @@id([templateId, fieldId])
-  @@index([organizationId, templateId])
-  @@index([organizationId, fieldId])
-  @@map("project_template_fields")
-}
-
-model ProjectTemplateIssueTemplate {
-  organizationId  String @map("organization_id") @db.Char(36)
-  templateId      String @map("template_id") @db.Char(36)
-  issueTemplateId String @map("issue_template_id") @db.Char(36)
-  position        Int
-
-  template      ProjectTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_issue_templates_template_fkey")
-  issueTemplate IssueTemplate   @relation(fields: [organizationId, issueTemplateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_issue_templates_issue_template_fkey")
-
-  @@id([templateId, issueTemplateId])
-  @@index([organizationId, templateId, position], map: "project_template_issue_templates_template_idx")
-  @@index([organizationId, issueTemplateId], map: "project_template_issue_templates_issue_template_idx")
-  @@map("project_template_issue_templates")
+  @@index([storageKey])
+  @@map("import_jobs")
 }

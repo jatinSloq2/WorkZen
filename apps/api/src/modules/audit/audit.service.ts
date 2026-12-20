@@ -35,8 +35,7 @@ export type ActivityInput = {
     | 'holiday'
     | 'time_off'
     | 'work_log'
-    | 'issue_template'
-    | 'project_template';
+    | 'import_job';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

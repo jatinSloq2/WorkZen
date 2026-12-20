@@ -95,11 +95,17 @@ export function createLimiters(settings: RateLimitSettings) {
       limit: 5,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
-    // Phase 12A-3: "run now" on a recurring task, per person.
-    recurringRunNow: make({
-      name: 'recurring-run-now',
+    // Phase 12B-2a: CSV import. An upload stores a file; a check reads and validates all of it.
+    importUpload: make({
+      name: 'import-upload',
       windowMs: HOUR,
       limit: 20,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
+    importPreview: make({
+      name: 'import-preview',
+      windowMs: HOUR,
+      limit: 60,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
   };

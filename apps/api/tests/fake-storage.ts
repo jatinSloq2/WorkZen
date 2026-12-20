@@ -9,16 +9,6 @@ const storage: ObjectStorage = {
   async put(key, body, contentType) {
     objects.set(key, { body, contentType });
   },
-  async putStream(key, body, contentType, contentLength) {
-    if (failures.put) throw new Error(failures.put);
-    const chunks: Buffer[] = [];
-    for await (const chunk of body) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    const joined = Buffer.concat(chunks);
-    if (joined.length !== contentLength) {
-      throw new Error(`Stream held ${joined.length} bytes, but ${contentLength} were announced`);
-    }
-    objects.set(key, { body: joined, contentType });
-  },
   async signedGetUrl(key, { filename, inline, expiresInSeconds }) {
     if (!objects.has(key)) throw new Error(`No such object: ${key}`);
     const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
@@ -29,9 +19,12 @@ const storage: ObjectStorage = {
     removed.push(key);
     objects.delete(key);
   },
+  async get(key, maxBytes) {
+    const found = objects.get(key);
+    if (!found) throw new Error(`No such object: ${key}`);
+    if (found.body.length > maxBytes) throw new Error('Object is larger than the limit');
+    return found.body;
+  },
 };
-
-/** Set to a message to make every upload fail, for the failure tests. Reset it after the test. */
-export const failures: { put: string | null } = { put: null };
 
 export const getStorage = () => storage;

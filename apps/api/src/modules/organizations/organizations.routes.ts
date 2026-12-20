@@ -31,10 +31,9 @@ import { createWorkloadRouter } from '../workload/workload.routes';
 import { createNotificationsRouter } from '../notifications/notifications.routes';
 import { createOffboardingRouter } from '../offboarding/offboarding.routes';
 import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
+import { createIssueExportRouter } from '../issue-export/issue-export.routes';
+import { createCsvImportRouter } from '../csv-import/csv-import.routes';
 import { createAuditRouter } from '../audit/audit.routes';
-import { createWorkspaceExportRouter } from '../workspace-export/workspace-export.routes';
-// Phase 12A-2
-import { createProjectTemplatesRouter } from '../project-templates/project-templates.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
 import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
@@ -45,9 +44,6 @@ import { createIssueWorkLogsRouter, createWorkLogsRouter } from '../work-logs/wo
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
-// Phase 11A
-import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
-import { createSearchRouter } from '../search/search.routes';
 
 /**
  * Request path for everything under /organizations/:orgId:
@@ -129,17 +125,12 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/issues/:issueRef/timeline', createTimelineRouter());
   org.use('/issues/:issueRef/attachments', createAttachmentsRouter());
   org.use('/issues/:issueRef', createReactionsRouter());
-  // Phase 11A: the issue list with a `filter` parameter. Answers only when ?filter= is present and
-  // otherwise passes on to the existing list below, which is unchanged.
-  org.get('/issues', ...issueFilteredListRoute);
   org.use('/issues', createIssuesRouter());
   org.use('/labels', createLabelsRouter());
   org.use('/custom-fields', createCustomFieldsRouter());
   org.use('/holidays', createHolidaysRouter());
   org.use('/time-off', createTimeOffRouter());
   org.use('/workload', createWorkloadRouter());
-  // Phase 11A
-  org.use('/search', createSearchRouter());
   // Phase 8B
   org.use('/notifications', createNotificationsRouter());
 
@@ -161,11 +152,11 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/members', createOffboardingRouter());
   org.use('/members', createTwoFactorResetRouter());
 
-  // Phase 12B-3: owner data export
-  org.use('/data-exports', createWorkspaceExportRouter());
+  // Phase 12B-1: CSV export of issues. Not under /issues, where /:issueRef would take it.
+  org.use('/exports/issues', createIssueExportRouter(limit));
 
-  // Phase 12A-2: project templates
-  org.use('/project-templates', createProjectTemplatesRouter());
+  // Phase 12B-2a: CSV import (upload, map, preview). Own block, appended at the end.
+  org.use('/projects/:projectId/imports', createCsvImportRouter(limit));
 
   r.use('/:orgId', requireOrgMember, org);
   return r;
