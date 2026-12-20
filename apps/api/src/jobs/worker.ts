@@ -21,6 +21,7 @@ import { startAuditRetentionJob } from './audit-retention';
 import { startTwoFactorResetJob } from './two-factor-resets';
 import { autoStopTimers } from './timers';
 import { startDataExportJobs } from './data-exports';
+import { startRecurringJob } from './recurring';
 
 const transport = nodemailer.createTransport({
   host: env.SMTP_HOST,
@@ -148,6 +149,7 @@ async function main() {
   await startAuditRetentionJob(); // Phase 13A, own file and queue
   await startTwoFactorResetJob(); // Phase 13B, own file and queue
   await startDataExportJobs(); // Phase 12B-3, own file and queue
+  await startRecurringJob(); // Phase 12A-3, own file and queue
 
   logger.info('Worker started');
 

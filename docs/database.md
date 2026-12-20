@@ -236,3 +236,10 @@ No table was added. Migration `20270601000000_search_indexes` adds:
 - `custom_field_values(field_id, number_value)` and `custom_field_values(field_id, date_value)`: custom number and date filters.
 
 Existing indexes already serve the other filter paths: `(organization_id, assignee_id, status_id)`, `(organization_id, project_id, status_id)`, `(organization_id, due_date)`, `(organization_id, parent_id)`, reporter, reviewer, `(organization_id, deleted_at)`, `(organization_id, merged_into_id)`, and the label and custom option link tables.
+
+## Phase 12A-3: recurring tasks
+
+Migration `20271601000000_recurring_tasks`.
+
+- `recurring_rules`: organization, project and template (composite keys, CASCADE), name, `kind`, `weekdays` (bit mask like working days), `day_of_month`, `interval_days`, `time_of_day`, `time_zone`, `start_date`, `end_date`, `assignee_id` and `reviewer_id` (no foreign key, see decisions), `created_by_id` (SET NULL), `paused`, `pause_reason`, `consecutive_failures`, `last_run_at`, `last_run_status`, `next_due_at` (UTC), timestamps, `deleted_at`. The job reads `(deleted_at, paused, next_due_at)`.
+- `recurring_runs`: organization and rule (composite key, CASCADE), `period_key` (the local date), `due_at`, `status`, `source`, `issue_id` (SET NULL) and `issue_key`, `reason`, `started_at`, `finished_at`. UNIQUE `(rule_id, period_key)` is what makes a period run once.

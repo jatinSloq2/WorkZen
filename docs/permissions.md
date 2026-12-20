@@ -176,3 +176,7 @@ No new permission. Search and the filtered issue list need only `members.view`, 
 | Search issues, projects, comments, people (name, designation, skills) | every member, including viewers |
 | Search people by email, and see an email in a result | those with `members.manage` (owner, admin), as in the people list |
 | Use a filter on the issue list or in search | every member; it can only narrow what they see |
+
+## Phase 12A-3: recurring tasks
+
+`recurring.manage`: owner and admin in every project; manager only in projects they own, manage or belong to (directly or through a team); team lead, employee and viewer have no access (403). List, read, create, edit, pause, resume, delete, run now and the run history all use it. A project or rule the caller cannot open is 404, so private projects never leak through rules or runs. A rule runs as its creator and stops as soon as the creator no longer exists, can no longer create issues or can no longer see the project.

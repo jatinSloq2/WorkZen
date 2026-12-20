@@ -14,6 +14,7 @@ export function hrefFor(slug: string, row: Pick<NotificationRow, 'kind' | 'issue
     return `/w/${slug}/time-off`;
   }
   if (row.kind === 'data_export') return `/w/${slug}/settings/data-export`;
+  if (row.kind === 'recurring') return `/w/${slug}/recurring`;
   return `/w/${slug}`;
 }
 

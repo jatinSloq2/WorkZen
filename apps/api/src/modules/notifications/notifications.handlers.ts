@@ -1,6 +1,7 @@
 import type { ZodTypeAny, z } from 'zod';
 import {
   OUTBOX_DATA_EXPORT_FAILED,
+  OUTBOX_RECURRING_AUTO_PAUSED,
   OUTBOX_BLOCKER_RAISED,
   OUTBOX_BLOCKER_RESOLVED,
   OUTBOX_COMMENT_CREATED,
@@ -29,6 +30,7 @@ import {
 import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
 import { notifyDataExportFailed } from '../workspace-export/workspace-export.notify';
+import { notifyRecurringAutoPaused } from '../recurring/recurring.notify';
 import { createNotifications, type NotifyInput } from './notifications.fanout';
 
 /**
@@ -248,6 +250,9 @@ const HANDLERS: Record<string, Handler> = {
 
   // Phase 12B-3: a workspace data export failed; the owner is told (logic in its own module).
   [OUTBOX_DATA_EXPORT_FAILED]: notifyDataExportFailed,
+
+  // Phase 12A-3: a recurring task paused itself; its creator is told (logic in its own module).
+  [OUTBOX_RECURRING_AUTO_PAUSED]: notifyRecurringAutoPaused,
 };
 
 export async function dispatchNotificationEvent(event: OutboxEventRow): Promise<void> {
