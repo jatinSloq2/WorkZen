@@ -31,6 +31,7 @@ import { ApiError } from '@/lib/api-client';
 import { projectsApi } from './api';
 import { useProjectCache } from './hooks';
 import { PersonField } from './person-field';
+import { SaveAsTemplateCard } from '../project-templates/save-as-template-card'; // Phase 12A-2
 
 type Errors = Partial<
   Record<
@@ -386,6 +387,7 @@ export function SettingsPanel({ project }: { project: ProjectDetailDto }) {
           />
         </Card>
       )}
+      <SaveAsTemplateCard project={project} />
     </div>
   );
 }

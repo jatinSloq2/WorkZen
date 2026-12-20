@@ -237,9 +237,13 @@ No table was added. Migration `20270601000000_search_indexes` adds:
 
 Existing indexes already serve the other filter paths: `(organization_id, assignee_id, status_id)`, `(organization_id, project_id, status_id)`, `(organization_id, due_date)`, `(organization_id, parent_id)`, reporter, reviewer, `(organization_id, deleted_at)`, `(organization_id, merged_into_id)`, and the label and custom option link tables.
 
-## Phase 12A-3: recurring tasks
+## Phase 12A-2: project templates
 
-Migration `20271601000000_recurring_tasks`.
+Migration `20271801000000_project_templates` adds four tables, all `utf8mb4_unicode_ci`, all with `organization_id`:
 
-- `recurring_rules`: organization, project and template (composite keys, CASCADE), name, `kind`, `weekdays` (bit mask like working days), `day_of_month`, `interval_days`, `time_of_day`, `time_zone`, `start_date`, `end_date`, `assignee_id` and `reviewer_id` (no foreign key, see decisions), `created_by_id` (SET NULL), `paused`, `pause_reason`, `consecutive_failures`, `last_run_at`, `last_run_status`, `next_due_at` (UTC), timestamps, `deleted_at`. The job reads `(deleted_at, paused, next_due_at)`.
-- `recurring_runs`: organization and rule (composite key, CASCADE), `period_key` (the local date), `due_at`, `status`, `source`, `issue_id` (SET NULL) and `issue_key`, `reason`, `started_at`, `finished_at`. UNIQUE `(rule_id, period_key)` is what makes a period run once.
+- `project_templates` (unique `(organization_id, id)`; unique `(organization_id, name, live_slot)` where `live_slot` is 1 while live and NULL once soft deleted, so names are unique among live templates and can be reused after a delete; index `(organization_id, deleted_at, name)`; `created_by_id` references `organization_members(id)` ON DELETE SET NULL).
+- `project_template_milestones` (composite FK to the template, CASCADE; `due_offset_days` null means no due date).
+- `project_template_fields` (PK `(template_id, field_id)`; composite FKs to the template and to `custom_field_definitions(organization_id, id)`, both CASCADE).
+- `project_template_issue_templates` (PK `(template_id, issue_template_id)`; composite FKs to the template and to `issue_templates(organization_id, id)`, both CASCADE; `position`).
+
+A link to another workspace's field or issue template is refused by the composite foreign key. `prisma/schema.prisma` holds the four models; `Organization`, `OrganizationMember`, `CustomFieldDefinition` and `IssueTemplate` each get one back-relation line.

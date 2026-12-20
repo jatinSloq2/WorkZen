@@ -177,6 +177,14 @@ No new permission. Search and the filtered issue list need only `members.view`, 
 | Search people by email, and see an email in a result | those with `members.manage` (owner, admin), as in the people list |
 | Use a filter on the issue list or in search | every member; it can only narrow what they see |
 
-## Phase 12A-3: recurring tasks
+## Phase 12A-2: project templates
 
-`recurring.manage`: owner and admin in every project; manager only in projects they own, manage or belong to (directly or through a team); team lead, employee and viewer have no access (403). List, read, create, edit, pause, resume, delete, run now and the run history all use it. A project or rule the caller cannot open is 404, so private projects never leak through rules or runs. A rule runs as its creator and stops as soon as the creator no longer exists, can no longer create issues or can no longer see the project.
+New permission `project_templates.manage`: owner, admin and manager (`all`). Nobody else. Reading a project template and making a project from one need `projects.create` (owner, admin, manager). `templates.manage` (issue templates) is not reused: it narrows managers to templates for projects they belong to, which has no meaning for a template that belongs to no project.
+
+| What | Who |
+| --- | --- |
+| List, read, preview, make a project from a template | `projects.create` |
+| Make (from scratch or from a project), edit, delete | `project_templates.manage` |
+| Save a project as a template | `project_templates.manage` and being able to open the project (a private project needs membership, ownership or an admin role) |
+
+Another workspace's templates, fields and issue templates answer 404 or 422 as for any other id; the database also refuses the link.

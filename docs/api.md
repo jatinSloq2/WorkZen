@@ -443,19 +443,20 @@ Days are `YYYY-MM-DD`. Overdue means due before today in the organization's time
 
 Errors: any problem with the filter is `400` with code `INVALID_FILTER`. `errors` has one entry per problem keyed by its place in the tree, for example `filter.children.1.operator`. The messages do not depend on whether an id exists.
 
-## Phase 12A-3: recurring tasks
+## Phase 12A-2: project templates
 
-All under `/organizations/:orgId/recurring`, permission `recurring.manage` (owner, admin, and managers in their projects). A rule or project the caller cannot reach answers 404.
+All under `/api/v1/organizations/:orgId/project-templates`. Reading and using need `projects.create`; making, changing and deleting need `project_templates.manage`. A stranger gets `404 ORGANIZATION_NOT_FOUND`; another workspace's template id gets `404 PROJECT_TEMPLATE_NOT_FOUND`.
 
 | Method and path | What |
 | --- | --- |
-| `GET /?projectId=` | Rules the caller can manage, by name. `{ rules }` |
-| `POST /` | Create. Body: `projectId, templateId, name, kind (daily, weekly, monthly_day, monthly_last_day, every_n_days), weekdays (1 to 7), dayOfMonth, intervalDays, timeOfDay (HH:mm), startDate, endDate, assigneeId, reviewerId`. 201 `{ rule }`. The time zone is the workspace's |
-| `GET /:ruleId` | One rule. `{ rule }` |
-| `PUT /:ruleId` | Replace (same body without `projectId`). Restarts the clock: the next period is the first one after now |
-| `POST /:ruleId/pause`, `/resume` | Resume clears the failure counter and refuses (409 `RECURRING_BLOCKED`) while the cause remains |
-| `DELETE /:ruleId` | Soft delete |
-| `POST /:ruleId/run-now` | Creates the issue of the current period. 201 `{ run, rule }`. 409 `RECURRING_ALREADY_RAN`, `RECURRING_PAUSED`, `RECURRING_ENDED`, `RECURRING_BLOCKED`. Rate limited, 20 per hour per person |
-| `GET /:ruleId/runs?page=&pageSize=` | History, newest period first. `{ items, page, pageSize, total }` |
+| `GET /` | `{ templates: ProjectTemplateDto[] }` |
+| `POST /` | Make one from scratch. Body: `name`, `description?`, `visibility` (`public`), `reviewRequired` (`true`), `testingRequired` (`true`), `milestones[{name, description?, dueOffsetDays|null}]`, `fieldIds[]`, `issueTemplateIds[]` (max 20). `201 { template }` |
+| `POST /from-project` | Body `{ name, description?, projectId, issueTemplateIds? }`. Copies settings, milestones as offsets and linked fields; never issues, members or comments. `201 { template }`. `404 PROJECT_NOT_FOUND` for a project the caller cannot open |
+| `GET /:templateId` | `{ template }` with `warnings` for deleted parts |
+| `PUT /:templateId` | Replace the whole template (same body as `POST /`) |
+| `DELETE /:templateId` | Soft delete. `{ deleted: true }` |
+| `POST /:templateId/projects` | Make a project. Body: `key`, `name`, `startDate` (required), `description?`, `targetDate?`, `visibility?` (defaults to the template's), `priority`, `status`, `ownerId?`, `managerId?`. `201 { project, issueKeys, warnings }`. All or nothing |
 
-A rule has `status` (`active`, `paused`, `ended`), `nextDueAt`, `lastRunAt`, `lastRunStatus`, `pauseReason`, `consecutiveFailures` and a `summary` sentence. A run has `periodKey`, `dueAt`, `status` (`created`, `skipped`, `failed`), `trigger` (`schedule`, `manual`), `issueKey` and `reason`.
+Errors: `409 PROJECT_TEMPLATE_NAME_TAKEN` (field `name`), `409 PROJECT_TEMPLATE_LIMIT`, `422 CUSTOM_FIELD_NOT_AVAILABLE` (field `fieldIds`), `422 PROJECT_TEMPLATE_ISSUE_TEMPLATE_SCOPE`, `422 VALIDATION_FAILED` (field `issueTemplateIds` for one that is not visible or not in the workspace), plus the normal project create errors (`409 PROJECT_KEY_TAKEN`).
+
+`ProjectTemplateWarning`: `{ kind: 'field' | 'issue_template', id, name | null, reason: 'deleted' | 'not_available' | 'required_fields', missingFields?: string[], message }`.

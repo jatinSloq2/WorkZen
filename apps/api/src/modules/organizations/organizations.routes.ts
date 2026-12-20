@@ -33,7 +33,8 @@ import { createOffboardingRouter } from '../offboarding/offboarding.routes';
 import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset.routes';
 import { createAuditRouter } from '../audit/audit.routes';
 import { createWorkspaceExportRouter } from '../workspace-export/workspace-export.routes';
-import { createRecurringRouter } from '../recurring/recurring.routes';
+// Phase 12A-2
+import { createProjectTemplatesRouter } from '../project-templates/project-templates.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
 import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
@@ -163,8 +164,8 @@ export function createOrganizationsRouter(limit: Limiters) {
   // Phase 12B-3: owner data export
   org.use('/data-exports', createWorkspaceExportRouter());
 
-  // Phase 12A-3: recurring tasks
-  org.use('/recurring', createRecurringRouter(limit));
+  // Phase 12A-2: project templates
+  org.use('/project-templates', createProjectTemplatesRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

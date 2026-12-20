@@ -33,6 +33,7 @@ import { useOrg } from '@/features/organizations/org-context';
 import { ApiError } from '@/lib/api-client';
 import { projectsApi } from './api';
 import { useProjectCache } from './hooks';
+import { FromTemplateChoice } from '../project-templates/from-template-choice'; // Phase 12A-2
 
 type Errors = Partial<
   Record<
@@ -132,6 +133,7 @@ export function ProjectFormDialog({
           <DialogDescription>
             You will be its owner. Add people, teams and milestones next.
           </DialogDescription>
+        <FromTemplateChoice onDone={() => onOpenChange(false)} />
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4" noValidate>
           {formError && <Alert variant="error">{formError}</Alert>}

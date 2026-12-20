@@ -659,39 +659,80 @@ pnpm --filter @work/api exec vitest run tests/issue-create-within.test.ts tests/
 pnpm --filter @work/api test
 ```
 
-## Phase 12A-3: recurring tasks
+## Phase 12A-2: project templates
 
-### What was built
+Migration `20271801000000_project_templates` (newest before it: `20271401000000_data_exports`, so no renumbering).
 
-- Tables `recurring_rules` and `recurring_runs` (migration `20271601000000_recurring_tasks`), the pure schedule module `packages/shared/src/recurring-schedule.ts`, the endpoints under `/organizations/:orgId/recurring` (permission `recurring.manage`), the worker job `apps/api/src/jobs/recurring.ts` (own queue `recurring-tasks`, every 2 minutes, one line at the end of the worker's job list), the self-pause notice (notification kind `recurring`) and the web "Recurring" tab of a project plus `/w/:slug/recurring`.
-- Code: `modules/recurring/` (`recurring.run.ts` is the ONE path that turns a period into an issue; the job and "run now" both call `runPeriod`).
+### Tables (every one has `organization_id`; every foreign key to a tenant table is composite)
 
-### Rules enforced
+- `project_templates`: `id`, `organization_id`, `name` (80), `description` (500, null), `visibility` (`public`|`private`, what the created project starts with), `review_required`, `testing_required`, `live_slot`, `created_by_id` (member, SET NULL), `created_at`, `updated_at`, `deleted_at`. Unique `(organization_id, id)` and unique `(organization_id, name, live_slot)`.
+- `project_template_milestones`: `template_id`, `name` (80), `description` (280, null), `due_offset_days` (int, null = no due date, may be negative), `position`.
+- `project_template_fields`: primary key `(template_id, field_id)`; composite FK to `custom_field_definitions(organization_id, id)`.
+- `project_template_issue_templates`: primary key `(template_id, issue_template_id)`, `position`; composite FK to `issue_templates(organization_id, id)`. At most 20 per template (`MAX_PROJECT_TEMPLATE_ISSUE_TEMPLATES`), checked by the request schema.
 
-- **Once per period, by the database.** `recurring_runs` is UNIQUE on (rule, period key). `runPeriod` opens one transaction, inserts the run row FIRST, then calls `createIssuesFromTemplate(..., tx)` (which writes every issue through `createIssueWithin`), then updates the run and the rule. A duplicate-key error on the guard insert means the period was already handled: nothing else happens and the job moves the rule's pointer on. Two workers racing leave exactly one issue and one row. A crash mid-transaction rolls the row back with the issue; a row left by an older version or by hand is respected the same way.
-- **Period key** is the local date of the occurrence in the rule's own time zone (`2027-03-15`). The task's example `2027-W11` is not used: with several weekdays one ISO week holds several occurrences, so a date is the only key that is unique per occurrence. Editing a rule cannot make the same date run twice.
-- **Time zone** is the workspace's zone at the moment of saving (`recurring_rules.time_zone`); saving again takes the current zone. The template's `{{date}}` is filled from the period's due instant.
-- **Schedule logic** is pure (`recurring-schedule.ts`): day numbers from `Date.UTC`, and an Intl-based zone conversion (`zonedInstant`). A wall time inside the hour skipped when clocks go forward runs just after the gap; a wall time that happens twice uses the first. `monthly_day` with 29 to 31 uses the last day of a shorter month. `every_n_days` counts from the start date. The end date is inclusive.
-- **Pointer.** `next_due_at` is the UTC instant of the next period not yet handled (null when the rule ended). Creating, editing and resuming set it to the first period AFTER now, so nothing missed while editing or while paused is made up.
-- **Missed runs.** `planDuePeriods` returns the latest due period (the only one that creates an issue) and the older ones as `skipped` rows, at most 30 per rule per call (`RECURRING_SKIP_CAP`); a longer gap is finished by planning again, up to 20 rounds per rule per pass. One pass takes at most 200 rules, in batches of 50.
-- **Checks before creating** (`preflight`): project exists and is not archived; the creator still exists, can create issues and can see the project; the template is live and usable in the project; its tree fits `MAX_TEMPLATE_ISSUES` and `MAX_HIERARCHY_DEPTH`. Required custom fields are reported by the template service (422 `CUSTOM_FIELD_REQUIRED`) and become a failed run with the field names. The project check is archived or gone only: **there is no project trash in this repo** (projects are archived, see Phase 4), so a "trashed project" is the archived case.
-- **Failures.** A problem that will not fix itself (project archived or gone, template deleted or no longer in the project, creator gone, creator lost access) records one failed run and pauses the rule at once with the reason. Anything else (a required field, an oversized template, an unexpected error) records a failed run and counts; five in a row pause the rule (`recurring.auto_paused`, pause reason, outbox event). A success resets the counter. An unexpected error is also recorded as a failed run, so a rare transient database error costs that one period; it does not loop. An unexpected error OUTSIDE the run (for example the planning query) is only logged and the rule is retried next pass.
-- **Assignee and reviewer** are used only while the person is a member who can do the work (`issues.create` and can see the project for an assignee; `work.approve` and can see the project for a reviewer). Otherwise the issue is created without them, the run's `reason` says why and `recurring.assignee_skipped` is written. If the template service refuses the assignee for the creator's own assignment rights (an employee creator can only assign themselves), the issue is created unassigned with the same reason. The reviewer is set right after creation on the first issue (the template service has no reviewer field and was not changed) and audited as `issue.updated`.
-- **Reporter** is the rule's creator. If the creator is removed, `created_by_id` becomes NULL and the rule pauses itself. An owner, admin or manager who edits such a rule takes it over.
-- **No foreign key on `assignee_id` and `reviewer_id`.** Members are removed by a hard delete; `ON DELETE SET NULL` would make the rule forget it had an assignee, so it could not say why the issue came out unassigned, and a composite key cannot be SET NULL (it would null `organization_id`). Both ids are checked against the workspace's members on every save and every use, so a dangling id reveals nothing. `created_by_id` and the run's `issue_id` are single-column keys with SET NULL (tenant match checked in code), like `issue_templates.created_by_id`.
-- **Run now** (`POST .../run-now`) acts on the CURRENT period: the latest one already due, or the first upcoming one before the first has come. It uses `runPeriod` with source `manual`, so it is checked, recorded and audited (`recurring.run_now`) like a scheduled run, and the worker later finds the period done. A second run now in the same period, a period already run by the schedule, a paused rule and an ended rule are refused with 409 and a plain message. A problem is returned as an error and NOT recorded, so it can be fixed and tried again. 20 per person per hour (`recurringRunNow` limiter).
-- **Permission** `recurring.manage`: owner and admin everywhere; manager scope `project` (projects they own, manage or belong to, directly or through a team). Reading needs the same permission. A rule or project the caller cannot reach is 404, not 403, including a public project a manager does not belong to.
-- **Notification.** New kind `recurring` appended at the end of `NOTIFICATION_KINDS`, its labels, hints and defaults (in app and email on); new outbox event `recurring.auto_paused` and ONE line at the end of `HANDLERS`; handler in `modules/recurring/recurring.notify.ts`. The notification carries the project id, so access is checked as for any project notification. It goes to the creator only (nobody when they have left); the dedupe key is the event id. The existing notification tests iterate `NOTIFICATION_KINDS` and need no change: every `Record<NotificationKind, ...>` got its entry, `summarizeNotification` returns a line for the new kind, and `hrefFor` opens `/w/:slug/recurring`.
-- **Audit** (same transaction as the change): `recurring.created`, `.updated`, `.paused`, `.resumed`, `.deleted`, `.run_now`, `.auto_paused`, `.assignee_skipped`; resource type `recurring_rule` (one line added to the union in `audit.service.ts`).
+### Unique names, in the database
 
-### Known gaps
+A unique index cannot ignore soft-deleted rows because NULLs are distinct only if the column is NULL. So `live_slot` is `1` while the template is live and `NULL` once deleted, and the unique index is `(organization_id, name, live_slot)`. The column collation is case-insensitive, so "Website" and "website" collide. The code does not pre-check: it writes and turns the `P2002` into `409 PROJECT_TEMPLATE_NAME_TAKEN`, so two simultaneous creates cannot both win (tested with `Promise.all`).
 
-- Not run: type check, lint, tests, `prisma migrate dev`, `prisma generate` (no dependencies installed, installs not allowed). The pure schedule module and its test file WERE compiled with `tsc --strict` and run through a small harness.
-- A rule's reviewer is set after creation, not by `createIssueWithin`, because the template service and `createIssueWithin` were off limits.
-- Subtasks get no assignee or reviewer (same as using a template by hand).
-- Run history keeps every period forever (one row per period); a purge by age can come with the audit retention work.
-- A schedule edit does not keep the old time zone: the workspace's current zone is used.
+### What "save this project as a template" copies
 
-### Merge-conflict risks
+Copied: visibility, the review and testing switches, the milestones (name, description, due date as an offset in days from the project's start date, or from the day it was created when it has none; an undated milestone has no offset; offsets are clamped to ±3650), and its linked custom fields (live ones, from `custom_field_projects`). An optional list of issue templates is attached.
 
-`schema.prisma` (back-relations on Organization, OrganizationMember, Project, Issue and, to be added by hand, IssueTemplate; two enums and two models at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `notifications.ts` (new kind), `notifications.handlers.ts`, `notifications.dto.ts`, `audit.service.ts`, `rate-limit.ts`, `organizations.routes.ts`, `worker.ts`, `project-screen.tsx` (import, one tab trigger, one tab content). Every edit is appended at the end of its list.
+Not copied: issues, members, teams, comments, owner, manager, status, priority, description, target date, archive state, completed state of milestones, attachments. The template stores no reference to its source project, so a private project's id or name never appears in it. Saving a private project needs to be able to open it (`projects.visibleTo`), otherwise `404 PROJECT_NOT_FOUND`, the same answer as everywhere else.
+
+Custom fields of scope "organization" apply to every project already, so they are not copied from a project and need no link when a project is made; linking one by hand in a template is allowed and is a no-op.
+
+### Starter issue templates
+
+Only issue templates for the whole workspace (`scope = organization`) can be attached. A new project is in no template's list of projects yet, so a template limited to projects could never create anything for it (`422 PROJECT_TEMPLATE_ISSUE_TEMPLATE_SCOPE`). Attaching goes through the 12A-1 `get` service, so an issue template the caller cannot see, or from another workspace, answers 422 `issueTemplateIds`.
+
+### Making a project from a template: why it is several transactions
+
+Source of truth: `apps/api/src/modules/issue-templates/issue-templates.use.service.ts`.
+
+```
+createIssuesFromTemplate(params: CreateIssuesFromTemplateParams, tx?: Prisma.TransactionClient)
+  : Promise<CreatedFromTemplate>      // = CreatedFromTemplateDto & { outboxIds: string[] }
+params = { organizationId, templateId, actorUserId, projectId, overrides?, now? }
+```
+
+With `tx` it runs in the caller's transaction, returns `outboxIds`, and the caller relays them with `relayEvents(outboxIds)` after the commit. It reads the project and the custom fields' applicable list through the shared client, so the project AND its custom field links must be committed before it is called. `projects.service.create` opens its own transaction and cannot join ours. So (all in `project-templates.use.service.ts`):
+
+1. Plan without writing: deleted parts become warnings; an issue template that stores a value for a required custom field the new project will not have is skipped with a warning naming the field.
+2. `projects.service.create` (own transaction, own checks, creator becomes owner exactly as a normal create). A refusal here (taken key, no right) leaves nothing, as before.
+3. One transaction: review and testing switches, milestones, custom field links.
+4. One transaction: each starter issue template through `createIssuesFromTemplate(..., tx)`, then the `project_template.used` audit entry. `TEMPLATE_NOT_FOUND` and `CUSTOM_FIELD_REQUIRED` from it become warnings; any other error rolls the transaction back.
+5. If step 3 or 4 fails, `removeUnfinishedProject` deletes the project (milestones, field links and issues cascade) and the `project.created` log entry it wrote, and the original error is thrown. The relay of outbox events happens after the last commit and cannot fail the call.
+
+Result: success, or no project, milestone, link, issue or log entry for it. Tested by forcing a failure in step 3 (the field link), in step 4 on the second issue, and on the final audit write.
+
+Known gap: between steps 2 and 5 an empty project exists for a short time (and is visible to people who may see it). If the process is killed in that window the empty project stays; it is a normal project and can be archived. Closing the window needs `projects.service.create` to accept a transaction, which this task may not change.
+
+"Creator becomes the project manager exactly as a normal create does": a normal create makes the creator the project's **owner** (`owner_id`); `manager_id` stays empty unless given. Owner access includes managing (`access.canManage`). This is kept, not changed.
+
+### Variables
+
+Starter issues use the 12A-1 variables. `{{project}}` is the new project's name because the issue template function reads the project row, which already exists when it runs. `{{creator}}` is the person who made the project.
+
+### Missing parts (warnings, never failures)
+
+`warnings[]` in the project response and in every template read: `{ kind: 'field' | 'issue_template', id, name, reason: 'deleted' | 'not_available' | 'required_fields', missingFields?, message }`. A deleted custom field or issue template is skipped. An issue template now limited to projects is skipped (`not_available`). An issue template that needs required custom fields the new project has not (every required field that applies must be filled, or a stored value points to a required field the project does not have) is skipped with the exact field names. A name is shown only for issue templates of the whole workspace, so a template limited to a private project never leaks its name.
+
+### Permissions
+
+`templates.manage` is the 12A-1 permission, but it narrows managers to "templates for projects they belong to", which means nothing for a template that belongs to no project, and its exact grants are not in the supplied snapshot (it is missing from `permissions.ts` there). So `project_templates.manage` is appended: owner, admin, manager, all. Using a template (list, read, create a project) needs `projects.create`.
+
+### Audit (same transaction as the change)
+
+`project_template.created` (name, source `scratch`|`project`, visibility, counts), `.updated` (name, counts), `.deleted` (name), `.used` (new project id and counts of milestones, fields, issues, issue templates, skipped: never names or content). Resource type `project_template`.
+
+### Choices and limits
+
+- An edit (`PUT`) replaces the whole template, like the issue template edit. 100 live templates per workspace (`MAX_PROJECT_TEMPLATES`), 100 milestones, 50 fields per template.
+- Project responses keep the usual shape; `startDate` is required when using a template because offsets count from it.
+- `visibility` on the create-from-template call is optional and defaults to the template's.
+- Web: the Templates screen gets two tabs (`TemplatesTabs`, mounted by changing the two lines of `templates/page.tsx` that name the screen). The New project dialog shows a "From template" select (`FromTemplateChoice`, one added line) that opens its own dialog. Project settings gets `SaveAsTemplateCard` (one added line). The preview computes milestone dates in the browser with `shiftDate`; it cannot know about required custom fields, which are reported when the project is made.
+
+### Not checked
+
+Type check, lint, the migration and the tests could not be run here (no dependencies installed, installs not allowed).

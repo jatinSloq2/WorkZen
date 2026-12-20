@@ -394,6 +394,15 @@ const table: Record<string, Record<Role, string>> = {
     employee: '-',
     viewer: '-',
   },
+  // Phase 12A-2
+  'project_templates.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
 };
 
 describe('permission matrix', () => {
