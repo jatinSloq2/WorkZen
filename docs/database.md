@@ -221,14 +221,22 @@ All tables carry `organization_id` and composite keys to their issue; optional p
 
 Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.
 
-## Phase 12B-1: issue export
+## Phase 12B-3: data exports
 
-No tables, columns or migrations. The export reads `issues` (and their type, status, people, labels, parent and custom field values) in keyset batches ordered by `(created_at, id)`, which the primary key and the existing `organization_id` indexes serve. `issues.exported` entries go into `activity_logs`.
+Migration `20271401000000_data_exports` adds `data_exports`: `id`, `organization_id` (FK organizations, CASCADE), `requested_by_id` (single-column FK organization_members, SET NULL), `status` (queued, running, done, failed, expired), `active_organization_id` (nullable, UNIQUE: set while queued or running, so only one export is active per workspace), `storage_key`, `size_bytes` (BIGINT), `started_at`, `finished_at`, `expires_at`, `error` (VARCHAR 500), `created_at`, `updated_at`. Also UNIQUE `(organization_id, id)` and indexes on `(organization_id, created_at)`, `(status, created_at)`, `(status, expires_at)` and `requested_by_id`.
 
-## Phase 12B-2a: CSV import drafts
+## Phase 11A: search and filter indexes
 
-Migration `20271301000000_import_jobs` adds `import_jobs` (created with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`): `id`, `organization_id`, `project_id`, `created_by_id` (FK organization_members, SET NULL; the tenant is checked in code), `status` (`VARCHAR(24)`, plain string, default `uploaded`; values this phase uses: `uploaded`, `mapped`, `previewed`, `expired`), `revision` (int, starts at 1, rises with every saved mapping), `original_file_name`, `storage_key` (null once purged), `file_size`, `delimiter`, `row_count`, `column_headers`, `sample_rows`, `file_problems` (Json), `mapping`, `options`, `preview_summary`, `preview_problems` (Json, null until used), `previewed_at`, `created_at`, `updated_at`, `expires_at`. Composite FK `(organization_id, project_id)` to `projects` with CASCADE; `UNIQUE(organization_id, id)`; indexes on `(organization_id, project_id, status)`, `(status, expires_at)`, `created_by_id` and `storage_key`. The file itself is in private object storage under `orgs/<organization_id>/imports/<id>`. Nothing in this phase writes to `issues`, `labels`, `organization_members` or the custom-field tables.
+No table was added. Migration `20270601000000_search_indexes` adds:
 
-## Phase 12B-4: issue export filter
+- FULLTEXT: `issues(title)`, `issues(description)`, `comments(body_text)`. Used by the search's `search` filter (`MATCH ... AGAINST` in boolean mode). Adding the first FULLTEXT index to an InnoDB table rebuilds it and blocks writes while it runs.
+- `issues(organization_id, updated_at)`: the default sort and the "updated" filter.
+- `issues(organization_id, created_at)`: the "created" filter and sort.
+- `issues(organization_id, type_id)`: the issue type filter.
+- `custom_field_values(field_id, number_value)` and `custom_field_values(field_id, date_value)`: custom number and date filters.
 
-No tables, columns or migrations. The export now builds its where clause with the 11A filter compiler; the queries and the keyset order are the ones from 12B-1.
+Existing indexes already serve the other filter paths: `(organization_id, assignee_id, status_id)`, `(organization_id, project_id, status_id)`, `(organization_id, due_date)`, `(organization_id, parent_id)`, reporter, reviewer, `(organization_id, deleted_at)`, `(organization_id, merged_into_id)`, and the label and custom option link tables.
+
+## Phase 11B: reports
+
+No new tables, columns, indexes or migration. Each report builds two session-scoped MySQL temporary tables (`rpt_scope_*`, `rpt_flow_*`, and for "mine" `rpt_per_*`) on one pinned connection inside an interactive transaction, and drops them when done. They are never visible to other connections and never outlive the request. The reads use the existing indexes of `issues`, `issue_status_history`, reviews, blockers and work logs.

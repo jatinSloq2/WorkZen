@@ -248,9 +248,17 @@ export const PERMISSIONS = {
   // owner) is decided by `canManageRole`, in the service.
   'members.offboard': { owner: 'all', admin: 'all' },
   'members.reset_2fa': { owner: 'all', admin: 'all' },
-  // Phase 12B-2a. CSV import into a project: owners and admins anywhere, a manager only in projects
-  // they own or manage (`own`, applied by the service like `projects.manage`).
-  'import.manage': { owner: 'all', admin: 'all', manager: 'own' },
+
+  // Phase 12B-3: the owner takes everything out. Admins cannot: the export holds every private
+  // project and every member's email.
+  'data.export': { owner: 'all' },
+
+  // Phase 11B: reports. `reports.view` (above) is the baseline every member holds: My report and
+  // the project reports of projects they can open. The organization report is for people who run
+  // the work, the team report also for a team lead in teams they lead (`team`). Every report counts
+  // only the issues the caller may open. No report is about another person (docs/decisions.md).
+  'reports.organization': { owner: 'all', admin: 'all', manager: 'all' },
+  'reports.team': { owner: 'all', admin: 'all', manager: 'all', team_lead: 'team' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;
