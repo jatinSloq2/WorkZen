@@ -14,6 +14,7 @@ import type { OrgContext } from '../../middleware/organization';
 import * as customFields from '../custom-fields/custom-fields.service';
 import * as repo from '../issues/issues.repository';
 import * as issues from '../issues/issues.service';
+import { openBlockerIssueIds } from '../workflows/workflows.blocked';
 import { compileFilter } from './issue-filter.compiler';
 import * as filterRepo from './issue-filter.repository';
 
@@ -127,15 +128,20 @@ export async function list(ctx: OrgContext, query: IssueFilteredListQuery) {
   };
 
   const { rows, total } = await repo.listIssues(where, orderFor(query), skipTake(query.page, query.pageSize));
-  const [done, values] = await Promise.all([
+  const [done, values, blocked] = await Promise.all([
     repo.doneSubtasks(rows.filter((r) => r._count.subtasks > 0).map((r) => r.id)),
     customFields.valuesFor(
       organization.id,
       rows.map((r) => ({ id: r.id, projectId: r.projectId })),
     ),
+    // One lookup for the page; `rows` already respect visibility.
+    openBlockerIssueIds(
+      organization.id,
+      rows.map((r) => r.id),
+    ),
   ]);
   return pageOf(
-    rows.map((r) => issues.toSummary(r, today, done.get(r.id) ?? 0, values.get(r.id))),
+    rows.map((r) => issues.toSummary(r, today, done.get(r.id) ?? 0, values.get(r.id), blocked)),
     total,
     query.page,
     query.pageSize,

@@ -4,22 +4,28 @@ import { Download } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { useIssueFilterParam } from '@/features/filters/use-url-params';
+import { useIssueFilterParam, useUrlParams } from '@/features/filters/use-url-params';
 import { useOrg } from '@/features/organizations/org-context';
 import { ApiError } from '@/lib/api-client';
 import { saveBlob } from '@/features/security/download';
 import { issueExportHint, issueExportUrl } from './export-csv-url';
+import { isFiltered, issueQueryOf, readListFilters } from './list-url-state';
 
 /**
- * Phase 12B-1, filter added in 12B-4. Downloads the issues the person may see as a CSV file: one
- * project, or the whole workspace, narrowed by the advanced filter in the page's URL (the same
- * `filter` parameter the issue list sends). The server decides what is in the file: the same
- * visibility and the same filter code as the list. The search box and the quick filters above the
- * list are screen state, not URL state, so they are not sent and the help text says so.
+ * Phase 12B-1, filter added in 12B-4, search and quick filters added in the gaps job. Downloads
+ * the issues the person may see as a CSV file: one project, or the whole workspace, narrowed by
+ * the same URL parameters the issue list reads (`filter`, `q`, `state`, `category`, ...). The list
+ * and this button build their parameters from one function (`issueQueryOf`), so the file is the
+ * list on screen. The server decides what is in the file: the same visibility and the same filter
+ * code as the list.
  */
 export function ExportCsvButton({ projectId }: { projectId?: string }) {
   const { organization } = useOrg();
   const advancedFilter = useIssueFilterParam();
+  // The search, Open only and quick filters are in the URL, so the file is the list on screen.
+  const { params } = useUrlParams();
+  const filters = readListFilters(params);
+  const scope = issueQueryOf(filters, { projectId }, advancedFilter.json);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hintId = useId();
@@ -30,7 +36,7 @@ export function ExportCsvButton({ projectId }: { projectId?: string }) {
     try {
       let res: Response;
       try {
-        res = await fetch(issueExportUrl(organization.id, { projectId, filter: advancedFilter.json }), {
+        res = await fetch(issueExportUrl(organization.id, scope), {
           credentials: 'same-origin',
         });
       } catch {
@@ -72,7 +78,7 @@ export function ExportCsvButton({ projectId }: { projectId?: string }) {
         <Download className="size-4" aria-hidden /> Export CSV
       </Button>
       <p id={hintId} className="text-xs text-subtle">
-        {issueExportHint({ projectId, filtered: advancedFilter.json !== undefined })}
+        {issueExportHint({ projectId, filtered: isFiltered(filters, advancedFilter.json) })}
       </p>
       {error && (
         <p role="alert" className="text-xs font-medium text-danger">

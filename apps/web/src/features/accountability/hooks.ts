@@ -30,6 +30,8 @@ export function useAccountabilityRefresh(orgId: string) {
       void queryClient.invalidateQueries({ queryKey: accountabilityKey(orgId) });
       cache.refresh();
       void queryClient.invalidateQueries({ queryKey: ['issue', orgId] });
+      // The issue's timeline lists blockers and reviews too.
+      void queryClient.invalidateQueries({ queryKey: ['collab', orgId] });
     },
   };
 }

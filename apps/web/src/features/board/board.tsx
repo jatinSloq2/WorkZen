@@ -185,7 +185,14 @@ export function Board({ projectId, canCreate }: { projectId: string; canCreate: 
     });
     const card = current.items.find((c) => c.id === cardId);
     if (result.outcome === 'refused') {
-      toast.error(result.message);
+      if (result.blocked && card) {
+        // The server's own sentence, with what to do next. Stays long enough to be read.
+        toast.error(`${card.key} is blocked and was not moved`, {
+          description: result.message,
+          duration: 12_000,
+          action: { label: 'Open issue', onClick: () => router.push(href(card)) },
+        });
+      } else toast.error(result.message);
       setAnnouncement(`${card?.key ?? 'The issue'} was not moved. ${result.message}`);
     } else if (result.outcome === 'moved') {
       setAnnouncement(`${card?.key} moved to ${to.name}`);

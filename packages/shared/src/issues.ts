@@ -293,6 +293,12 @@ export type IssueSummaryDto = {
   customValues: Record<string, IssueCustomValueDto>;
   /** Past its due date in the workspace time zone and not done. Never changes the status. */
   overdue: boolean;
+  /**
+   * Held up by at least one open blocker. Derived on every read from the `blockers` table (the
+   * same rule as the workflow's `hasOpenBlocker`), never stored and never a status. A blocked
+   * issue cannot move forward; it may still move backward.
+   */
+  blocked: boolean;
   createdAt: string;
   updatedAt: string;
 };

@@ -15,12 +15,21 @@ export function useComments(orgId: string, issueId: string) {
   });
 }
 
-export function useTimeline(orgId: string, issueId: string, enabled: boolean) {
+export function useTimeline(
+  orgId: string,
+  issueId: string,
+  enabled: boolean,
+  /** Show only these kinds. Empty: everything. */
+  kinds: readonly string[] = [],
+) {
   return useInfiniteQuery({
-    queryKey: [...collabKey(orgId, issueId), 'timeline'],
+    // The kinds are part of the key, but the key still starts with the issue's, so a new comment
+    // or a status change refreshes every filtered view too.
+    queryKey: [...collabKey(orgId, issueId), 'timeline', kinds.join(',')],
     initialPageParam: 1,
     enabled,
-    queryFn: ({ pageParam }) => collaborationApi.timeline(orgId, issueId, pageParam),
+    queryFn: ({ pageParam }) =>
+      collaborationApi.timeline(orgId, issueId, pageParam, kinds.length > 0 ? [...kinds] : undefined),
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
   });
 }

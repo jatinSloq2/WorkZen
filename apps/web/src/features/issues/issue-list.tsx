@@ -4,12 +4,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_LABELS,
-  type IssuePriority,
   type IssueSummaryDto,
 } from '@work/shared';
 import { ListChecks, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/layout/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,6 +20,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useUrlParams } from '@/features/filters/use-url-params';
 import { formatDateOnly } from '@/lib/format';
 import { useCustomFields } from '@/features/custom-fields/hooks';
 import { FieldValue } from '@/features/custom-fields/field-value';
@@ -32,8 +32,21 @@ import {
   type FieldFilter,
 } from '@/features/custom-fields/list-controls';
 import { issuesApi, type IssueQuery } from './api';
-import { IssuePriority as PriorityLabel, IssueStatusBadge, LabelChip, TypeIcon } from './badges';
+import {
+  BlockedBadge,
+  IssuePriority as PriorityLabel,
+  IssueStatusBadge,
+  LabelChip,
+  TypeIcon,
+} from './badges';
 import { issuesKey, useIssueMeta } from './hooks';
+import {
+  cfToFilters,
+  filtersToChanges,
+  issueQueryOf,
+  readListFilters,
+  type ListFilters,
+} from './list-url-state';
 import { BulkBar } from './bulk-bar';
 import { IssueFormDialog } from './issue-form-dialog';
 import { LabelsDialog } from './labels-dialog';
@@ -61,37 +74,44 @@ export function IssueList({
   const meta = useIssueMeta(organization.id);
   const [creating, setCreating] = useState(false);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
-  const [priority, setPriority] = useState('');
-  const [assignee, setAssignee] = useState('');
-  const [openOnly, setOpenOnly] = useState(true);
-  const [overdue, setOverdue] = useState(false);
-  const [labelId, setLabelId] = useState('');
-  const [topLevel, setTopLevel] = useState(false);
+  // The search, "Open only" and the quick filters live in the URL (list-url-state.ts), so the
+  // Export CSV button reads the same parameters. Only the text being typed stays here.
+  const { params, update } = useUrlParams();
+  const filters = useMemo(() => readListFilters(params), [params]);
+  const setFilters = (patch: Partial<ListFilters>) => update(filtersToChanges(patch));
+  const { category, priority, assignee, labelId, overdue, topLevel } = filters;
+  const openOnly = filters.state === 'open';
+  const setCategory = (v: string) => setFilters({ category: v });
+  const setPriority = (v: string) => setFilters({ priority: v });
+  const setAssignee = (v: string) => setFilters({ assignee: v });
+  const setLabelId = (v: string) => setFilters({ labelId: v });
+  const setOpenOnly = (f: (v: boolean) => boolean) => setFilters({ state: f(openOnly) ? 'open' : 'all' });
+  const setOverdue = (f: (v: boolean) => boolean) => setFilters({ overdue: f(overdue) });
+  const setTopLevel = (f: (v: boolean) => boolean) => setFilters({ topLevel: f(topLevel) });
+  const [search, setSearch] = useState(filters.q);
   const [managingLabels, setManagingLabels] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [sort, setSort] = useState<SortState>({ key: 'updated', order: 'desc' });
   const q = useDebouncedValue(search.trim());
   const { fields: customFields } = useCustomFields(organization.id, fixed.projectId);
-  const [fieldFilters, setFieldFilters] = useState<FieldFilter[]>([]);
+  const chipTexts = useRef(new Map<string, string>());
+  const fieldFilters: FieldFilter[] = useMemo(
+    () => cfToFilters(filters.cf, customFields, chipTexts.current),
+    [filters.cf, customFields],
+  );
   const [shownFieldIds, setShownFieldIds] = useVisibleFieldColumns(organization.id);
   const advancedFilter = useIssueFilterParam();
+
+  // Written to the URL once typing pauses, so the list and the export follow the search box.
+  useEffect(() => {
+    if (q !== filters.q) update(filtersToChanges({ q }));
+  }, [q, filters.q, update]);
 
   const query: IssueQuery = {
     page,
     pageSize: PAGE_SIZE,
-    q: q || undefined,
-    category: (category || undefined) as IssueQuery['category'],
-    priority: (priority || undefined) as IssuePriority | undefined,
-    assignee: fixed.assignee ?? ((assignee || undefined) as IssueQuery['assignee']),
-    projectId: fixed.projectId,
-    state: openOnly ? 'open' : undefined,
-    overdue: overdue ? '1' : undefined,
-    labelId: labelId || undefined,
-    topLevel: topLevel ? '1' : undefined,
-    cf: toQuery(fieldFilters),
-    filter: advancedFilter.json,
+    // The same function the Export CSV button uses, so the file is the list on screen.
+    ...issueQueryOf(filters, fixed, advancedFilter.json),
     sort: sort.key as IssueQuery['sort'],
     order: sort.order,
   };
@@ -101,7 +121,7 @@ export function IssueList({
     placeholderData: keepPreviousData,
   });
   const filtered = Boolean(
-    q ||
+    filters.q ||
     category ||
     priority ||
     assignee ||
@@ -165,6 +185,7 @@ export function IssueList({
             </Link>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               <span className="font-mono font-semibold">{i.key}</span>
+              {i.blocked && <BlockedBadge />}
               {showProject && <span className="max-sm:hidden">· {i.project.name}</span>}
               {i.subtaskCount > 0 && (
                 <span className="tabular-nums">
@@ -337,7 +358,9 @@ export function IssueList({
           fields={customFields}
           filters={fieldFilters}
           onChange={(next) => {
-            setFieldFilters(next);
+            const keys = toQuery(next) ?? [];
+            keys.forEach((k, i) => chipTexts.current.set(k, next[i]!.text));
+            setFilters({ cf: keys });
             reset();
           }}
         />

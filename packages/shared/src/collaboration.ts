@@ -139,7 +139,11 @@ export type SubscriptionDto = {
 
 // ---------- Timeline ----------
 
-export const TIMELINE_KINDS = ['comment', 'status', 'field', 'activity'] as const;
+/**
+ * `review` is a review request or decision (who, when, decision, comment). `blocker` is a blocker
+ * raised or resolved. Both come from their own tables, not from the audit log.
+ */
+export const TIMELINE_KINDS = ['comment', 'status', 'field', 'activity', 'review', 'blocker'] as const;
 export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 
 export const timelineQuerySchema = z.object({
@@ -151,7 +155,7 @@ export const timelineQuerySchema = z.object({
   kinds: z
     .preprocess(
       (v) => (typeof v === 'string' ? v.split(',') : v),
-      z.array(z.enum(TIMELINE_KINDS)).max(4),
+      z.array(z.enum(TIMELINE_KINDS)).max(TIMELINE_KINDS.length),
     )
     .optional(),
 });
@@ -160,7 +164,10 @@ export type TimelineQuery = z.output<typeof timelineQuerySchema>;
 export type TimelineChangeDto = { field: string; from: string | null; to: string | null };
 
 export type TimelineEntryDto = {
-  /** Stable: "comment:<id>", "status:<id>" (a status history row) or "activity:<id>". */
+  /**
+   * Stable: "comment:<id>", "status:<id>" (a status history row), "activity:<id>", "review:<id>"
+   * or "blocker:<id>:raised" / "blocker:<id>:resolved" (one blocker is two entries).
+   */
   id: string;
   kind: TimelineKind;
   at: string;
@@ -172,6 +179,18 @@ export type TimelineEntryDto = {
   /** Why the work moved, for a status change that was given a reason. Null for every other entry. */
   reason: string | null;
   changes: TimelineChangeDto[];
+  /**
+   * Review entries: `requested`, `approved` or `changes_requested`. Blocker entries: `raised` or
+   * `resolved`. Absent for every other kind.
+   */
+  decision?: 'requested' | 'approved' | 'changes_requested' | 'raised' | 'resolved';
+  /**
+   * The review comment, the reason a blocker was raised, or the note it was resolved with. Absent
+   * for every other kind.
+   */
+  note?: string | null;
+  /** A blocker raised against another issue the viewer may open. Absent otherwise. */
+  blockedBy?: { id: string; key: string; title: string } | null;
 };
 
 // ---------- Attachments ----------
