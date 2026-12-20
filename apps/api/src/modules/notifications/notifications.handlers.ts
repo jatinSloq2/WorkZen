@@ -1,6 +1,7 @@
 import type { ZodTypeAny, z } from 'zod';
 import {
   OUTBOX_DATA_EXPORT_FAILED,
+  OUTBOX_IMPORT_FINISHED,
   OUTBOX_RECURRING_AUTO_PAUSED,
   OUTBOX_BLOCKER_RAISED,
   OUTBOX_BLOCKER_RESOLVED,
@@ -31,6 +32,7 @@ import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
 import { notifyDataExportFailed } from '../workspace-export/workspace-export.notify';
 import { notifyRecurringAutoPaused } from '../recurring/recurring.notify';
+import { notifyImportFinished } from '../csv-import/csv-import.notify';
 import { createNotifications, type NotifyInput } from './notifications.fanout';
 
 /**
@@ -253,6 +255,9 @@ const HANDLERS: Record<string, Handler> = {
 
   // Phase 12A-3: a recurring task paused itself; its creator is told (logic in its own module).
   [OUTBOX_RECURRING_AUTO_PAUSED]: notifyRecurringAutoPaused,
+
+  // Phase 12B-2b: a CSV import ended; the person who confirmed it is told (logic in its own module).
+  [OUTBOX_IMPORT_FINISHED]: notifyImportFinished,
 };
 
 export async function dispatchNotificationEvent(event: OutboxEventRow): Promise<void> {

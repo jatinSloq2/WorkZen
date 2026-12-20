@@ -14,6 +14,7 @@ import { orgContext, requirePermission } from '../../middleware/organization';
 import type { Limiters } from '../../middleware/rate-limit';
 import { parsedQuery, validateBody, validateQuery } from '../../middleware/validate';
 import * as c from './csv-import.controller';
+import * as run from './csv-import.run.controller';
 import * as service from './csv-import.service';
 
 /** Checks who is asking and which project, before any of the file is read. */
@@ -75,5 +76,10 @@ export function createCsvImportRouter(limit: Limiters) {
   r.post('/:jobId/preview', manage, limit.importPreview, c.preview);
   r.get('/:jobId/problems', manage, validateQuery(importProblemsQuerySchema), c.problems);
   r.delete('/:jobId', manage, c.remove);
+  // Phase 12B-2b: confirm, progress, cancel, report
+  r.post('/:jobId/confirm', manage, limit.importConfirm, run.confirmImport);
+  r.get('/:jobId/progress', manage, run.progress);
+  r.post('/:jobId/cancel', manage, run.cancel);
+  r.get('/:jobId/report', manage, run.report);
   return r;
 }

@@ -14,8 +14,6 @@ export * from './working-days';
 export * from './workload';
 export * from './permissions';
 export * from './workflow';
-export * from './filter';
-export * from './search';
 
 // Phase 9: accountability and time
 export * from './accountability';
@@ -28,8 +26,15 @@ export * from './security';
 export * from './offboarding';
 export * from './two-factor-reset';
 
-// Phase 12B-3: owner data export
-export * from './data-export';
+// Phase 12B-1: CSV export of issues
+export * from './issue-export';
 
-// Phase 11B: reports
-export * from './reports';
+// Phase 12B-2a: CSV import (upload, map, preview)
+export * from './csv-parser';
+export * from './csv-import';
+export * from './csv-import-values';
+export * from './csv-import-presets';
+export * from './csv-import-validate';
+
+// Phase 12B-2b: CSV import (confirm, run, report)
+export * from './csv-import-run';

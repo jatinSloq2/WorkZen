@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CSV_DELIMITER_NAMES, type CsvDelimiterName } from './csv-parser';
 import { CUSTOM_FIELD_TYPES, type CustomFieldType } from './custom-fields';
+import type { ImportRunDto } from './csv-import-run';
 
 /**
  * Phase 12B-2a: CSV import, first half (upload, map, preview). Nothing here saves an issue.
@@ -43,10 +44,21 @@ export const IMPORT_CONTENT_TYPES = [
 // ---------- Job status ----------
 
 /**
- * The column is a plain string, not a database enum, so the next job (confirm and run) adds its
- * statuses without a migration that rewrites the table. This list is what 12B-2a uses.
+ * The column is a plain string, not a database enum. 12B-2a used the first four; 12B-2b appended
+ * the run statuses (queued, running, then one of the four ends) without a migration.
  */
-export const IMPORT_STATUSES = ['uploaded', 'mapped', 'previewed', 'expired'] as const;
+export const IMPORT_STATUSES = [
+  'uploaded',
+  'mapped',
+  'previewed',
+  'expired',
+  'queued',
+  'running',
+  'completed',
+  'completed_with_errors',
+  'failed',
+  'canceled',
+] as const;
 export type ImportStatus = (typeof IMPORT_STATUSES)[number];
 
 // ---------- Fields ----------
@@ -352,6 +364,8 @@ export type ImportJobDto = {
   canCreateLabels: boolean;
   createdAt: string;
   expiresAt: string;
+  /** Phase 12B-2b. Null until the import is confirmed. */
+  run?: ImportRunDto | null;
 };
 
 export type ImportProblemsPageDto = {

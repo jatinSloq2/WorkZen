@@ -35,6 +35,8 @@ import * as customFieldsRepo from '../custom-fields/custom-fields.repository';
 import * as projectsRepo from '../projects/projects.repository';
 import { gatherRefs } from './csv-import.references';
 import * as repo from './csv-import.repository';
+import { buildRunDto } from './csv-import.run-dto';
+import { RUN_STATUSES } from './csv-import.run.repository';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Drafts one person may have open at once, so uploads cannot fill the storage. */
@@ -86,16 +88,24 @@ const assertNotArchived = (project: { archivedAt: Date | null }) => {
   }
 };
 
-async function loadJob(
+export async function loadJob(
   ctx: OrgContext,
   projectId: string,
   jobId: string,
-  opts: { allowExpired?: boolean } = {},
+  opts: { allowExpired?: boolean; allowRun?: boolean } = {},
 ) {
   const project = await loadProject(ctx, projectId);
   if (!UUID.test(jobId)) throw notFound();
   const job = await repo.findJob(ctx.organization.id, project.id, jobId);
   if (!job) throw notFound();
+  // Phase 12B-2b: a confirmed job is past the draft stage. Its time limit is the result's
+  // retention (see the purge job), not the 24 hours of a draft, and drafts' endpoints refuse it.
+  if (RUN_STATUSES.includes(job.status)) {
+    if (!opts.allowRun) {
+      throw new AppError(409, 'IMPORT_ALREADY_CONFIRMED', 'This import was already confirmed and can no longer be changed');
+    }
+    return { project, job };
+  }
   if (!opts.allowExpired && (job.status === 'expired' || job.expiresAt <= new Date())) throw expired();
   return { project, job };
 }
@@ -114,7 +124,7 @@ function mappingOf(job: repo.JobRow): ImportMapping | null {
   return parsed.success ? parsed.data : null;
 }
 
-async function toDto(ctx: OrgContext, projectId: string, job: repo.JobRow): Promise<ImportJobDto> {
+export async function toDto(ctx: OrgContext, projectId: string, job: repo.JobRow): Promise<ImportJobDto> {
   const defs = await customFieldsRepo.applicableTo(ctx.organization.id, projectId);
   return {
     id: job.id,
@@ -134,6 +144,7 @@ async function toDto(ctx: OrgContext, projectId: string, job: repo.JobRow): Prom
     canCreateLabels: can(ctx.membership.role, 'labels.manage'),
     createdAt: job.createdAt.toISOString(),
     expiresAt: job.expiresAt.toISOString(),
+    run: await buildRunDto(job),
   };
 }
 
@@ -224,7 +235,7 @@ export async function upload(
 // ---------- Read, map, preset ----------
 
 export async function get(ctx: OrgContext, projectId: string, jobId: string) {
-  const { project, job } = await loadJob(ctx, projectId, jobId);
+  const { project, job } = await loadJob(ctx, projectId, jobId, { allowRun: true });
   return toDto(ctx, project.id, job);
 }
 
@@ -412,7 +423,7 @@ export async function problems(
 // ---------- Delete ----------
 
 export async function remove(ctx: OrgContext, projectId: string, jobId: string) {
-  const { project, job } = await loadJob(ctx, projectId, jobId, { allowExpired: true });
+  const { project, job } = await loadJob(ctx, projectId, jobId, { allowExpired: true, allowRun: true });
   const deleted = await repo.deleteJob(ctx.organization.id, job.id);
   if (deleted.count !== 1) {
     // Past the drafts this job knows (the next job's statuses) a draft is not deleted here.

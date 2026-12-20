@@ -212,6 +212,7 @@ model OrganizationMember {
   twoFactorResetsRequested TwoFactorReset[] @relation("TwoFactorResetRequester")
   // Phase 12B-2a
   importJobsCreated ImportJob[] @relation("ImportJobCreator")
+  importJobsConfirmed ImportJob[] @relation("ImportJobConfirmer")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -1672,10 +1673,64 @@ model ImportJob {
   project   Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   createdBy OrganizationMember? @relation("ImportJobCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
+  // Phase 12B-2b: the run
+  confirmedAt       DateTime? @map("confirmed_at")
+  confirmedRevision Int?      @map("confirmed_revision")
+  /// The person who confirmed. The run acts as them: their permissions, and the default reporter.
+  confirmedById     String?   @map("confirmed_by_id") @db.Char(36)
+  startedAt         DateTime? @map("started_at")
+  finishedAt        DateTime? @map("finished_at")
+  heartbeatAt       DateTime? @map("heartbeat_at")
+  claimToken        String?   @map("claim_token") @db.Char(36)
+  cancelRequestedAt DateTime? @map("cancel_requested_at")
+  failureReason     String?   @map("failure_reason") @db.VarChar(500)
+  processedCount    Int       @default(0) @map("processed_count")
+  createdCount      Int       @default(0) @map("created_count")
+  skippedCount      Int       @default(0) @map("skipped_count")
+  failedCount       Int       @default(0) @map("failed_count")
+  warnedCount       Int       @default(0) @map("warned_count")
+  reportStorageKey  String?   @map("report_storage_key") @db.VarChar(255)
+  reportRowCount    Int       @default(0) @map("report_row_count")
+  purgedAt          DateTime? @map("purged_at")
+
+  confirmedBy OrganizationMember? @relation("ImportJobConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  rows        ImportRow[]
+
   @@unique([organizationId, id])
   @@index([organizationId, projectId, status])
   @@index([status, expiresAt])
   @@index([createdById])
   @@index([storageKey])
+  @@index([status, heartbeatAt])
+  @@index([status, finishedAt])
+  @@index([confirmedById])
   @@map("import_jobs")
+}
+
+/// Phase 12B-2b. One row per file row of a running import. `issueId` is deliberately NOT a foreign
+/// key: purging a trashed issue must never be blocked by the import that made it.
+model ImportRow {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  jobId          String    @map("job_id") @db.Char(36)
+  /// As a spreadsheet shows it: the header is row 1, the first record row 2.
+  rowNumber      Int       @map("row_number")
+  /// pending, created, skipped, failed.
+  state          String    @default("pending") @db.VarChar(12)
+  issueId        String?   @map("issue_id") @db.Char(36)
+  warned         Boolean   @default(false)
+  warnings       Json?
+  errorText      String?   @map("error_text") @db.VarChar(1000)
+  /// Status ids still to walk to after the issue was created (null or empty when done).
+  walkRemaining  Json?     @map("walk_remaining")
+  processedAt    DateTime? @map("processed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  job ImportJob @relation(fields: [organizationId, jobId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([jobId, rowNumber])
+  @@index([jobId, state])
+  @@index([organizationId, jobId])
+  @@index([issueId])
+  @@map("import_rows")
 }

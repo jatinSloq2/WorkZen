@@ -40,3 +40,11 @@ export const dataExportJobs: string[] = [];
 export async function enqueueDataExport(exportId: string) {
   dataExportJobs.push(exportId);
 }
+
+// Phase 12B-2b
+/** Import ids handed to the queue during a test. */
+export const importRunJobs: string[] = [];
+
+export async function enqueueImportRun(importJobId: string) {
+  importRunJobs.push(importJobId);
+}
