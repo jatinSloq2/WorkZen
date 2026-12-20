@@ -36,6 +36,8 @@ model User {
   reviewsRequested    Review[]             @relation("ReviewRequester")
   // Phase 13A
   twoFactorSecret     TwoFactorSecret?
+  platformStaff       PlatformStaff?
+  platformAuditLogs   PlatformAuditLog[]
   recoveryCodes       RecoveryCode[]
   twoFactorChallenges TwoFactorChallenge[]
   // Phase 13B
@@ -136,6 +138,15 @@ model Organization {
 
   // Phase 13A. Null keeps audit entries forever; otherwise the number of days to keep them.
   auditRetentionDays Int? @map("audit_retention_days")
+
+  // Platform admin. Set while the product owner's staff have suspended the workspace.
+  suspendedAt        DateTime?      @map("suspended_at")
+  suspendedReason    String?        @map("suspended_reason") @db.VarChar(300)
+  suspendedByStaffId String?        @map("suspended_by_staff_id") @db.Char(36)
+  suspendedByStaff   PlatformStaff? @relation("OrganizationSuspendedBy", fields: [suspendedByStaffId], references: [id], onDelete: SetNull)
+
+  @@index([suspendedAt])
+  @@index([suspendedByStaffId])
 
   // Phase 13B
   twoFactorResets TwoFactorReset[]
@@ -1733,4 +1744,45 @@ model ImportRow {
   @@index([organizationId, jobId])
   @@index([issueId])
   @@map("import_rows")
+}
+
+// Platform admin: the product owner's staff. Created only by apps/api/scripts/platform-staff.ts.
+enum PlatformStaffRole {
+  viewer
+  operator
+}
+
+model PlatformStaff {
+  id         String            @id @default(uuid()) @db.Char(36)
+  userId     String            @unique @map("user_id") @db.Char(36)
+  role       PlatformStaffRole @default(viewer)
+  note       String?           @db.VarChar(255)
+  createdAt  DateTime          @default(now()) @map("created_at")
+  disabledAt DateTime?         @map("disabled_at")
+
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  suspendedOrganizations Organization[] @relation("OrganizationSuspendedBy")
+
+  @@map("platform_staff")
+}
+
+// Every staff action. No foreign key to organizations: an entry outlives a deleted workspace.
+// `staffEmail` is a copy, so the entry still says who did it after the account is gone.
+model PlatformAuditLog {
+  id             String   @id @default(uuid()) @db.Char(36)
+  staffUserId    String?  @map("staff_user_id") @db.Char(36)
+  staffEmail     String   @map("staff_email") @db.VarChar(255)
+  action         String   @db.VarChar(48)
+  organizationId String?  @map("organization_id") @db.Char(36)
+  reason         String?  @db.VarChar(300)
+  metadata       Json?
+  ip             String?  @db.VarChar(45)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  staffUser User? @relation(fields: [staffUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([organizationId, createdAt])
+  @@index([staffUserId])
+  @@map("platform_audit_log")
 }

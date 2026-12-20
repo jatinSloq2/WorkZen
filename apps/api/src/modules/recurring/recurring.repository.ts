@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { suspendedOrgIds } from '../../lib/suspension';
 
 type Db = Prisma.TransactionClient;
 
@@ -48,15 +49,22 @@ export const findRun = (ruleId: string, periodKey: string, db: Db = prisma) =>
   db.recurringRun.findUnique({ where: { ruleId_periodKey: { ruleId, periodKey } } });
 
 /** Ids of rules that are due. `exclude` keeps one pass from picking the same rule twice. */
-export const dueRuleIds = (now: Date, take: number, exclude: string[]) =>
-  prisma.recurringRule.findMany({
+/**
+ * Rules that are due. Rules of a suspended workspace are left out: nothing is created, failed or
+ * paused for them, and their due date stays, so they are picked up again after reactivation.
+ */
+export const dueRuleIds = async (now: Date, take: number, exclude: string[]) => {
+  const suspended = await suspendedOrgIds();
+  return prisma.recurringRule.findMany({
     where: {
       deletedAt: null,
       paused: false,
       nextDueAt: { lte: now },
       ...(exclude.length > 0 ? { id: { notIn: exclude } } : {}),
+      ...(suspended.length > 0 ? { organizationId: { notIn: suspended } } : {}),
     },
     orderBy: [{ nextDueAt: 'asc' }, { id: 'asc' }],
     take,
     select: { id: true, organizationId: true },
   });
+};

@@ -27,6 +27,7 @@ import { csvRow } from '../../lib/csv';
 import { AppError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
+import { isOrgSuspended } from '../../lib/suspension';
 import { getStorage } from '../../lib/storage';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
@@ -50,6 +51,8 @@ import * as runRepo from './csv-import.run.repository';
 
 class LostClaim extends Error {}
 class Canceled extends Error {}
+/** The workspace was suspended. The job goes back to the queue, untouched, and resumes after reactivation. */
+class Suspended extends Error {}
 class RowTaken extends Error {}
 /** The job cannot go on and will not fix itself. The reason is shown to the person (no file contents). */
 class Fatal extends Error {}
@@ -62,7 +65,7 @@ export type RunHooks = {
   beforeWalk?: (row: number) => void | Promise<void>;
 };
 export type RunStats = {
-  result: 'done' | 'canceled' | 'failed' | 'skipped' | 'lost';
+  result: 'done' | 'canceled' | 'failed' | 'skipped' | 'lost' | 'paused';
   batches: number;
   progressWrites: number;
   maxBatchRows: number;
@@ -95,6 +98,7 @@ type Env = {
 async function claim(jobId: string, now: Date): Promise<{ job: runRepo.RunJobRow; token: string } | null> {
   const job = await runRepo.findJobById(jobId);
   if (!job) return null;
+  if (await isOrgSuspended(job.organizationId)) return null; // waits in the queue, not failed
   const token = randomUUID();
   if (job.status === 'queued') {
     if ((await runRepo.claimQueued(job.id, token, now)) !== 1) return null;
@@ -404,6 +408,8 @@ export async function runImport(jobId: string, hooks: RunHooks = {}): Promise<Ru
 
     for (;;) {
       await checkpoint(env);
+      // Checked once per batch: a suspended workspace creates no more issues.
+      if (await isOrgSuspended(job.organizationId)) throw new Suspended();
       // Fresh look at the workspace for every batch: people, roles, labels, fields, statuses.
       const g = await guard(job);
       env.ctx = g.ctx;
@@ -494,6 +500,10 @@ export async function runImport(jobId: string, hooks: RunHooks = {}): Promise<Ru
     return stats;
   } catch (err) {
     if (err instanceof LostClaim) return { ...stats, result: 'lost' };
+    if (err instanceof Suspended) {
+      await runRepo.releaseClaim(job.id, token);
+      return { ...stats, result: 'paused' };
+    }
     if (err instanceof Canceled) {
       await finalize(job, token, 'canceled', null, read);
       return { ...stats, result: 'canceled' };

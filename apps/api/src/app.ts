@@ -13,6 +13,7 @@ import { createInvitationsRouter } from './modules/invitations/invitations.route
 import { createPublicNotificationsRouter } from './modules/notifications/notifications.routes';
 import { createPublicTwoFactorResetRouter } from './modules/two-factor-reset/two-factor-reset.routes';
 import { createOrganizationsRouter } from './modules/organizations/organizations.routes';
+import { createPlatformAdminRouter } from './modules/platform-admin/platform-admin.routes';
 import { healthRouter } from './modules/health/health.routes';
 
 export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
@@ -50,6 +51,7 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
   api.use('/invitations', createInvitationsRouter(limiters));
   api.use('/notifications', createPublicNotificationsRouter(limiters));
   api.use('/two-factor-resets', createPublicTwoFactorResetRouter(limiters)); // Phase 13B
+  api.use('/platform-admin', createPlatformAdminRouter(limiters)); // Platform admin: staff only, its own gate
   app.use('/api/v1', api);
 
   app.use(notFound);

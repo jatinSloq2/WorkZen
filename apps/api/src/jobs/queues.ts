@@ -123,3 +123,72 @@ export async function enqueueImportRun(importJobId: string): Promise<void> {
     { jobId: importJobId, attempts: 1, removeOnComplete: 100, removeOnFail: 100 },
   );
 }
+
+// ---------- Platform admin: read-only queue statistics ----------
+
+/** Every queue the worker runs. Add a name here when a job file adds a queue. */
+export const ALL_QUEUE_NAMES = [
+  QUEUE_NAMES.email,
+  QUEUE_NAMES.maintenance,
+  QUEUE_NAMES.events,
+  QUEUE_NAMES.notificationEmail,
+  DATA_EXPORT_QUEUE,
+  IMPORT_RUN_QUEUE,
+  'csv-import-results-purge',
+  'csv-import-purge',
+  'recurring-tasks',
+  'audit-retention',
+  'two-factor-resets',
+] as const;
+
+export type QueueStat = {
+  name: string;
+  counts: { waiting: number; active: number; delayed: number; failed: number };
+  /** Newest first. Name, time, attempts and the error text only: the job's data is never read. */
+  failed: { name: string; finishedOn: number | null; attemptsMade: number; failedReason: string }[];
+  lastCompletedOn: number | null;
+};
+
+const statQueues = new Map<string, Queue>();
+
+/** Counts and the last failed jobs of every queue. Read-only: nothing is retried, moved or removed. */
+export async function queueStats(failedLimit = 20): Promise<QueueStat[]> {
+  return Promise.all(
+    ALL_QUEUE_NAMES.map(async (name): Promise<QueueStat> => {
+      let queue = statQueues.get(name);
+      if (!queue) {
+        queue = new Queue(name, { connection: createRedis() });
+        statQueues.set(name, queue);
+      }
+      const [counts, failed, completed] = await Promise.all([
+        queue.getJobCounts('waiting', 'active', 'delayed', 'failed'),
+        queue.getFailed(0, failedLimit - 1),
+        queue.getCompleted(0, 0),
+      ]);
+      return {
+        name,
+        counts: {
+          waiting: counts.waiting ?? 0,
+          active: counts.active ?? 0,
+          delayed: counts.delayed ?? 0,
+          failed: counts.failed ?? 0,
+        },
+        failed: failed.map((j) => ({
+          name: j.name,
+          finishedOn: j.finishedOn ?? null,
+          attemptsMade: j.attemptsMade,
+          failedReason: j.failedReason ?? '',
+        })),
+        lastCompletedOn: completed[0]?.finishedOn ?? null,
+      };
+    }),
+  );
+}
+
+export async function pingRedis(): Promise<boolean> {
+  try {
+    return (await getRedis().ping()) === 'PONG';
+  } catch {
+    return false;
+  }
+}

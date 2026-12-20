@@ -70,7 +70,7 @@ export async function createNotifications(
 ): Promise<CreatedNotification[]> {
   // One row per person and key, even if the caller listed someone twice.
   const seen = new Set<string>();
-  const wanted = inputs.filter((i) => {
+  let wanted = inputs.filter((i) => {
     const key = `${i.memberId}|${i.dedupeKey}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -84,10 +84,15 @@ export async function createNotifications(
       where: { organizationId, id: { in: memberIds } },
       select: { id: true, role: true, userId: true },
     }),
-    prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } }),
+    prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true, suspendedAt: true } }),
     findPreferences(organizationId, memberIds),
   ]);
   if (!organization) return [];
+  // Platform admin: a suspended workspace makes no notifications, except the data export's own.
+  if (organization.suspendedAt) {
+    wanted = wanted.filter((i) => i.kind === 'data_export');
+    if (wanted.length === 0) return [];
+  }
   const memberById = new Map(members.map((m) => [m.id, m]));
   const prefsById = new Map<string, NotificationPreferences>(
     members.map((m) => [
