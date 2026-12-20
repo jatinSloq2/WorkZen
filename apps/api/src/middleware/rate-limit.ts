@@ -95,6 +95,13 @@ export function createLimiters(settings: RateLimitSettings) {
       limit: 5,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
+    // Phase 12A-3: "run now" on a recurring task, per person.
+    recurringRunNow: make({
+      name: 'recurring-run-now',
+      windowMs: HOUR,
+      limit: 20,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
   };
 }
 
