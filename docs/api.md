@@ -378,87 +378,48 @@ Events: see the Phase 9 section of decisions.md.
 - `DELETE` same path cancels the waiting reset (404 `NO_PENDING_RESET` if none).
 - `POST /api/v1/two-factor-resets/cancel` `{ token }` is public (rate limited); 400 `INVALID_TOKEN` for an unknown or used token. Tokens and hashes are never returned.
 
-## Phase 12B-3: owner data export
+## Phase 12B-1: issue export (CSV)
 
-All under `/organizations/:orgId/data-exports`, permission `data.export` (owner only).
+`GET /organizations/:orgId/exports/issues` downloads the issues the caller may see. Any member who can read issues (every role, viewers included). At most five an hour per person (`429 RATE_LIMITED` after that). A stranger gets 404.
 
-- `GET /` returns `{ exports, canRequest, blockedReason: 'in_progress' | 'daily_limit' | null, nextRequestAt }` (the 20 most recent). Each export: `{ id, status, requestedById, sizeBytes, startedAt, finishedAt, expiresAt, error, createdAt }`. Status is queued, running, done, failed or expired.
-- `POST /` requests an export (202, `{ export }`). 409 `EXPORT_IN_PROGRESS`, 429 `DATA_EXPORT_LIMIT` (two per rolling 24 hours).
-- `GET /:exportId` returns `{ export }`; 404 for an unknown id or another workspace's export.
-- `POST /:exportId/download` returns `{ url, expiresAt, filename }`, a signed link valid up to 24 hours. 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`. Audited as `data_export.downloaded`.
-- Storage keys are never returned.
+Query: the issue list's filters, with the same meaning: `q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf` (repeated). No `page`, `pageSize`, `sort` or `order`; any other parameter is 422. A `projectId` the caller cannot open is 404. Without `projectId`, issues of archived projects are left out, as in the list. Trashed and merged-away issues are never included.
 
-## Phase 11A: search and the issue filter
+Response: `200 text/csv; charset=utf-8`, an attachment named `issues-<workspace>[-<PROJECT>]-<date>.csv`, streamed, UTF-8 with a byte-order mark, rows ordered by creation time then id, at most 100,000 rows. Headers: `X-Export-Rows`, `X-Export-Total`, `X-Export-Truncated` (`true` when the cap cut the file; the last line of the file then reads `Export truncated: only the first N of M issues are included...`).
 
-### `GET /organizations/:orgId/search`
+Columns, in order: `Key`, `Project` (name), `Type`, `Title`, `Status`, `Priority`, `Assignee`, `Assignee email` (only for owners and admins; absent for everyone else), `Reporter`, `Reviewer`, `Labels` (comma separated), `Parent` (key), `Start date`, `Due date` (both `YYYY-MM-DD`), `Estimate (hours)`, `Created (UTC)`, `Updated (UTC)` (ISO 8601), `Description` (plain text), then one column per custom field that applies to what is exported and that the caller may see, named like the field (a field named like a fixed column is written "Name (custom field)"). A former member shows as an empty name.
 
-Any member may search (`members.view`). Everything returned is limited to what the caller may already see, with the same visibility the lists use, so something hidden is not in a result, a total or any count. A stranger gets 404.
+Every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe so a spreadsheet shows it as text. Each export is logged as `issues.exported` (row count and filters, never the content).
 
-| Parameter | Meaning |
-| --- | --- |
-| `q` | Required, 1 to 100 characters. Words are reduced to letters, digits and underscores, so quotes and operators in the text are ignored. |
-| `kind` | `issues`, `projects`, `people` or `comments`. Left out, every kind returns its first 5 results and its exact total. With a kind, results are paged. |
-| `page`, `pageSize` | Default 20, hard cap 50 (422 above it). |
-| `projectId` | Only this project's issues and comments. Choosing a project includes it even if archived. |
-| `includeArchived` | `1` includes archived projects. |
-| `filter` | An issue filter tree as JSON (see below). Narrows issues and comments. 400 when it is not valid, whatever `kind` is. |
+## Phase 12B-2a: CSV import (upload, map, preview)
 
-Response: `{ query, page, pageSize, jump, issues?, projects?, people?, comments? }`. Each group is `{ total, items }`.
+Mounted at `/organizations/:orgId/projects/:projectId/imports`. Every route needs `import.manage` (owner, admin, and a manager of that project). A project the caller cannot open is 404; one they can open but may not import into is 403. A job id from another project or workspace is 404 `IMPORT_NOT_FOUND`. A draft past its 24 hours is 410 `IMPORT_EXPIRED`. An archived project refuses writes with 409 `PROJECT_ARCHIVED`. Responses are the usual `{ success, data }`.
 
-- `jump`: when `q` is an issue key (`WEB-12`, any case, or a key the issue had before a move) that the caller can open: `{ id, key, title, matchedKey }`. `key` is the current key. A key that does not exist and one the caller may not see both give `null`, and the whole response is otherwise identical.
-- Text that matches is returned as parts, `{ text, match }[]`, never as HTML (`title`, `snippet`, a project or person's `name`).
-- Issues: the issue with the typed key first (`exact: 'key'`), then an identical title (`exact: 'title'`), then titles containing the words, then descriptions. Merged-away issues, trashed issues and issues of archived projects are not listed.
-- Comments: the plain-text body. Deleted comments and comments of merged-away or hidden issues never appear.
-- Projects: key and name, exact match first.
-- People: name, designation, skills. `email` is searchable and returned only to people who may manage members (`members.manage`), and is `null` for everyone else.
-
-Matching: words of three letters or more (not stop words) use the full-text indexes, each word required and matched as a prefix ("logi" finds "login"). Shorter or very common words fall back to a substring match.
-
-### `GET /organizations/:orgId/issues?filter=<json>`
-
-The existing issue list, plus a `filter` parameter. All of the list's own parameters (`q`, `status`, `assignee`, `sort`, `page`, ...) still apply, and the filter tree is applied on top of them and on top of visibility. Without `filter` the request is handled exactly as before.
-
-Filter tree (JSON, at most 4000 characters): a group is `{ "type": "group", "op": "and" | "or", "children": [...] }` and a condition is `{ "type": "condition", "field": "...", "operator": "...", "value": ... }`. Groups nest at most 3 levels (the root counts), with at most 25 conditions and 60 nodes. An empty group asks for nothing.
-
-| Field | Operators (value) |
-| --- | --- |
-| `status`, `type`, `project` | `is_any_of`, `is_none_of` (ids) |
-| `statusCategory` | `is_any_of`, `is_none_of` (`backlog`, `todo`, `in_progress`, `in_review`, `testing`, `done`) |
-| `priority` | `is_any_of`, `is_none_of` (`low`, `medium`, `high`, `urgent`) |
-| `assignee` | `is_any_of`, `is_none_of` (ids or `"me"`), `is_empty` (unassigned), `is_not_empty` |
-| `reporter` | `is_any_of`, `is_none_of` (ids or `"me"`) |
-| `reviewer` | as `assignee` |
-| `labels` | `has_any`, `has_all`, `has_none` (ids), `is_empty` |
-| `parent` | `is_any_of` (issue ids), `is_empty`, `is_not_empty` |
-| `epic` | `is_any_of`, `is_none_of` (epic ids, at any depth) |
-| `dueDate` | `before`, `after` (a day), `between` (`{from,to}`), `today`, `overdue`, `is_empty`, `is_not_empty` |
-| `startDate` | as `dueDate` without `overdue` |
-| `created`, `updated` | `before`, `after`, `between`, `today`, `within_days` (a number of days). Days are in the organization's timezone. |
-| `estimate` | `range` (`{min?, max?}`), `is_empty`, `is_not_empty` |
-| `title` | `contains`, `not_contains` (text) |
-| `text` | `contains` (title or description) |
-| `cf:<fieldId>` | by type: text and link `contains`; number `range`; date `before`, `after`, `between`; single select `is_any_of`, `is_none_of`; multi select `has_any`, `has_all`, `has_none`; checkbox `is` (true or false); person `is_any_of` (ids or `"me"`). All also have `is_empty` and `is_not_empty` except checkbox. |
-
-Days are `YYYY-MM-DD`. Overdue means due before today in the organization's timezone and not in a Done category; it never changes a status. Ids that do not exist match nothing, so a filter cannot be used to probe for hidden items.
-
-Errors: any problem with the filter is `400` with code `INVALID_FILTER`. `errors` has one entry per problem keyed by its place in the tree, for example `filter.children.1.operator`. The messages do not depend on whether an id exists.
-
-## Phase 11B: reports
-
-All under `/organizations/:orgId/reports`. Answers use the usual `{ success, data }` envelope, with `Cache-Control: no-store`. Nothing is cached between people.
-
-| Route | Permission | Answer |
+| Method and path | Body or query | Result |
 | --- | --- | --- |
-| `GET /scopes` | `reports.view` | `{ scopes }`: what the caller may pick (`canOrganization`, `canTeam`, projects, teams) |
-| `GET /organization` | `reports.organization` | `{ report }` for the whole organization |
-| `GET /projects/:projectId` | `reports.view` | `{ report }` for one project (404 if the caller cannot open it) |
-| `GET /teams/:teamId` | `reports.team` | `{ report }` with flow and capacity per day |
-| `GET /mine` | `reports.view` | `{ report }` with only the caller's numbers |
+| `POST /` | the raw file as the body; query `filename` (required, ends in `.csv`, `.tsv` or `.txt`), `delimiter` (`comma`, `semicolon`, `tab`; default detect); `Content-Type` `text/csv` and the other text types | 201 `{ import }` |
+| `GET /:jobId` | | `{ import }` |
+| `PUT /:jobId/mapping` | `{ mapping, options }` | `{ import }`; status `mapped`, the last check is cleared |
+| `POST /:jobId/preset` | `{ preset: 'jira', dateFormat? }` | `{ import, matched, unmatched }`; 422 `PRESET_NOT_MATCHED` when the file has no Summary column |
+| `POST /:jobId/preview` | | `{ import, problems }` (first page of problems); 422 `MAPPING_REQUIRED`; 409 `IMPORT_CHANGED` when the mapping changed meanwhile |
+| `GET /:jobId/problems` | `page` (1 up), `severity` (`all`, `error`, `warning`) | `{ rows, page, pageSize: 200, total, truncated }`; 409 `IMPORT_NOT_CHECKED` before a check |
+| `DELETE /:jobId` | | `{ deleted: true }`; removes the stored file |
 
-Each has a `/export` twin that returns CSV (`Content-Disposition: attachment`, audit `report.exported`, 5 per hour per user). Views are 60 per 5 minutes per user.
+`import` is the job: `id`, `projectId`, `status`, `fileName`, `fileSize`, `delimiter`, `rowCount`, `headers`, `sampleRows` (first 5, cells cut to 200 characters), `fileProblems`, `mapping`, `options`, `preview` (the summary or null), `customFields` (the project's fields), `canCreateLabels`, `createdAt`, `expiresAt`. The summary has `revision`, `checkedAt`, `totalRows`, `emptyRows`, `rowsWithErrors`, `rowsWithWarnings`, `rowsClean`, `canImport`, `counts`, `mappingProblems`, `labelsToCreate`, `statusPlans`, `hierarchy`, `problemsTruncated`, `keptProblemRows`. A problem row is `{ row, title, problems: [{ code, severity, field, column, message }] }`; row 1 is the header.
 
-Query: `from`, `to` (`YYYY-MM-DD`, at most 366 days; default the last 90 days), `groupBy` (`week` or `month`), `filter` (Phase 11A JSON). The organization report also takes `projectId` and `teamId`; "mine" takes `projectId`. Unknown parameters are refused (422), so there is no way to ask for a person.
+Refusals before the body is read: 403 (role or project), 404, 415 `UNSUPPORTED_FILE_TYPE`, 413 `FILE_TOO_LARGE`, 422 `EMPTY_FILE`, 409 `TOO_MANY_IMPORTS`. After: 422 `FILE_UTF16`, `FILE_BINARY`, `FILE_NOT_UTF8`, `FILE_EMPTY`, `FILE_NO_ROWS`, `FILE_TOO_MANY_ROWS`, `FILE_TOO_MANY_COLUMNS`, `FILE_CELL_TOO_LONG`, `FILE_UNTERMINATED_QUOTE`. Limits: 5 MB, 5,000 rows, 60 columns, 10,000 characters per cell. Rate limits per person per hour: 20 uploads, 60 checks.
 
-Errors: bad range or parameters `422`; a bad filter `422 INVALID_FILTER` (the issue list uses 400); a filter on a person in a non-personal report `422 REPORT_FILTER_PERSON`; `memberId` other than your own on "mine" `403 REPORT_OWN_ONLY`; another organization's ids `404`.
+Audit actions: `import.uploaded` and `import.previewed` (counts only, never file content).
 
-A figure over fewer than 5 issues or people comes with its `count` and `suppressed: true`, and null values.
+## Phase 12B-2b: CSV import (confirm, run, report)
+
+All under `/organizations/:orgId/projects/:projectId/imports/:jobId`, all need `import.manage` (and the project rules of 12B-2a). A stranger gets 404.
+
+- `POST /confirm` (20 per person per hour) answers 202 with the job. Only a job in status `previewed`, whose last check has `canImport` and belongs to the current mapping revision, can be confirmed. 409 `IMPORT_NOT_CHECKED`, 409 `IMPORT_CHANGED`, 422 `IMPORT_HAS_ERRORS`, 409 `IMPORT_ALREADY_CONFIRMED` (also the answer to the loser of two simultaneous confirmations), 409 `PROJECT_ARCHIVED`, 410 `IMPORT_EXPIRED`.
+- `GET /progress` returns `{ import }`; `import.run` holds `status`, `totalRows`, `processed`, `created`, `skipped`, `failed`, `warned`, `failureReason`, `cancelRequested`, `reportAvailable`, `expired` and up to 20 `recent` rows that failed, were skipped or carry a warning. `GET /` returns the same `run`.
+- `POST /cancel`: a queued job is canceled at once; a running one stops after its current row and keeps what it created. 409 `IMPORT_FINISHED` when it already ended.
+- `GET /report` returns `{ url, expiresAt, filename }`, a signed link valid for 5 minutes. 409 `IMPORT_NOT_FINISHED`, 404 `IMPORT_NO_REPORT` (nothing to report), 410 `IMPORT_REPORT_EXPIRED` (removed 7 days after the end).
+- The draft endpoints (mapping, preset, preview, problems) answer 409 `IMPORT_ALREADY_CONFIRMED` for a confirmed job.
+
+Job statuses: `uploaded`, `mapped`, `previewed`, `expired`, then `queued`, `running`, `completed`, `completed_with_errors`, `failed`, `canceled`.
+
+Audit actions: `import.started`, `import.completed`, `import.canceled`, `import.failed`, `import.report_downloaded` (counts and ids only, never content). Notification kind `import` (outbox type `import.finished`) goes to the person who confirmed.

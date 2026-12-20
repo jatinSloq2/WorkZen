@@ -23,6 +23,8 @@ export const NOTIFICATION_KINDS = [
   'time_off_decided',
   'timer_autostopped',
   'data_export',
+  // Phase 12B-2b
+  'import',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -38,6 +40,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   time_off_decided: 'Time off decisions',
   timer_autostopped: 'Timer stopped automatically',
   data_export: 'Data export',
+  import: 'CSV import',
 };
 
 export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
@@ -52,6 +55,7 @@ export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
   time_off_decided: 'Your time off request is approved or rejected.',
   timer_autostopped: 'A timer you left running was stopped for you.',
   data_export: 'A workspace data export you asked for could not be built.',
+  import: 'A CSV import you started has finished, failed or was canceled.',
 };
 
 export const NOTIFICATION_CHANNELS = ['inApp', 'email'] as const;
@@ -79,6 +83,7 @@ export const DEFAULT_CHANNELS: Record<NotificationKind, ChannelPrefs> = {
   time_off_decided: { inApp: true, email: true },
   timer_autostopped: { inApp: true, email: false },
   data_export: { inApp: true, email: true },
+  import: { inApp: true, email: false },
 };
 
 export const DIGEST_CHOICES = ['off', 'daily', 'weekly'] as const;
@@ -374,6 +379,14 @@ export function summarizeNotification(
       return 'Your timer was stopped automatically';
     case 'data_export':
       return 'Your data export failed. You can try again from Data export in settings';
+    case 'import':
+      return d.event === 'failed'
+        ? 'Your CSV import stopped because of a problem'
+        : d.event === 'canceled'
+          ? 'Your CSV import was canceled'
+          : d.event === 'completed_with_errors'
+            ? 'Your CSV import finished, and some rows need a look'
+            : 'Your CSV import finished';
   }
 }
 

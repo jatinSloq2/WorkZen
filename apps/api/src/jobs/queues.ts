@@ -1,5 +1,5 @@
 import { Queue } from 'bullmq';
-import { DATA_EXPORT_QUEUE, NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
+import { DATA_EXPORT_QUEUE, IMPORT_RUN_QUEUE, NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
 import { createRedis, getRedis } from '../lib/redis';
 
 export const QUEUE_NAMES = {
@@ -103,5 +103,23 @@ export async function enqueueDataExport(exportId: string): Promise<void> {
     'build',
     { exportId },
     { jobId: exportId, attempts: 1, removeOnComplete: 100, removeOnFail: 100 },
+  );
+}
+
+// ---------- Phase 12B-2b: CSV import run ----------
+
+let importRunQueue: Queue<{ importJobId: string }> | undefined;
+
+/**
+ * Hands one confirmed import to the worker (jobs/csv-import-run.ts, its own queue). The job id is
+ * the import id, so queueing it twice (the API after the commit, then the sweep) is one job. No
+ * retries: the run saves its own progress and a stale or queued job is picked up by the sweep.
+ */
+export async function enqueueImportRun(importJobId: string): Promise<void> {
+  importRunQueue ??= new Queue(IMPORT_RUN_QUEUE, { connection: createRedis() });
+  await importRunQueue.add(
+    'run',
+    { importJobId },
+    { jobId: importJobId, attempts: 1, removeOnComplete: 100, removeOnFail: 100 },
   );
 }

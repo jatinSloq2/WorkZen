@@ -23,6 +23,7 @@ import { csvImportApi } from './api';
 import { fromJob, toMapping, SINGLE_FIELDS, type FormState } from './form';
 import { MappingForm } from './mapping-form';
 import { PreviewResults } from './preview-results';
+import { ConfirmStep, RunPanel } from './run-panel';
 
 const message = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
 
@@ -101,6 +102,8 @@ export function ImportScreen() {
             )
           }
         />
+      ) : job.data.run ? (
+        <RunPanel key={job.data.id} job={job.data} projectId={projectId} onChange={setJob} />
       ) : (
         <Draft key={`${job.data.id}:${JSON.stringify([job.data.mapping, job.data.options])}`} job={job.data} projectId={projectId} setJob={setJob} onDeleted={() => goTo(null)} />
       )}
@@ -281,12 +284,7 @@ function Draft({
 
       <PreviewResults job={job} />
 
-      <div className="space-y-1 rounded-card border border-dashed border-border p-4">
-        <Button disabled aria-describedby="import-next">Import</Button>
-        <p id="import-next" className="text-xs text-subtle">
-          Importing arrives in the next update. For now you can check a file as often as you like; nothing is created.
-        </p>
-      </div>
+      <ConfirmStep job={job} projectId={projectId} onStarted={setJob} />
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { startAuditRetentionJob } from './audit-retention';
 import { startTwoFactorResetJob } from './two-factor-resets';
 import { autoStopTimers } from './timers';
 import { startCsvImportPurgeJob } from './csv-import-purge';
+import { startCsvImportRunJob } from './csv-import-run';
 
 const transport = nodemailer.createTransport({
   host: env.SMTP_HOST,
@@ -148,6 +149,7 @@ async function main() {
   await startAuditRetentionJob(); // Phase 13A, own file and queue
   await startTwoFactorResetJob(); // Phase 13B, own file and queue
   await startCsvImportPurgeJob(); // Phase 12B-2a, own file and queue
+  await startCsvImportRunJob(); // Phase 12B-2b, own file and queues (run, results purge)
 
   logger.info('Worker started');
 

@@ -159,30 +159,18 @@ Deciding a review uses `work.approve` plus the rules in decisions.md (nobody app
 
 Both also check the target: nobody acts on themselves, an admin cannot act on an admin or the owner, only the owner can offboard an admin, and the owner cannot be offboarded. Another workspace's member is a `404`.
 
-## Phase 12B-3 permissions
+## Phase 12B-1 permissions
+
+No new permission. `GET /organizations/:orgId/exports/issues` needs `members.view`, the same permission as reading the issue list, so every role may export what it can see (viewers included). What a person sees is decided per row by the issue visibility rule, never by the route. The "Assignee email" column follows `members.manage` (owner and admin), as emails do everywhere else. The route is rate limited to five exports an hour per person.
+
+## Phase 12B-2a permissions
 
 | Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
 | --- | --- | --- | --- | --- | --- | --- |
-| `data.export` | all | - | - | - | - | - |
+| `import.manage` | all | all | own | - | - | - |
 
-Owner only. Requesting, listing, reading and downloading an export all use it. Another workspace's exports return 404.
+`own` for a manager means projects they own or manage (the service checks it the way it checks `projects.manage`). The permission covers uploading a CSV, saving the mapping, checking the file and deleting a draft. A project the person cannot open is 404, not 403. Only owners and admins (`members.manage`) are told, in the check, whether an email belongs to the workspace; a manager gets one general message. Creating labels during the later import needs `labels.manage` as well, and the check reports when the person lacks it.
 
-## Phase 11A: search and filters
+## Phase 12B-2b permissions
 
-No new permission. Search and the filtered issue list need only `members.view`, and return only what the caller may already see: private-project issues and comments never appear for people outside the project, trashed issues, merged-away issues, deleted comments and (unless chosen) archived projects are left out, and totals are counted with the same rules, so a hidden item is never counted.
-
-| What | Who |
-| --- | --- |
-| Search issues, projects, comments, people (name, designation, skills) | every member, including viewers |
-| Search people by email, and see an email in a result | those with `members.manage` (owner, admin), as in the people list |
-| Use a filter on the issue list or in search | every member; it can only narrow what they see |
-
-## Phase 11B permissions
-
-| Permission | Owner | Admin | Manager | Team lead | Employee | Viewer |
-| --- | --- | --- | --- | --- | --- | --- |
-| `reports.view` (existing) | all | all | project | team | own | shared |
-| `reports.organization` | all | all | all | - | - | - |
-| `reports.team` | all | all | all | team | - | - |
-
-`reports.view` gives the project report (only projects the person can open) and "mine". Every report counts only issues the person may already open. "Mine" returns only the caller's own numbers for everyone, including owners; no one can ask for another person's report.
+No new permission. Confirm, progress, cancel and the report all need `import.manage` (owner and admin everywhere, a manager in projects they own or manage). The run acts as the person who confirmed: before every batch the worker checks again that they are still a member, still hold `import.manage` for the project, and can still open it; otherwise the job stops as `failed` with that reason. Issues, labels and notifications are written under the same rules as a normal create.
