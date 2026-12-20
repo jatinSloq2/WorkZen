@@ -228,3 +228,7 @@ No tables, columns or migrations. The export reads `issues` (and their type, sta
 ## Phase 12B-2a: CSV import drafts
 
 Migration `20271301000000_import_jobs` adds `import_jobs` (created with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`): `id`, `organization_id`, `project_id`, `created_by_id` (FK organization_members, SET NULL; the tenant is checked in code), `status` (`VARCHAR(24)`, plain string, default `uploaded`; values this phase uses: `uploaded`, `mapped`, `previewed`, `expired`), `revision` (int, starts at 1, rises with every saved mapping), `original_file_name`, `storage_key` (null once purged), `file_size`, `delimiter`, `row_count`, `column_headers`, `sample_rows`, `file_problems` (Json), `mapping`, `options`, `preview_summary`, `preview_problems` (Json, null until used), `previewed_at`, `created_at`, `updated_at`, `expires_at`. Composite FK `(organization_id, project_id)` to `projects` with CASCADE; `UNIQUE(organization_id, id)`; indexes on `(organization_id, project_id, status)`, `(status, expires_at)`, `created_by_id` and `storage_key`. The file itself is in private object storage under `orgs/<organization_id>/imports/<id>`. Nothing in this phase writes to `issues`, `labels`, `organization_members` or the custom-field tables.
+
+## Phase 12B-4: issue export filter
+
+No tables, columns or migrations. The export now builds its where clause with the 11A filter compiler; the queries and the keyset order are the ones from 12B-1.
