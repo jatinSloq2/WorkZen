@@ -720,3 +720,156 @@ No migration. No new package or env var.
 ### Not checked
 
 Type check, lint and the tests could not be run here (no dependencies installed, installs not allowed). Only a syntax check of the `.ts` files was run.
+
+## Phase 12B-1: CSV export of issues
+
+### What was built
+
+- `GET /organizations/:orgId/exports/issues` streams the issues the caller may see as one CSV file, for the whole workspace or one project (`projectId`). No migration, no new table, no new package, no new environment variable.
+- New module `modules/issue-export` (routes, controller, service, repository). The CSV writer is the audit export's `lib/csv.ts` (`csvRow` and `csvCell`); no second writer. The streaming pattern (headers first, batches, backpressure, destroy on failure) follows `audit.export.ts`.
+- Web: a new component `features/issues/export-csv-button.tsx`, mounted with one added line (plus its import) in `issues/issues-screen.tsx` and in the Issues tab of `projects/[projectId]/project-screen.tsx`.
+
+### Choices
+
+- **Path.** `/exports/issues`, not `/issues/export`: the issues router has `/:issueRef`, which would take "export" for an issue reference, and the new route block has to be appended at the end of the organization routes.
+- **Parameters.** `issueExportQuerySchema` is `issueListQuerySchema.pick(...).strict()`: the list's own filters (`q`, `projectId`, `statusId`, `category`, `typeId`, `priority`, `assignee`, `reporter`, `labelId`, `state`, `overdue`, `topLevel`, `parentId`, `epicId`, `cf`) with the same meaning, and no paging or sorting. Strict means a parameter the export does not apply (for example one added to the list later) answers 422 instead of being silently ignored, so a file is never wider than the filter the person set.
+- **The where clause is duplicated, on purpose.** The list builds its filter inline in `issues.service.list`, which another branch is changing and this change must not edit. `issue-export.service.ts` (`whereFor`) repeats it using the shared pieces: `visibleTo` (so a private project's issues never leak), `mergedIntoId: null`, archived projects only when asked for by id, `customFields.filtersFor`, `parseIssueKey`. **When the 11A branch lands, replace `whereFor` with the list's builder (extract it from `issues.service.list`) and widen the pick.** A test pins today's behaviour.
+- **Order and batches.** `(created_at, id)` ascending, keyset paging in batches of 1,000. `created_at` never changes, so an edit during the export cannot move a row across a batch boundary (no row dropped or repeated), and ties are broken by id. A row created after the export began is left out (`created_at <= start`), so the count taken first stays exact. Rows trashed, merged or moved mid-export simply drop out of later batches.
+- **Cap.** 100,000 rows (`ISSUE_EXPORT_MAX_ROWS`, lowerable in tests through `exportLimits`). When more match, headers `X-Export-Truncated: true`, `X-Export-Rows`, `X-Export-Total`, and a last line in the file (`Export truncated: only the first N of M issues are included...`), like the audit export. A UTF-8 byte-order mark starts the file.
+- **Failures.** Everything that can fail on input (unknown or private project, bad custom-field filter) is checked before the first byte, so it is an ordinary error response; the audit entry is written only after that. A failure after the headers destroys the connection, so a half file never looks complete.
+- **Visibility.** Same as the list: not deleted, project visible to the caller. A `projectId` the caller cannot open is 404, like a project that does not exist. Viewers have `members.view` and so may export what they see; there is no new permission.
+- **Emails.** The "Assignee email" column exists only for people who may manage members (`members.manage`: owner and admin). For everyone else the column is absent (not empty), and reporter and reviewer are names only for everyone.
+- **Custom fields.** One column per live field that applies to what is exported, named like the field, taken from `customFields.list` / `listForProject` (so a field that applies only to private projects the caller cannot open gets no column, and its name is not in the file). A field named like a fixed column becomes "Name (custom field)". Values are the same labels the list shows (option labels, person names, Yes/No, ISO dates).
+- **Description** is plain text. It is a text column today; if it ever holds a rich-text document it is flattened with `plainText`. Long descriptions are written in full (a spreadsheet may cut a cell at 32,767 characters; losing data silently in an export meant for leaving seemed worse).
+- **Formula safety.** Every cell, header cells included, goes through `csvCell`: a cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe. Side effect: a text that starts with `-` shows with the apostrophe. Estimate hours are never negative.
+- **Rate limit.** `issueExport`, 5 an hour per person (`middleware/rate-limit.ts`), after validation and the permission check.
+- **Audit.** `issues.exported` with `rows`, `total`, `truncated` and `filters` (the parameters that were set); never titles or other content. Written before streaming starts, like the audit export.
+- **The web button exports the full set** (the workspace, or the project on a project page). The list's filters live inside `IssueList` state, which is the area another agent is editing, so they are not sent; the button says "List filters are not applied". The API accepts the filters, so a later change can pass them.
+
+### Known gaps
+
+- Type check, lint and the tests were not run when this was written (no dependencies installed in the build environment).
+- A very large export holds one batch (1,000 rows plus their custom-field values) in memory at a time, not the whole file; its rate and the database load were not measured.
+- Custom-field columns for the whole workspace include fields of archived projects.
+- No scheduled or emailed export; it is a direct download.
+
+### Merge-conflict risks
+
+- `apps/api/src/modules/organizations/organizations.routes.ts`: one import and one `org.use('/exports/issues', ...)` block at the end.
+- `apps/api/src/middleware/rate-limit.ts`: one limiter at the end of the list.
+- `packages/shared/src/index.ts` and `organizations.ts` (`ACTIVITY_ACTIONS`): appended lines.
+- `apps/web/.../issues/issues-screen.tsx` and `.../projects/[projectId]/project-screen.tsx`: one import and one `<ExportCsvButton />` line each.
+- Phase 11A: `issueListQuerySchema` and the list filter. See "The where clause is duplicated" above; if the schema stops being a plain object, `issueExportQuerySchema.pick` must be rewritten.
+
+
+## Phase 12B-2a: CSV import, first half (upload, map, preview)
+
+Migration `20271301000000_import_jobs`. Nothing in this phase creates an issue, label, member or custom field. The second half (confirm and run) builds on the tables and on `validateImport`.
+
+### What it is
+
+A person who may import into a project (permission `import.manage`: owner and admin everywhere, a manager only in projects they own or manage) uploads a CSV file. The file goes to private storage under `orgs/<organizationId>/imports/<jobId>` (ids only, never the file name). The server reads it, keeps a small description of it on an `import_jobs` row, and the person maps columns to fields and runs a dry run (the "check"). The check validates every row and saves only a summary and a list of problem rows on the job.
+
+### The table the next job builds on
+
+`import_jobs`: `id`, `organization_id`, `project_id`, `created_by_id` (SET NULL), `status`, `revision`, `original_file_name`, `storage_key` (null once purged), `file_size`, `delimiter` (`comma`, `semicolon`, `tab`), `row_count`, `column_headers` (Json, array of strings), `sample_rows` (Json, first 5 rows, cells cut to 200 characters), `file_problems` (Json), `mapping` (Json), `options` (Json), `preview_summary` (Json), `preview_problems` (Json), `previewed_at`, `created_at`, `updated_at`, `expires_at`. The composite foreign key `(organization_id, project_id)` to `projects` cascades; `UNIQUE(organization_id, id)`. Columns beyond the list in the task: `revision`, `sample_rows`, `file_problems`, `preview_problems`.
+
+- **Status is a plain string** (`VARCHAR(24)`), not a database enum, so the next job adds statuses with no migration that rewrites the table. This job uses `uploaded`, `mapped`, `previewed`, `expired` (`IMPORT_STATUSES` in `packages/shared/src/csv-import.ts`). `OPEN_STATUSES` in `csv-import.repository.ts` (`uploaded`, `mapped`, `previewed`) is the list of drafts that may still be changed, checked, deleted or purged. A new status the next job adds is outside that list, so none of this phase's updates, deletes or the purge touch it. The next job should move a draft into its first new status with a conditional update (`WHERE status = 'previewed' AND revision = ?`).
+- **`revision`** starts at 1 and rises with every saved mapping (saving also clears the last check). A check only saves its result if the revision it started with is still current (`savePreview` is a conditional `updateMany`), so a check that lost a race with a new mapping saves nothing and the request answers 409 `IMPORT_CHANGED`. Two checks at once on the same revision write the same complete summary; a JSON column is written in one statement, so it is never half written. `preview_summary.revision` says which mapping it belongs to; confirm must refuse when it differs from `import_jobs.revision`.
+- **Mapping** (`importMappingSchema`): fields are column numbers (0 is the first column), not header names, because headers can repeat (Jira repeats Labels) or be empty. `labels` is a list of columns. Custom fields are `{ name, column }` by field NAME, so a renamed or deleted field shows up as a problem. One column cannot feed two fields.
+- **Options** (`importOptionsSchema`): `dateFormat` (`iso`, `dmy`, `mdy`, `ymd`, `dmon`), `labelSeparator`, `estimateUnit`, `createMissingLabels`, `existingParents`, `valueMaps` (the file's text to a type, status or priority name), `preset`.
+- **Expiry**: `expires_at` is 24 hours after upload. A draft past it is refused with 410 `IMPORT_EXPIRED` even before the job has run. The job (`jobs/csv-import-purge.ts`, queue `csv-import-purge`, every 15 minutes) removes the stored file FIRST, then marks the row `expired` (clears `storage_key`, `sample_rows`, `file_problems`, the summary and the problems), then deletes expired rows older than 7 days. Removing a missing object is not an error and the status guard makes a second run a no-op.
+- The next job must set `expires_at` itself when it confirms (a confirmed job must not be purged); the purge only looks at the open statuses.
+
+### Files and limits
+
+- Upload is `POST` with the raw file as the body (like attachments). `Content-Type` must be one of `text/csv`, `text/plain`, `text/tab-separated-values`, `application/csv`, `application/vnd.ms-excel`; the `filename` query parameter must end in `.csv`, `.tsv` or `.txt`; a declared `Content-Length` over 5 MB or equal to 0 is refused. All of that, and the permission and project checks, run BEFORE the body is read (middleware order in `csv-import.routes.ts`). The raw parser's own 5 MB limit covers a body with no length or a wrong one. The content type and the name are only claims; the bytes are judged afterwards.
+- 5 MB, 5,000 data rows, 60 columns, 10,000 characters per cell. A person may keep 10 open drafts (409 `TOO_MANY_IMPORTS`).
+- A refused file stores nothing: the bytes are judged and parsed BEFORE the object is put in storage, and a failed insert removes the object.
+- Refusals (422 unless noted): `EMPTY_FILE`, `FILE_TOO_LARGE` (413), `FILE_UTF16`, `FILE_BINARY` (zip/xlsx, pdf, images and other signatures, any NUL byte, more than 0.1 percent other control bytes), `FILE_NOT_UTF8`, `FILE_EMPTY` (no header), `FILE_NO_ROWS`, `FILE_TOO_MANY_ROWS`, `FILE_TOO_MANY_COLUMNS`, `FILE_CELL_TOO_LONG`, `FILE_UNTERMINATED_QUOTE`, `UNSUPPORTED_FILE_TYPE` (415).
+
+### The parser
+
+Written for this job, no new package: `packages/shared/src/csv-parser.ts` is a character state machine over strings (no regular expressions at all, so none can run forever). The API decodes UTF-8 in 64 KB pieces (`apps/api/src/lib/csv-file.ts`, fatal decoding, so invalid UTF-8 is refused) and feeds them in. It emits one row at a time and stops the moment a limit is crossed. A 5 MB file is the most that is ever held; the upload keeps no rows (only the count and 5 sample rows), the check keeps the rows of one file (bounded by 5 MB).
+
+A UTF-8 byte order mark is skipped. The delimiter is detected from the first lines outside quotes, or taken from the optional `delimiter` query parameter. LF, CRLF and a lone CR end a row; a line break inside quotes is kept (CRLF becomes LF); empty lines are skipped. A row with a different number of values than the header is reported, with its row number, as a file problem at upload and as an ERROR on that row at the check (its other columns are not trusted and not checked). A quote in the middle of an unquoted value, or text after a closing quote, is reported (once per row) and read literally. An empty header and a repeated header are reported as notes and are fine: columns are mapped by position.
+
+Row numbers are as a spreadsheet shows them: the header is row 1, the first record is row 2. A row with a line break inside a cell is still one row.
+
+### The check (dry run)
+
+`validateImport` in `packages/shared/src/csv-import-validate.ts` is a pure function: rows, mapping, options and `ImportRefs` in; per-row results, problems and a summary out. The API gathers `ImportRefs` in a fixed number of queries however many rows there are (`csv-import.references.ts`): types, default-workflow statuses and transitions, the project's custom fields, members by email (chunks of 500), labels by name (chunks of 500), and existing parent issues. Every query carries `organization_id`, existing parents also the caller's issue visibility. It does not call the issue create service and writes nothing but the summary and the problem list on the job row, plus one audit row.
+
+Result storage: `preview_summary` holds the counts (always exact). `preview_problems` holds at most 2,000 problem rows (all rows with errors first, then rows with only warnings, sorted by row number), at most 10 problems per row, `problemsTruncated` says when rows were left out. The problems endpoint pages 200 rows at a time and can filter errors or warnings.
+
+Problems that belong to the mapping and not to one row (a custom field name that does not exist, a required custom field with no column, a column beyond the file's width, too many labels to create, `createMissingLabels` without permission) are listed once in `mappingProblems`, not once per row. A required custom field that IS mapped is checked per row.
+
+Every message is written for the person: `Assignee "x" is not a member of this workspace`, `The title has 201 characters; the most allowed is 200`, `Parent id "99" does not exist in the file`, and so on (the exact texts are in `csv-import-validate.ts` and its tests).
+
+Who sees whose email: an owner or admin (`members.manage`) gets specific messages (not a member, read-only, cannot see the private project). A manager gets one general message (`cannot be matched to a person who can work on this project`) for all three, so a check never confirms to a manager whether an email belongs to the workspace.
+
+### Rules the import job must repeat
+
+The import job must run `validateImport` again on the stored file with fresh `ImportRefs` immediately before creating anything, create nothing if there is any error or mapping error (`summary.canImport`), and apply these rules, which are the issue create rules as the preview reads them:
+
+- Title 2 to 200 characters, one line, no control characters. Description at most 10,000 characters, no control characters, stored as plain text (the import job converts it to the rich-text format; the preview only checks it and never stores HTML).
+- Type: the file's value (after `valueMaps.type`) by name, ignoring case and accents; empty means the first type by position. An epic cannot have a parent.
+- Priority: `low`, `medium`, `high`, `urgent` (aliases such as Highest and Blocker in `PRIORITY_ALIASES`); empty means medium.
+- Status: an issue is created only in Backlog or To Do. Any other status needs single valid transitions from To Do (`planStatus`, shortest path over `resolveMoves`, moves that need a reason are never used). With `reviewRequired`, Done needs an approval, so the issue stops one step earlier (`landsIn`). The preview reports this as a warning and the next job must not write a status the workflow would refuse. A parent that would be Done while a child is not is a warning (`STATUS_OPEN_CHILDREN`) unless the project allows Done with open children.
+- Assignee and reporter: by email, must be a member of this workspace, their role must be able to create issues (`issues.create`), and they must be able to open the project. An empty reporter means the importer.
+- Dates: in the chosen format; due date not before start date. Estimate: 0 to 1,000 hours, two decimals (minutes and seconds are converted and rounded to two decimals).
+- Labels: at most 10 per issue, 40 characters each, matched by name ignoring case. Unknown labels are skipped with a warning unless `createMissingLabels` is on AND the importer has `labels.manage`; the workspace holds at most 200 labels.
+- Custom fields: matched by name among the fields that apply to the project; values are checked by `parseCustomFieldValue`; a required field needs a value.
+- Hierarchy: parents inside the file by row id, or an existing issue by key when `existingParents` is on (same project only). At most 3 levels, at most 50 children per parent (existing children count), no loops, rows are created parents first.
+
+### Choices made
+
+- Jira preset: Summary, Description, Issue Type, Status, Priority, Assignee, Reporter, Created (used as start date when there is no Start date column), Due Date, every Labels column, Original Estimate (seconds), Issue id as row id and Parent id as parent (when the column is called Parent, Issue key is the row id). Date format `dmon` (`31/Mar/25`), labels separated by a space. Jira's Story becomes Feature, Sub-task becomes Task, Open becomes Backlog, Closed and Resolved become Done, and so on (`valueMaps` in `csv-import-presets.ts`). Jira exports the assignee's display name unless the site exports emails, and a name is reported as "not an email address".
+- `existingParents` is off by default: a key from another tool can by chance be the key of an unrelated issue here.
+- Value maps have no editor in the web screen yet; presets fill them.
+- The estimate unit applies to the mapped column only; a date in a custom field uses the same date format.
+- Audit: `import.uploaded` and `import.previewed`, metadata is counts only. Deleting a draft and the purge are not audited (nothing was created).
+- Rate limits: 20 uploads and 60 checks per person per hour.
+- The storage helper had no way to read an object back. `ObjectStorage.get(key, maxBytes)` was added (a hard ceiling, refused while reading), and the fake storage in tests got the same method.
+
+### What was not checked
+
+- This was written without installed dependencies. See the final report for exactly what was type checked and run.
+- The S3 `get` was not run against a real bucket.
+- The web screen was not opened in a browser.
+
+### Merge-conflict risks
+
+- `organizations.routes.ts`: one import and one `org.use('/projects/:projectId/imports', ...)` block at the end. It is mounted after `/projects`; the projects router has no route under `/:projectId/imports`.
+- `jobs/worker.ts`: one import and one registration line at the end of the job list.
+- `rate-limit.ts` (two limiters at the end), `organizations.ts` (`ACTIVITY_ACTIONS`, two lines), `audit.service.ts` (`'import_job'` in the resource union), `permissions.ts` and its test (one entry each), `packages/shared/src/index.ts` (one block), `schema.prisma` (one model at the end and one relation line in `Project` and in `OrganizationMember`), `lib/storage.ts` (`get`), `tests/fake-storage.ts` (`get`).
+- `projects/[projectId]/project-screen.tsx`: one link next to `<ExportCsvButton />`.
+
+## Phase 12B-2b: CSV import, second half (confirm, run, resume, report)
+
+Migration `20271901000000_import_run` (newest on main was `20271801000000_project_templates`).
+
+### How it works
+
+- **Statuses** (append-only in `IMPORT_STATUSES`): `queued`, `running`, `completed`, `completed_with_errors`, `failed`, `canceled`. A confirmed job is outside `OPEN_STATUSES`, so the 12B-2a draft purge never touches it; `loadJob` refuses draft endpoints for it (409 `IMPORT_ALREADY_CONFIRMED`) and does not apply the 24 hour draft expiry to it.
+- **Confirm** is one conditional `UPDATE ... WHERE status='previewed' AND revision=? AND expires_at>now AND preview_summary IS NOT NULL` (`confirmJob`). The loser of two simultaneous confirmations matches no row and gets 409. The service also checks the check's `revision` and `canImport` first for clear messages. `confirmed_by_id` records who confirmed; the run acts as them.
+- **Worker** (`csv-import.run.ts`, registered by `jobs/csv-import-run.ts`): `runImport` claims with a conditional update (`queued`, or `running` with a heartbeat older than 10 minutes, compare-and-set on `claim_token`). It reads and parses the stored file with no transaction open, seeds one `import_rows` row per file row, then loops in batches of 250: guard (project exists and is not archived, importer is a member, still has `import.manage`, can open the project), fresh `gatherRefs`, `validateImport`, rows in order parents first, one transaction per row, one progress write per batch (exact counts read back with `groupBy`). A cancel request, a lost claim and the heartbeat are checked between rows.
+- **Preview rules are not copied.** The import runs the SAME pure function `validateImport` (`packages/shared`) with fresh `ImportRefs` from the same `gatherRefs`, so every preview rule is checked again by the same code. Nothing was moved to a new shared module. Row errors found at run time fail that row only; mapping-level errors (a field was deleted, a required field has no column) fail the job before more rows are written.
+- **Row transaction**: take the row lock with `UPDATE import_rows ... WHERE state='pending'` (0 rows = someone else did it, roll back), `createIssueWithin`, set the file's reporter, save the row as `created` with the issue id. A row with an issue id is never created again. `createIssueWithin` was not edited.
+- **Reporter**: `createIssueWithin` makes `actor.memberId` the reporter and also the actor of the assignment event. The importer is the actor (history, audit, event), and the file's reporter is applied with one `UPDATE issues SET reporter_id` in the same transaction. Follow-up for the next person: give `createIssueWithin` an optional `reporterId`.
+- **Labels**: `ensureLabel` looks up by name (case and accent insensitive, as the column collation), and only if the option is on and the importer has `labels.manage` calls `labels.service.create` (limit and audit as ever). A cache makes it once per job.
+- **Description**: issue descriptions in this repo are a plain `TEXT` column (rich text exists only for comments), so the import stores plain text exactly as a normal create does. It does not store a rich-text document: that would show as JSON. It never stores HTML as markup; the screen renders it as text.
+- **Status walking**: the issue is created in the plan's starting status (`planStatus`, the preview's own function). The remaining steps are saved on the row (`walk_remaining`) and walked after the commit with `loadForEdit` and `applyTransition`, one step at a time, popping each step. A refused step keeps the issue where it is and adds a warning. A crash between creation and walking is finished on resume.
+- **Resume**: a `running` job whose heartbeat is older than 10 minutes is claimed by another worker (`claimStale`). It skips rows that are not `pending`, finishes any `walk_remaining`, and continues. The sweep (every minute) queues stuck jobs again. A worker that lost its claim stops at the next row.
+- **Report**: built from `import_rows` and the file with `csvRow` (formula safe, as in 12B-1), stored at `orgs/<org>/import-reports/<job id>`, served through a 5 minute signed link. `purgeImportResults` (hourly, same file as the run job) removes the upload and the report 7 days after the end, clears row details that may quote the file and sets `purged_at`. Idempotent.
+- **Notification**: new kind `import` (appended at the end of `NOTIFICATION_KINDS`, with its label, hint, default channels and summary), outbox type `import.finished`, one handler line in `notifications.handlers.ts`.
+
+### The preview allows, the import refuses
+
+- A file whose mapping, people, labels, fields or statuses changed after the check: the changed rows fail (or the job fails if the mapping no longer fits).
+- A project archived, an importer who lost `import.manage`, membership or sight of the project: the job fails.
+- The preview does not check the child limit of an existing parent against children this import created; the run subtracts those so they are not counted twice.
+
+### Not checked
+
+Written without installed dependencies: type check, lint, migrations and tests were not run. The web screen was not opened in a browser.
