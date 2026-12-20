@@ -221,29 +221,10 @@ All tables carry `organization_id` and composite keys to their issue; optional p
 
 Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.
 
-## Phase 12B-3: data exports
+## Phase 12B-1: issue export
 
-Migration `20271401000000_data_exports` adds `data_exports`: `id`, `organization_id` (FK organizations, CASCADE), `requested_by_id` (single-column FK organization_members, SET NULL), `status` (queued, running, done, failed, expired), `active_organization_id` (nullable, UNIQUE: set while queued or running, so only one export is active per workspace), `storage_key`, `size_bytes` (BIGINT), `started_at`, `finished_at`, `expires_at`, `error` (VARCHAR 500), `created_at`, `updated_at`. Also UNIQUE `(organization_id, id)` and indexes on `(organization_id, created_at)`, `(status, created_at)`, `(status, expires_at)` and `requested_by_id`.
+No tables, columns or migrations. The export reads `issues` (and their type, status, people, labels, parent and custom field values) in keyset batches ordered by `(created_at, id)`, which the primary key and the existing `organization_id` indexes serve. `issues.exported` entries go into `activity_logs`.
 
-## Phase 11A: search and filter indexes
+## Phase 12B-2a: CSV import drafts
 
-No table was added. Migration `20270601000000_search_indexes` adds:
-
-- FULLTEXT: `issues(title)`, `issues(description)`, `comments(body_text)`. Used by the search's `search` filter (`MATCH ... AGAINST` in boolean mode). Adding the first FULLTEXT index to an InnoDB table rebuilds it and blocks writes while it runs.
-- `issues(organization_id, updated_at)`: the default sort and the "updated" filter.
-- `issues(organization_id, created_at)`: the "created" filter and sort.
-- `issues(organization_id, type_id)`: the issue type filter.
-- `custom_field_values(field_id, number_value)` and `custom_field_values(field_id, date_value)`: custom number and date filters.
-
-Existing indexes already serve the other filter paths: `(organization_id, assignee_id, status_id)`, `(organization_id, project_id, status_id)`, `(organization_id, due_date)`, `(organization_id, parent_id)`, reporter, reviewer, `(organization_id, deleted_at)`, `(organization_id, merged_into_id)`, and the label and custom option link tables.
-
-## Phase 12A-2: project templates
-
-Migration `20271801000000_project_templates` adds four tables, all `utf8mb4_unicode_ci`, all with `organization_id`:
-
-- `project_templates` (unique `(organization_id, id)`; unique `(organization_id, name, live_slot)` where `live_slot` is 1 while live and NULL once soft deleted, so names are unique among live templates and can be reused after a delete; index `(organization_id, deleted_at, name)`; `created_by_id` references `organization_members(id)` ON DELETE SET NULL).
-- `project_template_milestones` (composite FK to the template, CASCADE; `due_offset_days` null means no due date).
-- `project_template_fields` (PK `(template_id, field_id)`; composite FKs to the template and to `custom_field_definitions(organization_id, id)`, both CASCADE).
-- `project_template_issue_templates` (PK `(template_id, issue_template_id)`; composite FKs to the template and to `issue_templates(organization_id, id)`, both CASCADE; `position`).
-
-A link to another workspace's field or issue template is refused by the composite foreign key. `prisma/schema.prisma` holds the four models; `Organization`, `OrganizationMember`, `CustomFieldDefinition` and `IssueTemplate` each get one back-relation line.
+Migration `20271301000000_import_jobs` adds `import_jobs` (created with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`): `id`, `organization_id`, `project_id`, `created_by_id` (FK organization_members, SET NULL; the tenant is checked in code), `status` (`VARCHAR(24)`, plain string, default `uploaded`; values this phase uses: `uploaded`, `mapped`, `previewed`, `expired`), `revision` (int, starts at 1, rises with every saved mapping), `original_file_name`, `storage_key` (null once purged), `file_size`, `delimiter`, `row_count`, `column_headers`, `sample_rows`, `file_problems` (Json), `mapping`, `options`, `preview_summary`, `preview_problems` (Json, null until used), `previewed_at`, `created_at`, `updated_at`, `expires_at`. Composite FK `(organization_id, project_id)` to `projects` with CASCADE; `UNIQUE(organization_id, id)`; indexes on `(organization_id, project_id, status)`, `(status, expires_at)`, `created_by_id` and `storage_key`. The file itself is in private object storage under `orgs/<organization_id>/imports/<id>`. Nothing in this phase writes to `issues`, `labels`, `organization_members` or the custom-field tables.

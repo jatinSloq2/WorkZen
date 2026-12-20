@@ -248,16 +248,9 @@ export const PERMISSIONS = {
   // owner) is decided by `canManageRole`, in the service.
   'members.offboard': { owner: 'all', admin: 'all' },
   'members.reset_2fa': { owner: 'all', admin: 'all' },
-
-  // Phase 12B-3: the owner takes everything out. Admins cannot: the export holds every private
-  // project and every member's email.
-  'data.export': { owner: 'all' },
-
-  // Phase 12A-2: project templates. Owners, admins and managers make, change and delete them. Using
-  // one needs only `projects.create`. A template is not tied to one project, so there is no
-  // narrower scope. (`templates.manage`, the issue template permission, narrows managers to the
-  // projects they belong to, which has no meaning here.)
-  'project_templates.manage': { owner: 'all', admin: 'all', manager: 'all' },
+  // Phase 12B-2a. CSV import into a project: owners and admins anywhere, a manager only in projects
+  // they own or manage (`own`, applied by the service like `projects.manage`).
+  'import.manage': { owner: 'all', admin: 'all', manager: 'own' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;
