@@ -385,12 +385,29 @@ const table: Record<string, Record<Role, string>> = {
     employee: '-',
     viewer: '-',
   },
-  // Phase 12B-2a
-  'import.manage': {
+  // Phase 12B-3
+  'data.export': {
+    owner: 'all',
+    admin: '-',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  // Phase 11B
+  'reports.organization': {
     owner: 'all',
     admin: 'all',
-    manager: 'own',
+    manager: 'all',
     team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
+  'reports.team': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'team',
     employee: '-',
     viewer: '-',
   },
@@ -446,6 +463,22 @@ describe('Phase 9 permissions', () => {
   it('keeps approval with owners, admins, managers, team leads and named reviewers', () => {
     expect(scopeFor('employee', 'work.approve')).toBe('reviewer');
     expect(can('viewer', 'work.approve')).toBe(false);
+  });
+});
+
+describe('Phase 11B permissions', () => {
+  it('lets every role open My report and the reports of projects they can see', () => {
+    for (const role of ROLES) expect(can(role, 'reports.view')).toBe(true);
+  });
+
+  it('keeps the organization report with the people who run the work', () => {
+    expect(ROLES.filter((r) => can(r, 'reports.organization'))).toEqual(['owner', 'admin', 'manager']);
+  });
+
+  it('gives a team lead the team report for their own teams only', () => {
+    expect(scopeFor('team_lead', 'reports.team')).toBe('team');
+    expect(can('employee', 'reports.team')).toBe(false);
+    expect(can('viewer', 'reports.team')).toBe(false);
   });
 });
 

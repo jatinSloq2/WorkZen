@@ -75,7 +75,7 @@ export const NAV_SECTIONS: NavSection[] = [
         enabled: true,
         permission: 'workload.view',
       },
-      { id: 'reports', label: 'Reports', icon: BarChart3, path: '/reports', enabled: false },
+      { id: 'reports', label: 'Reports', icon: BarChart3, path: '/reports', enabled: true },
     ],
   },
   {

@@ -95,17 +95,17 @@ export function createLimiters(settings: RateLimitSettings) {
       limit: 5,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
-    // Phase 12B-2a: CSV import. An upload stores a file; a check reads and validates all of it.
-    importUpload: make({
-      name: 'import-upload',
-      windowMs: HOUR,
-      limit: 20,
+    // Phase 11B: reports are heavy reads. Viewing is capped per person; a CSV like an issue export.
+    reportView: make({
+      name: 'report-view',
+      windowMs: 5 * 60 * 1000,
+      limit: 60,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
-    importPreview: make({
-      name: 'import-preview',
+    reportExport: make({
+      name: 'report-export',
       windowMs: HOUR,
-      limit: 60,
+      limit: 5,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
   };
