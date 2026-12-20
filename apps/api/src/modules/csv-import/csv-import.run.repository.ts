@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { IMPORT_ACTIVE_RUN_STATUSES, IMPORT_FINISHED_STATUSES } from '@work/shared';
 import { prisma } from '../../lib/prisma';
+import { suspendedOrgIds } from '../../lib/suspension';
 
 type Db = Prisma.TransactionClient;
 
@@ -92,18 +93,31 @@ export const claimStale = async (id: string, oldToken: string | null, token: str
     })
   ).count;
 
-export const staleOrQueued = (now: Date, staleBefore: Date, queuedBefore: Date) =>
-  prisma.importJob.findMany({
+/** Imports nobody is running. Those of a suspended workspace are left alone until it is reactivated. */
+export const staleOrQueued = async (now: Date, staleBefore: Date, queuedBefore: Date) => {
+  const suspended = await suspendedOrgIds();
+  return prisma.importJob.findMany({
     where: {
       OR: [
         { status: 'running', OR: [{ heartbeatAt: null }, { heartbeatAt: { lt: staleBefore } }] },
         { status: 'queued', confirmedAt: { lt: queuedBefore } },
       ],
+      ...(suspended.length > 0 ? { organizationId: { notIn: suspended } } : {}),
     },
     select: { id: true },
     take: 50,
     orderBy: { confirmedAt: 'asc' },
   });
+};
+
+/** Gives a running job back to the queue (a suspended workspace). Compare-and-set on the claim. */
+export const releaseClaim = async (id: string, token: string) =>
+  (
+    await prisma.importJob.updateMany({
+      where: { id, status: 'running', claimToken: token },
+      data: { status: 'queued', claimToken: null, heartbeatAt: null },
+    })
+  ).count;
 
 export const readClaim = (id: string) =>
   prisma.importJob.findUnique({ where: { id }, select: { claimToken: true, status: true, cancelRequestedAt: true } });

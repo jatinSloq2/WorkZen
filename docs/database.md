@@ -234,3 +234,16 @@ Migration `20271301000000_import_jobs` adds `import_jobs` (created with `DEFAULT
 Migration `20271901000000_import_run`. `import_jobs` gains: `confirmed_at`, `confirmed_revision`, `confirmed_by_id` (FK organization_members, SET NULL; the run acts as this person), `started_at`, `finished_at`, `heartbeat_at`, `claim_token` (which worker owns the job), `cancel_requested_at`, `failure_reason`, `processed_count`, `created_count`, `skipped_count`, `failed_count`, `warned_count`, `report_storage_key`, `report_row_count`, `purged_at`, with indexes on `(status, heartbeat_at)`, `(status, finished_at)` and `confirmed_by_id`. `status` stays a plain string.
 
 New table `import_rows` (`DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`): `id`, `organization_id`, `job_id`, `row_number` (header is 1), `state` (`pending`, `created`, `skipped`, `failed`, `empty`), `issue_id`, `warned`, `warnings` (Json), `error_text`, `walk_remaining` (Json, status ids still to walk to), `processed_at`, `created_at`. `UNIQUE(job_id, row_number)`; composite FK `(organization_id, job_id)` to `import_jobs` with CASCADE. `issue_id` is deliberately not a foreign key, so purging a trashed issue is never blocked. The report is stored at `orgs/<organization_id>/import-reports/<job id>`.
+
+
+## Platform admin tables (migration `20272201000000_platform_admin`)
+
+`schema.prisma` changes:
+
+- `enum PlatformStaffRole { viewer operator }`
+- `model PlatformStaff` (`platform_staff`): `id`, `userId` (unique, relation to `User`, cascade), `role`, `note`, `createdAt`, `disabledAt`.
+- `model PlatformAuditLog` (`platform_audit_log`): `id`, `staffUserId` (nullable, relation to `User`, set null), `staffEmail` (snapshot), `action`, `organizationId` (no foreign key, so entries outlive the organization), `reason`, `metadata` (JSON), `ip`, `createdAt`. Indexes on `createdAt`, `(organizationId, createdAt)` and `staffUserId`.
+- `Organization`: new `suspendedAt`, `suspendedReason`, `suspendedByStaffId` (relation `OrganizationSuspendedBy` to `PlatformStaff`, set null) with indexes on `suspendedAt` and `suspendedByStaffId`.
+- `User`: back-relations `platformStaff` and `platformAuditLogs`.
+
+Both new tables end with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`.

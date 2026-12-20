@@ -436,291 +436,6 @@ Built on `mvp-stage-1`, independent of Phase 8B and Phase 9. Member offboarding 
 
 `schema.prisma` (back-relations on User, Organization, OrganizationMember; model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `organizations.routes.ts`, `jobs/worker.ts`, `config/env.ts`, `middleware/rate-limit.ts`, `app.ts`, `two-factor.service.ts` (one call after sign-in), `issues.service.ts` (`writeAssignment`), `members.service.ts` (`remove` takes an optional transaction), `members-tab.tsx`, `members/api.ts`, `middleware.ts`, `.env.example`. Migrations must sort after `20270502000000` and use `202708xx`.
 
-## Phase 12B-3: owner data export
-
-### What was built
-
-- Table `data_exports` (migration `20271401000000_data_exports`). The owner asks for an export; a worker job builds one ZIP of CSV and JSON files plus a README; the owner downloads it with a signed link.
-- Endpoints under `/organizations/:orgId/data-exports`, all behind the new permission `data.export` (owner only). Admins are refused (403), strangers get 404.
-- Worker file `jobs/data-exports.ts` (own queue `data-export`, concurrency 1, one line at the end of the worker's job list). It holds the build job and the purge job (every 10 minutes).
-- Web: "Data export" under settings (`/settings/data-export`), owners only, with request, list, download, expiry date, loading, empty and error states.
-
-### Rules enforced
-
-- **One at a time, by the database.** `data_exports.active_organization_id` is UNIQUE and nullable. It holds the organization id while the export is queued or running and NULL otherwise. Two simultaneous requests leave exactly one active row; the other gets 409 `EXPORT_IN_PROGRESS` (a unique violation is mapped to 409 too). Requests first take `SELECT ... FOR UPDATE` on the organization row so the answers are clean.
-- **Two a day.** Requests in a rolling 24 hours are counted, failed ones included. The third gets 429 `DATA_EXPORT_LIMIT`. The list returns `canRequest`, `blockedReason` and `nextRequestAt`.
-- **Download.** `POST /:exportId/download` checks the permission and the status, then creates a fresh signed link valid for the smaller of 24 hours and the time left before the file expires. Each call writes `data_export.downloaded`. 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`.
-- **Retention.** Files live 7 days after the build finished. The purge job deletes the file, marks the export `expired` and writes `data_export.expired`.
-- **Stuck jobs.** Queued or running for more than an hour: the purge job marks it failed, which frees the slot. Queued for over 2 minutes: the purge job puts the job on the queue again. A late-finishing build finds its row already failed and deletes its own file.
-- **Failure.** A compare-and-set to `failed` stores a safe error text (only `ExportError` messages verbatim, anything else gets a generic text), frees the slot, writes `data_export.failed` and an outbox event `data_export.failed` in the same transaction.
-
-### What the ZIP holds
-
-`README.txt` (every file and column), `manifest.json` (row counts), `workspace.json`, and CSVs for members, departments, teams, team members, projects, project members, project teams, milestones, issues, custom fields, issue custom field values, labels, issue labels, comments (plain text, deleted ones left out), time off, holiday calendars, holidays, work logs (deleted ones left out), reviews and blockers. People are referred to by member id.
-
-Private projects are included. The `requested` and `completed` audit entries carry `includesPrivateProjects: true`, `privateProjects` (a count) and `includesAttachments: false`.
-
-Never included: password hashes, sessions, two-factor secrets and recovery codes, token hashes, notification rows, billing and payment data, unsubscribe tokens, other organizations' data. Every query has an explicit `select` and is scoped by `organization_id`; there is no `include`.
-
-### Choices and deviations
-
-- A fifth audit action, `data_export.failed`, was added to the four asked for.
-- Attachments are NOT in this version (said in the README and here). Files are not copied; only metadata would be possible later.
-- The ZIP is built with `archiver` into a temporary file, then uploaded with the new `ObjectStorage.putStream(key, stream, contentType, contentLength)`. A temp file gives S3 a content length without adding `@aws-sdk/lib-storage`. Entries are appended one at a time and awaited, because archiver starts every appended stream at once and does not pass on source errors.
-- Rows are read in keyset batches of 500 by `id`. CSV uses `csvRow` from `lib/csv.ts` (formula-safe), with a BOM.
-- The failure notice is a new notification kind `data_export`. It goes to the current owner (role owner), not the requester, has no error text, and email is on by default. Handler `notifyDataExportFailed` lives in `modules/workspace-export/`; the only edit to 8B code is one line at the end of `HANDLERS`.
-- The module is named `workspace-export` so it does not clash with the 13A personal export in `modules/data-export`.
-
-### For later work to reuse
-
-`runDataExport`, `purgeDataExports`, `failDataExport` (`jobs/data-exports.ts`), `enqueueDataExport` (`jobs/queues.ts`), `ObjectStorage.putStream`, `EXPORT_FILES` (shared `data-export.ts`; the README is generated from it, so a new file needs one entry there plus one source in the job).
-
-### Known gaps
-
-- Type check, lint, tests and `prisma migrate dev` were not run (no dependencies in the build environment). `pnpm-lock.yaml` is not updated: run `pnpm install` after adding `archiver` and `@types/archiver`.
-- No attachments. No per-file download progress.
-
-### Merge-conflict risks
-
-`schema.prisma` (back-relations on Organization and OrganizationMember, model at the end), shared `index.ts`, `permissions.ts`, `permissions.test.ts`, `organizations.ts` (activity actions), `notifications.ts` (new kind), `notifications.handlers.ts`, `notifications.dto.ts`, `organizations.routes.ts`, `queues.ts`, `worker.ts`, `storage.ts`, `fake-storage.ts`, `fake-queues.ts`, `nav.ts`, `apps/api/package.json`. All edits are appended at the end of their lists.
-
-
-## Phase 11A: search and the filter builder
-
-Global search and a nested issue filter, server and web. Reports (organization, project, team, employee) are Phase 11B and are not here. No new table, no new permission, no new dependency.
-
-### What was built
-
-- **Search** (`GET /organizations/:orgId/search`, `apps/api/src/modules/search`): issues (key, title, description), projects (key, name), people (name, designation, skills, and email for those who may manage members) and comments (plain-text body). Grouped by kind, ranked, paged with exact totals, matching text returned as parts and never as HTML. A typed issue key (`WEB-12`, any case, or an old key from a move) comes back as `jump`.
-- **Filter builder, server** (`apps/api/src/modules/issue-filter`, `packages/shared/src/filter.ts`): a filter tree, validated by Zod and an operator whitelist, compiled to Prisma `where` clauses. Used by the issue list (`?filter=`) and by search.
-- **Filter builder, web and search page** (`apps/web/src/features/search`): a builder dialog, chips, the search page at `/w/:slug/search`, a "Search" navigation entry, and "Search everything" plus key jump in the command palette. The filter lives in the `filter` URL parameter, so a link reproduces the same list.
-
-### Choices
-
-- **Prisma full-text worked on paper, not yet on a database.** Prisma 6.19 supports `@@fulltext` and the `search` filter on MySQL without a preview flag, so the schema has `@@fulltext([title])` and `@@fulltext([description])` on `Issue` and `@@fulltext([bodyText])` on `Comment`, and the SQL in `20270601000000_search_indexes` is what `prisma migrate dev` would write. Whether the `search` filter works through our MariaDB driver adapter (`engineType = "client"`) could not be checked without running anything. If `tests/search.test.ts` fails on the first search with a Prisma error about a full-text index or an unsupported filter, the fallback is in one place: `titleMatch`, `descriptionMatch` and `commentMatch` in `search.repository.ts`; return the `like` form for every plan.
-- **Text matching has two forms** (`planTextMatch` in `packages/shared/src/search.ts`). Words of three letters or more that are not InnoDB stop words use full-text, each word required and matched as a prefix (`+login* +bug*`). Anything shorter or very common ("ui", "the") falls back to a substring match, because the index cannot find those. The boolean text is built only from words reduced to letters, digits and underscores, so a typed `+`, `-`, `"`, `(` or `*` can never reach the database as an operator.
-- **Ranking without a score.** Prisma cannot order by a condition, and `_relevance` needs an index on exactly the ordered columns. Instead each kind is a short list of disjoint groups, each its own query: an exact key or title first, then titles containing the words, then descriptions only. `pageAcross` counts every group, then fetches only the groups that overlap the requested page. Totals are exact (they are the same counts) and no query loads more than one page. Inside a group the order is most recently updated first.
-- **Projects and people use substring matching**, not full-text: there are few of them per workspace, and their text lives across joined tables.
-- **Visibility is never rebuilt.** Search starts every query from `issues.visibleTo` and `projects.visibleTo`; comments go through their issue. Nothing hidden reaches an item, a total or a count, and a hidden key answers exactly like a key that does not exist (the jump uses `loadVisible`, whose 404 is the same for both).
-- **What search leaves out:** trashed issues, issues merged into another (their comments were copied to the target in Phase 8A), issues of archived projects (unless `includeArchived=1` or a `projectId` is chosen), and deleted comments. A typed key does open a merged issue or one in an archived project, as the issue page does.
-- **People results follow the people list.** Every member can see every member, so a member who is only in a private project is found like anyone else. A result carries no project information. Emails are searched and shown only with `members.manage`.
-- **A bad filter is 400, not 422.** The list's other parameters answer 422 as before. A filter problem is `400 INVALID_FILTER` with one message per problem keyed by its place in the tree (`filter.children.1.operator`). The messages never depend on whether an id exists.
-- **The filtered list does not touch the list service.** The filter is mounted in `organizations.routes.ts` before the issues router as `org.get('/issues', ...issueFilteredListRoute)`. It answers only when `?filter=` is present and otherwise calls `next('route')`, so the existing list is untouched. Its `where` for the plain parameters mirrors `issues.service.list` on purpose (new files only); `tests/issue-filter.test.ts` checks that an empty filter returns the same issues, order and total as the existing list for twelve parameter sets.
-- **"Overdue"** is due before today in the organization's timezone and not in a Done category. Created and updated days are converted with `zonedDayStart` (midnight in the workspace's zone, correct across daylight saving), so "created today" means the workspace's today.
-- **"Is not" includes empty.** `assignee is_none_of` and similar keep issues with no assignee, `epic is_none_of` keeps issues with no parent. SQL `NOT IN` would drop them, so the compiler adds them explicitly.
-- **A checkbox "no" also means never set**, as in the list's own custom field filters.
-- **Ids that do not exist match nothing**, so a filter cannot probe for hidden items. Only a custom field id is validated (custom fields are workspace-wide and visible to every member), and an unknown one is a 400.
-
-### The filter tree
-
-```
-{ "type": "group", "op": "and" | "or", "children": [ group | condition, ... ] }
-{ "type": "condition", "field": "status", "operator": "is_any_of", "value": ["<id>"] }
-```
-
-The root is always a group. Limits (`FILTER_LIMITS`): groups nest 3 levels (the root counts), 25 conditions, 60 nodes, 4000 characters, 50 values per condition, 100 characters of text. An empty group, at any level, asks for nothing. The full field and operator table is in `docs/api.md`; it lives in code as `BUILTIN_FILTER_FIELDS` and `CUSTOM_FIELD_OPERATORS`, which are also what the builder reads, so the dialog can only offer what the server accepts. Custom fields are `cf:<fieldId>`; the shared Zod schema checks their shape and the server, which knows the workspace's fields, checks the operator and value against the field's type (`validateFilterTree` with a field map).
-
-### Indexes and the query plan
-
-New (all in `20270601000000_search_indexes`): `issues(organization_id, updated_at)`, `issues(organization_id, created_at)`, `issues(organization_id, type_id)`, `custom_field_values(field_id, number_value)`, `custom_field_values(field_id, date_value)`, and the three FULLTEXT indexes. Reasoning, without running anything:
-
-- Every issue query starts with `organization_id = ?`, so it begins on an organization-prefixed index: `(organization_id, project_id, status_id)` for project and status filters, `(organization_id, assignee_id, status_id)` for people, `(organization_id, due_date)` for due dates, `(organization_id, updated_at)` for the default sort and "updated", `(organization_id, created_at)` for "created", `(organization_id, type_id)` for types. Visibility adds `deleted_at` and `merged_into_id`, which already have organization-prefixed indexes.
-- Labels and custom values are `EXISTS` subqueries on small link tables keyed by issue. A custom number or date filter starts at `(field_id, value)`.
-- `title contains` and `text contains` are substring matches and scan the organization's visible rows; they are the slowest filters and are meant to be combined with others. Search uses FULLTEXT instead.
-- A full-text query gets its candidate rows from the index and then applies organization, visibility and the other conditions to them. Counts and pages use the same `where`, so a page costs one count and one fetch per group.
-- No N+1: every list is a single query with its relations selected, never one query per row. One search request makes about ten queries (a pinned-id lookup and two group counts per kind, plus one fetch per group on the page). The page size is capped at 50 for search and 100 for the list, the "all" view shows 5 per kind.
-- Adding a FULLTEXT index to an InnoDB table rebuilds it and blocks writes while it runs. Run the migration off-peak on a large database.
-
-### Web
-
-- `IssueFilterControl` (button, chips, dialog) is mounted in the existing issue list with one import, one hook call, one line in the query object and one line in the toolbar (`issue-list.tsx`), and `IssueQuery` gains an optional `filter`. The list's own filters keep working beside it.
-- `filter-model.ts` holds the builder's logic without React (tree edits, field and operator changes, URL form, wording), tested in `filter-model.test.ts`.
-- The search page keeps the query, the kind tab, the page and the filter in the URL.
-- The command palette shows "Search everything" (with what was typed), and a typed key puts its issue first so Enter goes there. A "Search" entry was added to the navigation.
-
-### Known gaps
-
-- Whether the Prisma `search` filter works through the MariaDB driver adapter is unverified (see Choices). The InnoDB stop word list and minimum word length (3) are assumed to be the defaults.
-- The project picker in the builder loads the first 100 projects; the issue picker for parent and epic searches by key or words.
-- Chips look up names of people, issues and projects for the ids a filter uses; an unknown id shows as a short id.
-- The list's `where` for its own parameters exists twice (the list service and `issue-filter.service.ts`). When the list service is next changed, extract it once and use it from both.
-- Comment results open the issue, not the comment.
-- Search loads whole descriptions for the issues on a page to cut a snippet.
-- Saved views are not built, by design.
-- Typecheck, lint and tests could not be run in this environment (no dependencies installed).
-
-### Merge-conflict risks
-
-- `apps/api/src/modules/organizations/organizations.routes.ts`: an import block, one line after the reactions mount and one after `/workload`. Other branches also add mounts here.
-- `apps/api/prisma/schema.prisma`: index lines in `Issue`, `Comment` and `CustomFieldValue`. Phase 9 and 13A may add fields to the same models.
-- `packages/shared/src/index.ts`: two export lines at the end.
-- `apps/web/src/features/issues/issue-list.tsx` (four lines) and `apps/web/src/features/issues/api.ts` (`IssueQuery`).
-- `apps/web/src/features/navigation/nav.ts` (one item, one import), `palette-model.ts` and `command-palette.tsx` (the 8B and Phase 13A work may also touch the palette). The top bar is untouched: add the search box there at merge time and point it at `/w/:slug/search?q=`.
-- Migration `20270601000000_search_indexes` is in the 202706xx range; other branches use their own ranges.
-
-### Commands to run
-
-```
-pnpm --filter @work/api exec prisma generate
-pnpm --filter @work/api exec prisma migrate dev     # applies 20270601000000_search_indexes; it must report the schema in sync, and must not propose a new migration
-pnpm -r typecheck
-pnpm lint
-pnpm --filter @work/shared test
-pnpm --filter @work/web test
-pnpm --filter @work/api exec vitest run tests/issue-filter.compiler.test.ts tests/issue-filter.test.ts tests/search.test.ts tests/issues.test.ts tests/issue-ops.test.ts
-```
-
-To check the indexes by hand: `SHOW INDEX FROM issues WHERE Index_type = 'FULLTEXT';` should list `issues_title_idx` and `issues_description_idx`.
-
-## Create-issue refactor
-
-Refactor only: no feature, no migration, no endpoint, no change in behaviour. One function now writes a new issue.
-
-### What `issues.service.create` did before, in order
-
-Before the transaction (reads and checks, with the shared client):
-
-1. Permission `issues.create`: checked by the route (`requirePermission('issues.create')`), before `create` runs. Body validation (`createIssueSchema`) runs before that.
-2. `resolveType`: the given type, else the first type by position; 422 `typeId` when none.
-3. `assertEpicOnTop`: an epic cannot have a parent (422 `EPIC_CANNOT_HAVE_PARENT`).
-4. Parent, when `parentId` is given (`resolveParent`): visible to the caller (404 `ISSUE_NOT_FOUND`), not merged (409), in the given project (422), hierarchy depth within `MAX_HIERARCHY_DEPTH` (422 `HIERARCHY_TOO_DEEP`), fewer than `MAX_SUBTASKS` children (409 `SUBTASK_LIMIT`). The project is then the parent's project.
-5. Project visibility (`visibleProjectsTo`, 404 `PROJECT_NOT_FOUND`) and not archived (409 `PROJECT_ARCHIVED`).
-6. Status: the default workflow's statuses (500 `ISSUE_SETUP_MISSING` when none), the given one or the first (422), and its category must be Backlog or To Do (422).
-7. Assignee (`resolveAssignee`): the `issues.assign` scope (403), a member of the workspace who can create issues and can see the project (422), then the scope rules (self, team lead, project).
-8. Reviewer (`resolveReviewer`): a member who has `work.approve` and can see the project (422).
-9. Labels (`resolveLabels`): all must belong to the workspace (422).
-10. Custom fields: `customFields.prepare` (fields that apply to the project) and `assertRequiredOnCreate` (422 `CUSTOM_FIELD_REQUIRED`).
-
-Inside ONE transaction (this is what `createIssueWithin` does now, in the same order):
-
-1. `nextIssueNumber`: `UPDATE projects SET issue_counter = issue_counter + 1`, then read it. The update takes the row lock on the project, so concurrent creates queue up and numbers have no gaps; the lock is held until the commit.
-2. The issue row (`createIssue`), reporter = the acting member.
-3. Label links (`replaceLabels`).
-4. Custom field values (`customFields.save`).
-5. The status history starting point: `fromStatusId` null, `toStatusId` the new status, actor = the user.
-6. Audit entry `issue.created` (metadata: `key`, `title`, `project`, `parent`).
-7. With an assignee: audit entry `issue.assigned`, then the assignment outbox event (`recordAssigned`). It is the only outbox event a create writes.
-
-After the commit: `relayEvents(outboxIds)`, then `get(ctx, id)` builds the response.
-
-### What the template module repeated
-
-`createIssuesFromTemplate` did its own checks and planning (membership, `issues.create`, project, template scope, variables, per-node type, labels, custom values with inheritance from the first issue) and then copied write steps 1 to 7 for every issue in its own transaction. Differences it had on purpose: the audit entry also holds `template`, reviewer and start date are empty, only the first issue gets the assignee, and the parent is a row of the same uncommitted transaction (so it could not use `resolveParent`; depth is checked by tree level instead).
-
-### What changed
-
-- New file `apps/api/src/modules/issues/issues.create.ts` with `createIssueWithin` (steps 1 to 7 above, moved as they were).
-- `issues.service.create` still does checks 2 to 10, opens one transaction, calls `createIssueWithin`, relays the outbox ids and returns `get(ctx, id)`. Errors, messages, response and the order of side effects are the same.
-- `createIssuesFromTemplate` still plans and checks as before and calls `createIssueWithin` for the root and every subtask inside its single transaction (its own or the caller's). Its public signature is unchanged. The audit entry carries `template` through `source`.
-- No permission check moved. `createIssueWithin` does none; its callers do, as before.
-
-### The function
-
-```ts
-createIssueWithin(tx: Prisma.TransactionClient, params: CreateIssueWithinParams): Promise<CreatedIssue>
-
-CreateIssueWithinParams = {
-  organizationId: string;
-  actor: { userId: string; memberId: string };      // user: history and audit; member: reporter and events
-  project: { id: string; key: string; name: string };
-  typeId: string;
-  statusId: string;                                 // a starting status, checked by the caller
-  parentId: string | null;                          // may be a row created earlier in the same tx
-  title: string; description: string | null;
-  priority: IssuePriority;
-  startDate: Date | null; dueDate: Date | null; estimateHours: number | null;
-  assignee: { id: string; user: { name: string } } | null;
-  reviewerId: string | null;
-  labelIds: string[];
-  customValues: customFields.PreparedValues;        // from customFields.prepare
-  source?: Record<string, string | number | boolean | null>; // extra keys for the issue.created entry
-}
-CreatedIssue = { id: string; key: string; number: number; title: string; outboxIds: string[] }
-```
-
-It never opens a transaction. It trusts its parameters: the caller must already have checked permission, visibility, the parent, the status, the assignee, the reviewer, the labels and the required custom fields. The caller calls `relayEvents(outboxIds)` after ITS transaction commits.
-
-**Rule: any feature that creates issues in bulk or on a schedule calls `createIssueWithin`; nobody repeats its steps.** Recurring tasks and CSV import use it inside their own transaction and relay the outbox ids afterwards.
-
-### Choices and known gaps
-
-- Resolving and checking stays outside `createIssueWithin` because most of it reads through the shared client and cannot see an uncommitted parent. That also means a bulk caller must do its own checks. The parent's depth and child limit are checked before the transaction in `create` and by tree level in the template; a future bulk caller must check them too.
-- **Clone is a second place that writes new issues** and was not changed (`issues.transfer.service.ts`, `clone`). It copies a subtree with its own numbering and history steps, copies custom values with `copyValues` and writes no `issue.created` entry (it writes `issue.cloned`), so routing it through `createIssueWithin` would change its rows and needs its own decision. Move only renumbers existing issues and creates none. Until clone is moved, "exactly one place" is true for create, the template and everything built after this; clone is the remaining copy.
-- An outbox event exists only for issues with an assignee, as in `create` before. "An outbox row for each issue" is therefore tested for assigned issues.
-- A `Phase 12A-1` section is mentioned in older comments and in the task brief but this file has none; nothing here depended on it.
-- Type check, lint and the tests could not be run (no dependencies installed and installs were not allowed).
-
-### Commands to run
-
-```
-pnpm -r typecheck
-pnpm lint
-pnpm --filter @work/api exec vitest run tests/issue-create-within.test.ts tests/issues.test.ts tests/issue-ops.test.ts tests/hierarchy.test.ts tests/workflow.test.ts tests/custom-fields.test.ts tests/notifications.test.ts tests/issue-templates.test.ts
-pnpm --filter @work/api test
-```
-
-## Phase 11B: reports
-
-- **Reports are about how work flows, never about people.** No report ranks, scores, orders or compares people, in the API, the CSV or the screen. Projects are listed alphabetically, never by size. A test scans every report response (JSON and CSV) for rows about anyone but the requester. No endpoint takes a person id.
-- **Person filters are refused** in the organization, project and team reports (`422 REPORT_FILTER_PERSON`): a filter on assignee, reporter, reviewer or a `person` custom field would turn a team report into one person's report. They are allowed in "Mine", which is only the requester's own numbers.
-- **"Mine" shows only the requester.** `memberId` is accepted only to answer `403 REPORT_OWN_ONLY` when it is not the caller. A manager asking for someone else's report gets 403 (404 for any person route, which does not exist).
-- **Open question for the owner: do managers need a per-person view?** It was not built. If the owner believes one is needed, it should be decided deliberately, with the purpose, who sees it, and how it avoids becoming a scoreboard.
-- **How it is computed.** One pinned connection per request holds two MySQL temporary tables. `scope` gets the ids of the issues that match one Prisma `where` (organization, the Phase 11A visibility helper, not merged away, the project archive rule, project or team scope, and the 11A filter through `resolveFilter`), copied in keyset batches of 5,000. `flow` is built with one `INSERT ... SELECT` (category, assignee, created, first start, completion, due date, estimate). Every measure is an aggregate query over `flow`; median and 85th percentile use window functions. No issue rows are read into memory. There is no second filter parser, and the visibility rules are the issue list's.
-- **Definitions.**
-  - *Completed*: the issue is done now and its last move into a Done-category status is in the range. A reopened issue is not counted until it is done again. A done issue with no history is counted separately as `completionUnknown`.
-  - *Cycle time*: from the first move into an In progress-category status to completion, in days. Completed issues never started are counted in `cycleTimeMissing`.
-  - *Review turnaround*: each decision (approved or changes requested) in the range, measured from the earliest open request before it.
-  - *Overdue*: an open issue with a due date before today in the organization's time zone. *Overdue rate* is overdue over open issues that have a due date.
-  - *Share with owner*: open issues that have an assignee.
-  - *Estimate against logged*: issues completed in the range with an estimate; logged is all live work logs on them.
-  - *Burn-up*: cumulative created and cumulative completed at the end of each period.
-- **Small groups.** A figure over fewer than 5 issues or people (`REPORT_MIN_GROUP`) shows its count only (`suppressed: true`); averages, percentiles and ratios are null. The team capacity ratio is hidden for teams with fewer than 5 people who have capacity; hours are still shown. "Mine" is exempt, since it is the person's own numbers.
-- **Visibility.** Only issues the requester may open are counted, so private projects never appear in totals, and a viewer sees what they could list. `partialView` tells the screen when work was left out. Merged-away issues are excluded, and trashed issues follow whatever the shared visibility helper does for the issue list (this was not re-verified against a running database). Archived projects are left out of organization and team totals and are reported only when asked for by id, as the issue list does.
-- **Time.** Periods are worked out in the organization's time zone: weeks run Monday to Sunday and are clipped at the range edges; months are calendar months. A range is at most 366 days. Today and overdue use the same zone.
-- **Team capacity** is per day for the team as a whole, from Phase 10's workload rules (capacity entry, working days, holidays, approved leave). Planned work is the estimated hours of open leaf issues due that day. Issues due without an estimate are counted, never treated as zero. People are never listed by load.
-- **CSV** goes through `lib/csv.ts` (formula safe). The audit entry `report.exported` stores the report name, scope, dates, grouping and the filter, never any content. Exports share the issue export's limit of 5 per hour per user. Views are limited to 60 per 5 minutes.
-- **Permissions.** `reports.view` already existed. Added `reports.organization` (owner, admin, manager: all) and `reports.team` (owner, admin, manager: all; team lead: own teams).
-- **No migration.** The reports use existing indexes on issues, status history, reviews, blockers and work logs. This was reasoned, not measured with EXPLAIN (the database was not run); the first slow query seen in practice should be looked at before adding an index.
-- **Charts** are small hand-written SVG, since the web app has no chart library. Every chart has a text summary and a table of its figures.
-
-## Gaps job 1: blocked flag, timeline sources, issue pickers, export button state
-
-No migration. No new package or env var.
-
-### 1. Blocked flag on the board and the list
-
-- `IssueSummaryDto.blocked: boolean` (shared). The board and the list are the same data (`GET /issues`), so one field serves both, and so do the issue detail, its subtasks and saved-filter lists.
-- Derived, never stored, never a status. The rule is the workflow's: an issue is blocked while it has an unresolved row in `blockers`. `openBlockerIssueIds(orgId, ids)` in `workflows/workflows.blocked.ts` asks it for a whole page in ONE query (`findMany … distinct issueId`), called once per list, once per detail and once per saved-filter list: no N+1 (tested by counting calls). It sits in its own file, not in `workflows.hooks.ts`, because `workflow-blocked.test.ts` replaces that module with a one-function mock.
-- Visibility: the lookup is only given ids of rows that were already read with `visibleTo(ctx)`, so the flag says nothing about an issue the person cannot open. A non-member gets neither the row nor the flag; the detail answers 404.
-- Web: `BlockedBadge` (words "Blocked" plus an icon, with an explanatory title, never colour only) on the board card (also in the card's accessible name) and on the list row.
-- A refused forward move: the transition rules are unchanged (`409 ISSUE_BLOCKED`, "KEY is blocked. Resolve the blocker before moving it forward"). `performMove` now marks that refusal (`blocked: true`) and the board shows the server's sentence in a toast that stays 12 seconds with an "Open issue" action, and announces it to screen readers. The card goes back to its column as before.
-
-### 2. Timeline sources
-
-- `TIMELINE_KINDS` is now `comment, status, field, activity, review, blocker` (the filter accepts all six).
-- `reviewSource` reads `reviews`: requested (who asked, whom), approved, changes requested; with time and comment. `blockerSource` reads `blockers`: one row is up to two entries, `blocker:<id>:raised` (who, why, and the blocking issue's key only if the viewer may open it) and `blocker:<id>:resolved` (who, note). Entries carry `decision`, `note`, `blockedBy` (all optional in the DTO).
-- Exact paging: each source returns its newest `take` entries and its total. `blockerSource` merges its two streams (each sorted) before cutting to `take`, and its total counts both. The merged sort is the one `sortEntries` used for the whole timeline.
-- No duplicates. What `activity_logs` records: `review.requested`, `review.approved`, `review.changes_requested`, `blocker.raised`, `blocker.resolved` (resource type `issue`). The activity source reads a whitelist (`ACTIONS`) that never held them; `LEFT_OUT_OF_ACTIVITY` now states the rule next to `issue.transitioned` and `activitySource` filters by it as well, so adding one by mistake does not duplicate an entry.
-- Visibility is the issue's (`loadVisible`) plus the blocking-issue rule above. The web timeline has a "Show" filter (all, comments, status, reviews, blockers, field changes and other) and shows the note with a label ("Reason", "Note", "Comment"). Raising or resolving a blocker, or deciding a review, now also refreshes the timeline cache.
-
-### 3. Issue pickers
-
-- One component, `IssuePicker`, with its pure part in `issue-picker-model.ts`. It uses the existing issue list search (`GET /issues?q=&pageSize=8`: title or key, same `visibleTo`), not new search. Typing a whole key and pressing Enter opens it by key (`GET /issues/:ref`), so keys of moved issues still work (key aliases). Combobox semantics: Arrow keys, Enter, Escape, `aria-activedescendant`, a live status line for searching, no match and error (with "Try again").
-- The raise-blocker form has an optional "Waiting on another issue" picker (an issue cannot pick itself). The daily update form uses the picker instead of the typed key box.
-- The Phase 11A search endpoint was not used: it is a page-level search with its own ranking and kinds; the list search already gives title or key plus the visibility rule and one query.
-
-### 4. Export CSV button state
-
-- The list's search, "Open only" and quick filters (status, priority, assignee, label, overdue, hide subtasks, custom field filters) moved from `IssueList` state into the URL, using `useUrlParams` (extended to accept a list value for repeated `cf`). Parameter names are the API's: `q, category, priority, assignee, labelId, state, overdue, topLevel, cf`, next to the existing `filter`. Page and sort stay screen state.
-- `state`: absent means open only (the old default, so old links behave as before); `state=all` turns Open only off; `state=closed` is accepted. A value the API would refuse is ignored when reading, so a hand-edited link cannot make the list or the export answer 422.
-- One function, `issueQueryOf(filters, fixed, filterJson)` in `list-url-state.ts`, builds the shared parameters; `IssueList` adds paging and sorting, `ExportCsvButton` sends it as it is (`issueExportUrl` now takes it). The export API already accepts exactly these parameters (and refuses paging and sorting), so nothing changed on the server. A pure test checks that the export address has the same parameters and values as the list query for many URLs.
-- Known limit: after a reload a custom-field chip shows the raw value instead of an option's label (the label is remembered only on the screen that added it).
-- The button is mounted on the projects page and the workspace issues page only (not on "My issues", where the assignee is pinned), as before.
-
-### Not checked
-
-Type check, lint and the tests could not be run here (no dependencies installed, installs not allowed). Only a syntax check of the `.ts` files was run.
-
 ## Phase 12B-1: CSV export of issues
 
 ### What was built
@@ -760,7 +475,6 @@ Type check, lint and the tests could not be run here (no dependencies installed,
 - `packages/shared/src/index.ts` and `organizations.ts` (`ACTIVITY_ACTIONS`): appended lines.
 - `apps/web/.../issues/issues-screen.tsx` and `.../projects/[projectId]/project-screen.tsx`: one import and one `<ExportCsvButton />` line each.
 - Phase 11A: `issueListQuerySchema` and the list filter. See "The where clause is duplicated" above; if the schema stops being a plain object, `issueExportQuerySchema.pick` must be rewritten.
-
 
 ## Phase 12B-2a: CSV import, first half (upload, map, preview)
 
@@ -873,3 +587,62 @@ Migration `20271901000000_import_run` (newest on main was `20271801000000_projec
 ### Not checked
 
 Written without installed dependencies: type check, lint, migrations and tests were not run. The web screen was not opened in a browser.
+
+
+## Platform admin (first version)
+
+Staff of the product owner manage the service across organizations without ever seeing customer content. Counts and metadata only: no issues, comments, descriptions, attachments, file names, custom field values, member names (other than the owner's name and email) or search over any of that.
+
+### What was built
+
+- API group `/api/v1/platform-admin` (module `apps/api/src/modules/platform-admin`), web area `/platform`. Neither is linked from normal navigation.
+- Tables `platform_staff` and `platform_audit_log`; columns `suspended_at`, `suspended_reason`, `suspended_by_staff_id` on `organizations` (migration `20272201000000_platform_admin`).
+- Roles `viewer` (read) and `operator` (read and suspend/reactivate) in `packages/shared/src/platform-permissions.ts`, separate from the organization permission list.
+- Organizations list and detail, suspend and reactivate, service health, usage, audit.
+
+### Who is staff, and the gate
+
+- Staff are created only by the command line (below). There is no sign-up or API path.
+- Every endpoint runs `requirePlatformStaff` first (`platform-admin.gate.ts`):
+  - no session, not staff, or disabled: 404 `NOT_FOUND` (same as an unknown route);
+  - two-factor not confirmed: 403 `PLATFORM_TWO_FACTOR_REQUIRED`;
+  - the session started before two-factor was confirmed (so it was not a two-factor sign-in): 403 `PLATFORM_TWO_FACTOR_SIGN_IN`;
+  - idle for more than 120 minutes: the session is revoked and the answer is 401 `STAFF_SESSION_EXPIRED`.
+- Staff session lifetime: staff use the normal session table and sign-in. The platform gate reads the session's `last_seen_at` as it was before this request touched it and revokes the session when it is more than `PLATFORM_STAFF_IDLE_MINUTES` (120) old. Any use of the product counts as activity because it refreshes `last_seen_at`. The normal session cookie lifetime is unchanged for ordinary users. A per-staff rate limit of 120 requests a minute applies (`limiters.platformAdmin`, keyed by user id, runs right after the gate).
+
+### Staff command
+
+```
+pnpm --filter @work/api platform-staff create <email> [--role viewer|operator] [--note "text"]
+pnpm --filter @work/api platform-staff list
+pnpm --filter @work/api platform-staff disable <email>
+pnpm --filter @work/api platform-staff enable <email>
+```
+
+It prints what it did and exits 1 when it refuses: unknown account, account without two-factor (create and enable), bad role, duplicate. Each change writes `staff.created`, `staff.disabled` or `staff.enabled` to `platform_audit_log` with `via: script`. The account must already exist (register first).
+
+### Suspension
+
+- One check, in `requireOrgMember` (`apps/api/src/middleware/organization.ts`, "Platform admin: THE suspension check"): a suspended organization answers 403 `ORG_SUSPENDED` to its members on every route below `/organizations/:orgId`. A stranger still gets 404 first.
+- Owner exception: the owner may still `GET /organizations/:orgId` (to read the notice) and use `/data-exports` (list, request, download). Everything else is 403 for the owner too. The export worker is not touched by suspension, and its notification kind (`data_export`) is exempt from the suspended-workspace notification block.
+- Background jobs pause instead of failing:
+  - Recurring tasks: due rules of suspended organizations are not selected. They keep their `next_due_at`, so they run after reactivation (late, once, as an overdue rule does today).
+  - CSV imports: a queued import is not claimed and the sweep does not re-queue it. A running import stops at the next batch boundary, goes back to `queued` (not failed) and resumes after reactivation.
+  - Notifications and email: the outbox marks events of a suspended organization processed without notifying; notification fan-out keeps only `data_export`; email deliveries are skipped.
+- Suspend and reactivate need `platform.suspend`, a reason of 10 to 300 characters, and write in ONE transaction: the organization update, a `platform_audit_log` row, an entry in the organization's own audit log (`organization.suspended` / `organization.reactivated`, no actor, reason in metadata) and an outbox event. After commit the outbox event emails each owner. A second suspend (or a reactivate of an active organization) is 409.
+
+### Choices
+
+- Platform audit `organization_id` has no foreign key and `staff_email` is a snapshot, so entries outlive a deleted organization or staff member. Entries have no update or delete endpoint.
+- `org.viewed` is written once per staff per organization per hour.
+- Last activity is the later of the newest session `last_seen_at` of any member and the newest organization audit entry.
+- No worker heartbeat exists; health shows `none` and the age of the newest completed job instead.
+- The outbox has no failed state; health shows pending and pending older than 5 minutes.
+- Billing is not in this repository.
+
+### Known gaps
+
+- The `org.viewed` once-per-hour check is not race-proof (two simultaneous first views can write two rows).
+- Imports check for suspension once per batch, not per row.
+- Outbox events dropped while suspended are not replayed after reactivation.
+- Written without installed dependencies: API and web were not type-checked, linted or run. Only the shared package was type-checked.

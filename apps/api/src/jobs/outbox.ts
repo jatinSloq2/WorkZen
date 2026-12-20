@@ -2,6 +2,8 @@ import { OUTBOX_ISSUE_STATUS_CHANGED } from '@work/shared';
 import { logger } from '../lib/logger';
 import { prisma } from '../lib/prisma';
 import { dispatchNotificationEvent } from '../modules/notifications/notifications.handlers';
+import { isOrgSuspended } from '../lib/suspension';
+import { handlePlatformOutboxEvent } from '../modules/platform-admin/platform-admin.notify';
 import { enqueueOutboxEvent } from './queues';
 
 /**
@@ -40,6 +42,17 @@ export async function sweepOutbox(olderThanMs = 30_000, now = new Date(), limit 
 export async function handleOutboxEvent(id: string) {
   const event = await prisma.outboxEvent.findUnique({ where: { id } });
   if (!event || event.processedAt) return;
+  // Platform admin: suspension notices to the owner are handled by their own module.
+  if (event.type.startsWith('platform.')) {
+    await handlePlatformOutboxEvent({ id: event.id, organizationId: event.organizationId, type: event.type });
+    await prisma.outboxEvent.update({ where: { id }, data: { processedAt: new Date() } });
+    return;
+  }
+  // A suspended workspace sends no notifications. Its data export still tells the owner it failed.
+  if (!event.type.startsWith('data_export.') && (await isOrgSuspended(event.organizationId))) {
+    await prisma.outboxEvent.update({ where: { id }, data: { processedAt: new Date() } });
+    return;
+  }
   if (event.type === OUTBOX_ISSUE_STATUS_CHANGED) {
     logger.info({ outboxEventId: id, organizationId: event.organizationId }, 'Status change event');
   }

@@ -10,6 +10,7 @@ import { Dialog, DialogTitle } from '@/components/ui/dialog';
 import { SheetContent } from '@/components/ui/sheet';
 import { useSignOut } from '@/features/auth/hooks';
 import { OrgProvider } from '@/features/organizations/org-context';
+import { SuspendedNotice } from '@/features/platform/suspended-notice';
 import { WorkspaceActionsProvider, WorkspaceDialogs } from '@/features/workspace/actions';
 import { rememberWorkspace, useOrganizations } from '@/features/organizations/hooks';
 import { cn } from '@/lib/utils';
@@ -92,7 +93,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (slug) {
     content = current ? (
       <OrgProvider organization={current}>
-        {children}
+        {current.suspendedAt ? (
+          <SuspendedNotice organization={current}>{children}</SuspendedNotice>
+        ) : (
+          children
+        )}
         <WorkspaceDialogs />
       </OrgProvider>
     ) : (

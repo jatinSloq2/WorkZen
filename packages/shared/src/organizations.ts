@@ -106,6 +106,9 @@ export type OrganizationDto = {
   slug: string;
   timezone: string;
   createdAt: string;
+  /** Platform admin: set while the service staff have suspended the workspace. */
+  suspendedAt?: string | null;
+  suspendedReason?: string | null;
 };
 
 /** An organization as it appears in the switcher: with the viewer's role in it. */
@@ -245,23 +248,20 @@ export const ACTIVITY_ACTIONS = {
   'security.two_factor_reset_requested': 'Asked for a two-factor reset',
   'security.two_factor_reset_cancelled': 'Cancelled a two-factor reset',
   'security.two_factor_reset_applied': 'Two-factor authentication was reset',
-  // Phase 12B-3: owner data export
-  'data_export.requested': 'Asked for an export of all workspace data',
-  'data_export.completed': 'A data export was built',
-  'data_export.failed': 'A data export failed',
-  'data_export.downloaded': 'Made a download link for a data export',
-  'data_export.expired': 'A data export was deleted after 7 days',
-  // Phase 11B: a report was downloaded as CSV. The entry holds the report name and its filters, never its content.
-  'report.exported': 'Downloaded a report as CSV',
-  // Phase 12B-2b
+  // Phase 12B-1
   'issues.exported': 'Exported issues to CSV',
+  // Phase 12B-2a
   'import.uploaded': 'Uploaded a CSV file to import issues',
   'import.previewed': 'Checked a CSV file before importing issues',
+  // Phase 12B-2b
   'import.started': 'Confirmed a CSV import',
   'import.completed': 'A CSV import finished',
   'import.canceled': 'Canceled a CSV import',
   'import.failed': 'A CSV import stopped because of a problem',
   'import.report_downloaded': 'Downloaded the failed-rows report of a CSV import',
+  // Platform admin: written by the product owner's staff, shown to the workspace's owner.
+  'organization.suspended': 'The workspace was suspended by the service staff',
+  'organization.reactivated': 'The workspace was reactivated by the service staff',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

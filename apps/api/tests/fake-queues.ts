@@ -48,3 +48,17 @@ export const importRunJobs: string[] = [];
 export async function enqueueImportRun(importJobId: string) {
   importRunJobs.push(importJobId);
 }
+
+// Platform admin
+import type { QueueStat } from '../src/jobs/queues';
+
+/** What the health page reads. Tests set it. */
+export const fakeQueueStats: { stats: QueueStat[]; redisOk: boolean } = { stats: [], redisOk: true };
+
+export async function queueStats(): Promise<QueueStat[]> {
+  return fakeQueueStats.stats;
+}
+
+export async function pingRedis(): Promise<boolean> {
+  return fakeQueueStats.redisOk;
+}

@@ -174,3 +174,15 @@ No new permission. `GET /organizations/:orgId/exports/issues` needs `members.vie
 ## Phase 12B-2b permissions
 
 No new permission. Confirm, progress, cancel and the report all need `import.manage` (owner and admin everywhere, a manager in projects they own or manage). The run acts as the person who confirmed: before every batch the worker checks again that they are still a member, still hold `import.manage` for the project, and can still open it; otherwise the job stops as `failed` with that reason. Issues, labels and notifications are written under the same rules as a normal create.
+
+
+## Platform permissions (staff of the product owner)
+
+Separate from the organization roles above; defined in `packages/shared/src/platform-permissions.ts`.
+
+| Permission | viewer | operator |
+| --- | --- | --- |
+| `platform.view` (organizations, health, usage, audit) | yes | yes |
+| `platform.suspend` (suspend and reactivate) | no | yes |
+
+Staff are made only by the `platform-staff` command and need two-factor. Platform staff have no access to any organization's content through the normal API: being staff grants nothing there.

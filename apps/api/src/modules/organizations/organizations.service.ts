@@ -25,6 +25,8 @@ export const toOrganizationDto = (o: Organization): OrganizationDto => ({
   slug: o.slug,
   timezone: o.timezone,
   createdAt: o.createdAt.toISOString(),
+  suspendedAt: o.suspendedAt?.toISOString() ?? null,
+  suspendedReason: o.suspendedReason,
 });
 
 export const toSummaryDto = (

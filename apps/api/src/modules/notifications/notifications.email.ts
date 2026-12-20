@@ -15,6 +15,7 @@ import { env } from '../../config/env';
 import { generateToken, hashToken } from '../../lib/crypto';
 import { layout } from '../../lib/email-template';
 import { prisma } from '../../lib/prisma';
+import { isOrgSuspended } from '../../lib/suspension';
 import { toDto } from './notifications.dto';
 import { toStoredPreferences } from './notifications.fanout';
 import * as repo from './notifications.repository';
@@ -174,6 +175,10 @@ export async function deliverNotificationEmail(
     ? await recipientOf(delivery.organizationId, recipientId.memberId)
     : null;
   if (!recipientId || !recipient) return finishWithoutSending('notification', deliveryId, 'recipient gone');
+  // Platform admin: no email for a suspended workspace, except about its data export.
+  if (recipientId.kind !== 'data_export' && (await isOrgSuspended(delivery.organizationId))) {
+    return finishWithoutSending('notification', deliveryId, 'workspace suspended');
+  }
 
   // Access, checked at send time.
   const row = await repo.findDeliverable(delivery.organizationId, recipient, delivery.notificationId);
@@ -233,6 +238,7 @@ export async function deliverDigestEmail(
   const stale = run.updatedAt.getTime() < now.getTime() - STALE_SENDING_MS;
   if (run.status !== 'pending' && !(run.status === 'sending' && stale)) return { status: 'noop' };
 
+  if (await isOrgSuspended(run.organizationId)) return finishWithoutSending('digest', runId, 'workspace suspended');
   const recipient = await recipientOf(run.organizationId, run.memberId);
   if (!recipient) return finishWithoutSending('digest', runId, 'recipient gone');
 
