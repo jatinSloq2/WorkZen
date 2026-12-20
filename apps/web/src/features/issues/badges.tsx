@@ -7,6 +7,7 @@ import {
   type StatusCategory,
 } from '@work/shared';
 import {
+  Ban,
   Bug,
   CheckSquare,
   ChevronsUp,
@@ -81,4 +82,19 @@ export const LabelChip = ({ label }: { label: LabelDto }) => (
     />
     {label.name}
   </span>
+);
+
+/**
+ * Shown on a card and a list row while the issue has an open blocker. It says "Blocked" in words
+ * and carries an icon, so it never depends on colour. The title says what it means.
+ */
+export const BlockedBadge = ({ className }: { className?: string }) => (
+  <Badge
+    tone="danger"
+    className={className}
+    title="Held up by an open blocker. It cannot move forward until the blocker is resolved."
+  >
+    <Ban className="mr-1 size-3" aria-hidden />
+    Blocked
+  </Badge>
 );

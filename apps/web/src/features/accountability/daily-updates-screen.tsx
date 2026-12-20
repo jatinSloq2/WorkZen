@@ -11,14 +11,15 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { PageContainer, PageHeader, SectionHeader } from '@/components/layout/page';
 import { EmptyState, LoadingState } from '@/components/layout/states';
-import { TextareaField, TextField } from '@/components/text-field';
+import { TextareaField } from '@/components/text-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { SelectField } from '@/components/ui/select';
-import { issuesApi } from '@/features/issues/api';
+import { IssuePicker } from '@/features/issues/issue-picker';
+import type { PickedIssue } from '@/features/issues/issue-picker-model';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { formatDateOnly, formatDateTime } from '@/lib/format';
@@ -37,9 +38,7 @@ function Form({ date, existing }: { date: string; existing: DailyUpdateDto | nul
   const [issues, setIssues] = useState<LinkedIssue[]>(
     existing?.issues.map((i) => ({ id: i.id, key: i.key, title: i.title })) ?? [],
   );
-  const [ref, setRef] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [linking, setLinking] = useState(false);
 
   const save = useMutation({
     mutationFn: () =>
@@ -59,25 +58,15 @@ function Form({ date, existing }: { date: string; existing: DailyUpdateDto | nul
       setErrors(Object.keys(f).length > 0 ? f : { form: messageOf(err) });
     },
   });
-  async function addIssue() {
-    const key = ref.trim();
-    if (!key) return;
-    setLinking(true);
-    try {
-      const issue = await issuesApi.get(orgId, key);
-      if (issues.some((i) => i.id === issue.id)) {
-        setErrors({ link: `${issue.key} is already linked` });
-      } else if (issues.length >= MAX_DAILY_UPDATE_ISSUES) {
-        setErrors({ link: `Link at most ${MAX_DAILY_UPDATE_ISSUES} issues` });
-      } else {
-        setIssues([...issues, { id: issue.id, key: issue.key, title: issue.title }]);
-        setRef('');
-        setErrors({});
-      }
-    } catch {
-      setErrors({ link: `No issue ${key} that you can open` });
-    } finally {
-      setLinking(false);
+  /** Chosen in the picker (by search, or by typing a key and pressing Enter). */
+  function addIssue(issue: PickedIssue) {
+    if (issues.some((i) => i.id === issue.id)) {
+      setErrors({ link: `${issue.key} is already linked` });
+    } else if (issues.length >= MAX_DAILY_UPDATE_ISSUES) {
+      setErrors({ link: `Link at most ${MAX_DAILY_UPDATE_ISSUES} issues` });
+    } else {
+      setIssues([...issues, { id: issue.id, key: issue.key, title: issue.title }]);
+      setErrors({});
     }
   }
 
@@ -95,7 +84,7 @@ function Form({ date, existing }: { date: string; existing: DailyUpdateDto | nul
       <TextareaField label="What is in my way" rows={3} maxLength={DAILY_UPDATE_TEXT_MAX} value={blocked} onChange={(e) => setBlocked(e.target.value)} error={errors.blocked} />
 
       <div className="space-y-2">
-        <Label htmlFor="du-link">Linked issues</Label>
+        <p className="text-sm font-medium">Linked issues</p>
         {issues.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {issues.map((i) => (
@@ -114,27 +103,14 @@ function Form({ date, existing }: { date: string; existing: DailyUpdateDto | nul
             ))}
           </ul>
         )}
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <TextField
-              label="Issue key"
-              id="du-link"
-              placeholder="For example WZ-12"
-              value={ref}
-              onChange={(e) => setRef(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  void addIssue();
-                }
-              }}
-              error={errors.link ?? errors.issueIds}
-            />
-          </div>
-          <Button type="button" variant="secondary" className="mt-[1.65rem]" loading={linking} onClick={() => void addIssue()}>
-            Link
-          </Button>
-        </div>
+        <IssuePicker
+          label="Search issues to link"
+          id="du-link"
+          excludeIds={issues.map((i) => i.id)}
+          onSelect={addIssue}
+          hint="Search by title or key, or type a key such as WEB-12 and press Enter."
+          error={errors.link ?? errors.issueIds}
+        />
       </div>
 
       {errors.form && <p className="text-[13px] text-danger" role="alert">{errors.form}</p>}

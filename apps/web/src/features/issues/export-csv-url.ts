@@ -1,3 +1,5 @@
+import type { SharedIssueQuery } from './list-url-state';
+
 /**
  * Phase 12B-4. The address the Export CSV button downloads from. Kept apart from the component so a
  * test can check, without a browser, that the file asked for is the one the person is looking at.
@@ -8,10 +10,15 @@
  */
 export function issueExportUrl(
   organizationId: string,
-  scope: { projectId?: string; filter?: string } = {},
+  scope: Partial<SharedIssueQuery> = {},
 ): string {
   const params = new URLSearchParams();
-  if (scope.projectId) params.set('projectId', scope.projectId);
+  // The list's own parameters, with the list's meaning. Paging and sorting are not sent.
+  for (const key of ['projectId', 'q', 'category', 'priority', 'assignee', 'labelId', 'state', 'overdue', 'topLevel'] as const) {
+    const value = scope[key];
+    if (value) params.set(key, value);
+  }
+  for (const v of scope.cf ?? []) params.append('cf', v);
   if (scope.filter) params.set('filter', scope.filter);
   const query = params.toString();
   return `/api/v1/organizations/${encodeURIComponent(organizationId)}/exports/issues${query ? `?${query}` : ''}`;
@@ -20,9 +27,9 @@ export function issueExportUrl(
 /** The help text under the button: what the file will hold. */
 export function issueExportHint(scope: { projectId?: string; filtered: boolean }): string {
   const what = scope.filtered
-    ? `Exports the issues ${scope.projectId ? 'in this project ' : ''}that match the current filter.`
+    ? `Exports the issues ${scope.projectId ? 'in this project ' : ''}that match the current filter, search and Open only setting.`
     : scope.projectId
       ? 'Exports every issue in this project you can see.'
       : 'Exports every issue you can see.';
-  return `${what} Search and the quick filters above the list are not included.`;
+  return `${what} It is the list you see, without paging.`;
 }

@@ -16,6 +16,8 @@ import { TextareaField } from '@/components/text-field';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { IssuePicker } from '@/features/issues/issue-picker';
+import type { PickedIssue } from '@/features/issues/issue-picker-model';
 import { useOrg } from '@/features/organizations/org-context';
 import { formatDateTime } from '@/lib/format';
 import { blockersApi, issueBlockersKey } from './api';
@@ -107,16 +109,27 @@ export function BlockerPanel({ issue }: { issue: IssueDetailDto }) {
   });
   const [raising, setRaising] = useState(false);
   const [reason, setReason] = useState('');
+  const [blocking, setBlocking] = useState<PickedIssue | null>(null);
   const [error, setError] = useState<string>();
+  const [blockingError, setBlockingError] = useState<string>();
   const raise = useMutation({
-    mutationFn: () => blockersApi.raise(organization.id, issue.id, { reason: reason.trim() }),
+    mutationFn: () =>
+      blockersApi.raise(organization.id, issue.id, {
+        reason: reason.trim(),
+        ...(blocking ? { blockingIssueId: blocking.id } : {}),
+      }),
     onSuccess: () => {
       toast.success('Blocker raised');
       setRaising(false);
       setReason('');
+      setBlocking(null);
       refresh.all();
     },
-    onError: (err) => setError(fieldErrorsOf(err).reason ?? messageOf(err)),
+    onError: (err) => {
+      const fields = fieldErrorsOf(err);
+      setBlockingError(fields.blockingIssueId);
+      setError(fields.reason ?? (fields.blockingIssueId ? undefined : messageOf(err)));
+    },
   });
 
   const data = q.data;
@@ -154,6 +167,7 @@ export function BlockerPanel({ issue }: { issue: IssueDetailDto }) {
                 onSubmit={(e) => {
                   e.preventDefault();
                   setError(undefined);
+                  setBlockingError(undefined);
                   raise.mutate();
                 }}
               >
@@ -166,6 +180,23 @@ export function BlockerPanel({ issue }: { issue: IssueDetailDto }) {
                   onChange={(e) => setReason(e.target.value)}
                   error={error}
                 />
+                {blocking ? (
+                  <p className="flex flex-wrap items-center gap-2 text-[13px]">
+                    <span className="text-muted-foreground">Waiting on</span>
+                    <span className="font-mono font-semibold">{blocking.key}</span>
+                    <span className="max-w-64 truncate">{blocking.title}</span>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setBlocking(null)}>
+                      Clear
+                    </Button>
+                  </p>
+                ) : (
+                  <IssuePicker
+                    label="Waiting on another issue (optional)"
+                    excludeIds={[issue.id]}
+                    onSelect={setBlocking}
+                    error={blockingError}
+                  />
+                )}
                 <div className="flex gap-2">
                   <Button type="submit" size="sm" loading={raise.isPending}>
                     Raise blocker

@@ -12,11 +12,16 @@ export function useUrlParams() {
   const params = useSearchParams();
 
   const update = useCallback(
-    (changes: Record<string, string | undefined>, mode: 'replace' | 'push' = 'replace') => {
+    (
+      changes: Record<string, string | string[] | undefined>,
+      mode: 'replace' | 'push' = 'replace',
+    ) => {
       const next = new URLSearchParams(params.toString());
       for (const [key, value] of Object.entries(changes)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
+        // A list value (for example repeated `cf`) replaces every earlier copy of the parameter.
+        next.delete(key);
+        if (Array.isArray(value)) for (const v of value) next.append(key, v);
+        else if (value) next.set(key, value);
       }
       const qs = next.toString();
       const href = qs ? `${pathname}?${qs}` : pathname;

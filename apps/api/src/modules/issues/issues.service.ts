@@ -42,6 +42,7 @@ import * as customFields from '../custom-fields/custom-fields.service';
 import { findMember } from '../members/members.repository';
 import * as workflows from '../workflows/workflows.service';
 import * as workflowsRepo from '../workflows/workflows.repository';
+import { openBlockerIssueIds } from '../workflows/workflows.blocked';
 import * as projectsRepo from '../projects/projects.repository';
 import { visibleTo as visibleProjectsTo } from '../projects/projects.service';
 import { leadsATeamWith } from '../teams/teams.repository';
@@ -97,6 +98,8 @@ export function toSummary(
   today: string,
   subtasksDone: number,
   customValues: Record<string, IssueCustomValueDto> = {},
+  /** Ids of the blocked issues on this page, from `openBlockerIssueIds`. One lookup per page. */
+  blockedIds: ReadonlySet<string> = new Set(),
 ): IssueSummaryDto {
   const due = dateOnly(row.dueDate);
   return {
@@ -122,6 +125,7 @@ export function toSummary(
     progress: row._count.subtasks > 0 ? progressOf(subtasksDone, row._count.subtasks) : null,
     customValues,
     overdue: isOverdue(due, row.status.category, today),
+    blocked: blockedIds.has(row.id),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -171,12 +175,13 @@ export async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<
     row.mergedIntoId ? repo.findVisible(organization.id, { id: row.mergedIntoId }, visible) : null,
   ]);
   // The children's own progress too: a story in an epic can have subtasks of its own.
-  const [done, values] = await Promise.all([
+  const [done, values, blocked] = await Promise.all([
     repo.doneSubtasks([row.id, ...subtasks.map((s) => s.id)]),
     customFields.valuesFor(
       organization.id,
       [row, ...subtasks].map((r) => ({ id: r.id, projectId: r.projectId })),
     ),
+    openBlockerIssueIds(organization.id, [row.id, ...subtasks.map((s) => s.id)]),
   ]);
   const access = accessTo(ctx, row);
   const linkDtos: IssueLinkDto[] = links.map((l) => {
@@ -186,7 +191,7 @@ export async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<
     return { id: l.id, type, issue: toRef(other) };
   });
   return {
-    ...toSummary(row, today, done.get(row.id) ?? 0, values.get(row.id)),
+    ...toSummary(row, today, done.get(row.id) ?? 0, values.get(row.id), blocked),
     description: row.description,
     parent: parent
       ? {
@@ -196,7 +201,9 @@ export async function buildDetail(ctx: OrgContext, row: repo.IssueRow): Promise<
           status: parent.status,
         }
       : null,
-    subtasks: subtasks.map((s) => toSummary(s, today, done.get(s.id) ?? 0, values.get(s.id))),
+    subtasks: subtasks.map((s) =>
+      toSummary(s, today, done.get(s.id) ?? 0, values.get(s.id), blocked),
+    ),
     links: linkDtos,
     projectArchived: row.project.archivedAt !== null,
     mergedInto: mergedInto
@@ -344,15 +351,21 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
     orderFor(query),
     skipTake(query.page, query.pageSize),
   );
-  const [done, values] = await Promise.all([
+  const [done, values, blocked] = await Promise.all([
     repo.doneSubtasks(rows.filter((r) => r._count.subtasks > 0).map((r) => r.id)),
     customFields.valuesFor(
       organization.id,
       rows.map((r) => ({ id: r.id, projectId: r.projectId })),
     ),
+    // One lookup for the whole page. `rows` were read with `visibleTo(ctx)`, so only issues the
+    // viewer may open are ever asked about.
+    openBlockerIssueIds(
+      organization.id,
+      rows.map((r) => r.id),
+    ),
   ]);
   return pageOf(
-    rows.map((r) => toSummary(r, today, done.get(r.id) ?? 0, values.get(r.id))),
+    rows.map((r) => toSummary(r, today, done.get(r.id) ?? 0, values.get(r.id), blocked)),
     total,
     query.page,
     query.pageSize,

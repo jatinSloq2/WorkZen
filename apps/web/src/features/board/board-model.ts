@@ -5,6 +5,7 @@ import {
   type IssueSummaryDto,
 } from '@work/shared';
 import { messageOf, ReasonCancelled, runWithReason, type AskReason } from '@/features/issues/reason';
+import { ApiError } from '@/lib/api-client';
 
 /**
  * Everything the board decides without touching the screen: which cards sit in which column, how
@@ -63,8 +64,13 @@ export function lanesOf(cards: Card[], mode: LaneMode): Lane[] {
 export const withStatus = (cards: Card[], cardId: string, status: IssueStatusDto): Card[] =>
   cards.map((c) => (c.id === cardId ? { ...c, status } : c));
 
+/** The server answers a forward move of a blocked issue with 409 ISSUE_BLOCKED and says why. */
+export const ISSUE_BLOCKED = 'ISSUE_BLOCKED';
+export const isBlockedRefusal = (err: unknown) => err instanceof ApiError && err.code === ISSUE_BLOCKED;
+
 export type MoveOutcome = 'moved' | 'unchanged' | 'refused' | 'cancelled';
-export type MoveResult = { outcome: MoveOutcome; message?: string };
+/** `blocked` is set when the server refused because the issue has an open blocker (ISSUE_BLOCKED). */
+export type MoveResult = { outcome: MoveOutcome; message?: string; blocked?: true };
 
 /**
  * Tries to move a card. The card is shown in its new column at once (`apply`). If the server
@@ -91,7 +97,11 @@ export async function performMove(args: {
   } catch (err) {
     apply(cards);
     if (err instanceof ReasonCancelled) return { outcome: 'cancelled' };
-    return { outcome: 'refused', message: messageOf(err) };
+    return {
+      outcome: 'refused',
+      message: messageOf(err),
+      ...(isBlockedRefusal(err) ? { blocked: true as const } : {}),
+    };
   }
 }
 

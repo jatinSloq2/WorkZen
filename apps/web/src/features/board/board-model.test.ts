@@ -48,6 +48,7 @@ function card(over: Partial<Card> & { status?: IssueStatusDto } = {}): Card {
     progress: null,
     customValues: {},
     overdue: false,
+    blocked: false,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     ...over,
@@ -246,5 +247,44 @@ describe('bulk status with reasons', () => {
     const merged = mergeBulkResults(first, second);
     expect(merged.results.map((r) => r.outcome)).toEqual(['done', 'done', 'refused']);
     expect(merged.summary).toEqual({ done: 2, refused: 1, failed: 0 });
+  });
+});
+
+describe('a refused forward move of a blocked issue', () => {
+  it('puts the card back and returns the server’s reason, marked as a blocked refusal', async () => {
+    const a = card({ status: doing, blocked: true });
+    const shown: Card[][] = [];
+    const reason = 'WEB-1 is blocked. Resolve the blocker before moving it forward';
+    const result = await performMove({
+      cards: [a],
+      cardId: a.id,
+      to: review,
+      apply: (cards) => shown.push(cards),
+      send: async () => {
+        throw new ApiError(409, 'ISSUE_BLOCKED', reason);
+      },
+      ask: async () => 'unused',
+    });
+    expect(result).toEqual({ outcome: 'refused', message: reason, blocked: true });
+    // Optimistic move first, then back to exactly the cards it started with.
+    expect(shown).toHaveLength(2);
+    expect(shown[0]![0]!.status.id).toBe(review.id);
+    expect(shown[1]).toEqual([a]);
+    expect(shown[1]![0]!.blocked).toBe(true);
+  });
+
+  it('does not mark other refusals as blocked', async () => {
+    const a = card();
+    const result = await performMove({
+      cards: [a],
+      cardId: a.id,
+      to: doing,
+      apply: () => undefined,
+      send: async () => {
+        throw new ApiError(409, 'TRANSITION_NOT_ALLOWED', 'Not allowed');
+      },
+      ask: async () => null,
+    });
+    expect(result.blocked).toBeUndefined();
   });
 });

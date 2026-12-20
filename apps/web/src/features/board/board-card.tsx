@@ -12,7 +12,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { IssuePriority, LabelChip, TypeIcon } from '@/features/issues/badges';
+import { BlockedBadge, IssuePriority, LabelChip, TypeIcon } from '@/features/issues/badges';
 import { formatDateOnly } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Card } from './board-model';
@@ -58,7 +58,7 @@ export function BoardCard({
       data-card-id={card.id}
       tabIndex={tabbable ? 0 : -1}
       draggable={canMove}
-      aria-label={`${card.key} ${card.title}. ${card.status.name}. ${card.priority} priority${card.overdue ? '. Overdue' : ''}`}
+      aria-label={`${card.key} ${card.title}. ${card.status.name}. ${card.priority} priority${card.overdue ? '. Overdue' : ''}${card.blocked ? '. Blocked: it cannot move forward until its blocker is resolved' : ''}`}
       onFocus={onFocus}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', card.id);
@@ -95,6 +95,7 @@ export function BoardCard({
             {card.epic.key}
           </Badge>
         )}
+        {card.blocked && <BlockedBadge />}
         {canMove && (
           <DropdownMenu>
             <DropdownMenuTrigger

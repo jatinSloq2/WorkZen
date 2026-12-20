@@ -10,6 +10,7 @@ import {
 import { prisma } from '../../lib/prisma';
 import { pageOf, skipTake } from '../../lib/pagination';
 import type { OrgContext } from '../../middleware/organization';
+import * as blockersRepo from '../blockers/blockers.repository';
 import * as commentsRepo from '../comments/comments.repository';
 import * as comments from '../comments/comments.service';
 import type { IssueRow } from '../issues/issues.repository';
@@ -21,6 +22,11 @@ import * as reactionsRepo from '../reactions/reactions.repository';
  * `take` entries and how many it has in all, so the merged page is exact however the sources
  * interleave. Status changes come from `issue_status_history` (who, when, reason); the
  * `issue.transitioned` audit rows are left out here so a change is never listed twice.
+ *
+ * Review requests and decisions come from `reviews`, and blockers (raised, resolved) from
+ * `blockers`: the rows themselves hold who, when and the text, and the audit log only repeats
+ * them. So `review.*` and `blocker.*` audit actions are never read by `activitySource`
+ * (`LEFT_OUT_OF_ACTIVITY`), and each fact appears exactly once.
  */
 export type TimelineSource = {
   kinds: readonly TimelineKind[];
@@ -112,6 +118,21 @@ const ACTIONS: Record<string, { kind: Exclude<TimelineKind, 'comment'>; describe
   'issue.restored': { kind: 'activity', describe: () => ({ summary: 'restored this issue from the trash', changes: [] }) },
 };
 
+/**
+ * Audit actions that are told by another source and must never also come from the audit log.
+ * `ACTIONS` above is a whitelist, so these are absent from it already; this list states the rule
+ * and `activitySource` filters by it again, so adding one of them to `ACTIONS` by mistake does
+ * not make it appear twice. A test holds the two apart.
+ */
+export const LEFT_OUT_OF_ACTIVITY: readonly string[] = [
+  'issue.transitioned', // `historySource`
+  'review.requested', // `reviewSource`
+  'review.approved',
+  'review.changes_requested',
+  'blocker.raised', // `blockerSource`
+  'blocker.resolved',
+];
+
 const commentSource: TimelineSource = {
   kinds: ['comment'],
   async fetch(ctx, issue, { order, take, kinds }) {
@@ -187,7 +208,7 @@ const activitySource: TimelineSource = {
   kinds: ['field', 'activity'],
   async fetch(ctx, issue, { order, take, kinds }) {
     const actions = Object.entries(ACTIONS)
-      .filter(([, a]) => kinds.includes(a.kind))
+      .filter(([action, a]) => kinds.includes(a.kind) && !LEFT_OUT_OF_ACTIVITY.includes(action))
       .map(([action]) => action);
     if (actions.length === 0) return { entries: [], total: 0 };
     const key = issueKey(issue.project.key, issue.number);
@@ -235,7 +256,153 @@ const activitySource: TimelineSource = {
   },
 };
 
-export const SOURCES: TimelineSource[] = [commentSource, historySource, activitySource];
+const person = { select: { id: true, user: { select: { name: true } } } } as const;
+
+/**
+ * Review requests and decisions: who, when, what (requested, approved, changes requested) and the
+ * comment. The reviewer's name is shown only on a request, where the row names one.
+ */
+const reviewSource: TimelineSource = {
+  kinds: ['review'],
+  async fetch(ctx, issue, { order, take, kinds }) {
+    if (!kinds.includes('review')) return { entries: [], total: 0 };
+    const where: Prisma.ReviewWhereInput = { organizationId: ctx.organization.id, issueId: issue.id };
+    const [rows, total] = await Promise.all([
+      prisma.review.findMany({
+        where,
+        include: {
+          decidedBy: { select: { id: true, name: true } },
+          requestedBy: { select: { id: true, name: true } },
+          reviewer: person,
+        },
+        orderBy: [{ createdAt: order }, { id: order }],
+        take,
+      }),
+      prisma.review.count({ where }),
+    ]);
+    return {
+      total,
+      entries: rows.map((r) => {
+        const who = r.decision === 'requested' ? r.requestedBy : r.decidedBy;
+        const summary =
+          r.decision === 'approved'
+            ? r.selfApproved
+              ? 'approved this (their own work)'
+              : 'approved this'
+            : r.decision === 'changes_requested'
+              ? 'asked for changes'
+              : r.reviewer
+                ? `asked ${r.reviewer.user.name} to review this`
+                : 'asked for a review';
+        return {
+          id: `review:${r.id}`,
+          kind: 'review' as const,
+          at: r.createdAt.toISOString(),
+          actor: who ? { id: who.id, name: who.name } : null,
+          comment: null,
+          summary,
+          reason: null,
+          changes: [],
+          decision: r.decision,
+          note: r.comment,
+        };
+      }),
+    };
+  },
+};
+
+/**
+ * Blockers. One row is up to two entries: when it was raised (by whom, why) and when it was
+ * resolved (by whom, with what note). The two streams are each sorted, so merging them and keeping
+ * the newest `take` is exact, and `total` counts both. A blocking issue is named only if the
+ * viewer may open it, as on the blockers panel.
+ */
+const blockerSource: TimelineSource = {
+  kinds: ['blocker'],
+  async fetch(ctx, issue, { order, take, kinds }) {
+    if (!kinds.includes('blocker')) return { entries: [], total: 0 };
+    const orgId = ctx.organization.id;
+    const base = { organizationId: orgId, issueId: issue.id };
+    const include = {
+      raisedBy: person,
+      resolvedBy: person,
+      blockingIssue: { select: { id: true, number: true, title: true, project: { select: { key: true } } } },
+    } satisfies Prisma.BlockerInclude;
+    const [raised, resolved, raisedTotal, resolvedTotal] = await Promise.all([
+      prisma.blocker.findMany({ where: base, include, orderBy: [{ raisedAt: order }, { id: order }], take }),
+      prisma.blocker.findMany({
+        where: { ...base, resolvedAt: { not: null } },
+        include,
+        orderBy: [{ resolvedAt: order }, { id: order }],
+        take,
+      }),
+      prisma.blocker.count({ where: base }),
+      prisma.blocker.count({ where: { ...base, resolvedAt: { not: null } } }),
+    ]);
+    const visible = await blockersRepo.visibleIssueIds(
+      orgId,
+      [...new Set([...raised, ...resolved].flatMap((b) => (b.blockingIssue ? [b.blockingIssue.id] : [])))],
+      ctx.membership.role,
+      ctx.membership.id,
+    );
+    const actor = (p: { id: string; user: { name: string } } | null) =>
+      p ? { id: p.id, name: p.user.name } : null;
+    const blockedBy = (b: (typeof raised)[number]) =>
+      b.blockingIssue && visible.has(b.blockingIssue.id)
+        ? {
+            id: b.blockingIssue.id,
+            key: issueKey(b.blockingIssue.project.key, b.blockingIssue.number),
+            title: b.blockingIssue.title,
+          }
+        : null;
+    const entries: TimelineEntryDto[] = [
+      ...raised.map((b) => {
+        const by = blockedBy(b);
+        return {
+          id: `blocker:${b.id}:raised`,
+          kind: 'blocker' as const,
+          at: b.raisedAt.toISOString(),
+          actor: actor(b.raisedBy),
+          comment: null,
+          summary: by ? `raised a blocker: waiting for ${by.key}` : 'raised a blocker',
+          reason: null,
+          changes: [],
+          decision: 'raised' as const,
+          note: b.reason,
+          blockedBy: by,
+        };
+      }),
+      ...resolved.map((b) => ({
+        id: `blocker:${b.id}:resolved`,
+        kind: 'blocker' as const,
+        at: b.resolvedAt!.toISOString(),
+        actor: actor(b.resolvedBy),
+        comment: null,
+        summary: 'resolved a blocker',
+        reason: null,
+        changes: [],
+        decision: 'resolved' as const,
+        note: b.resolutionNote,
+        blockedBy: null,
+      })),
+    ];
+    return { entries: sortEntries(entries, order).slice(0, take), total: raisedTotal + resolvedTotal };
+  },
+};
+
+/** The one ordering of the timeline: by time, then by id, in the direction asked for. */
+export function sortEntries(entries: TimelineEntryDto[], order: 'asc' | 'desc'): TimelineEntryDto[] {
+  const dir = order === 'asc' ? 1 : -1;
+  return [...entries].sort((a, b) => (a.at < b.at ? -dir : a.at > b.at ? dir : a.id < b.id ? -dir : dir));
+}
+
+export const SOURCES: TimelineSource[] = [
+  commentSource,
+  historySource,
+  activitySource,
+  reviewSource,
+  blockerSource,
+];
 
 export async function list(ctx: OrgContext, issueRef: string, query: TimelineQuery) {
   const issue = await issues.loadVisible(ctx, issueRef);
@@ -244,10 +411,10 @@ export async function list(ctx: OrgContext, issueRef: string, query: TimelineQue
   const results = await Promise.all(
     SOURCES.map((s) => s.fetch(ctx, issue, { order: query.order, take: skip + take, kinds })),
   );
-  const dir = query.order === 'asc' ? 1 : -1;
-  const merged = results
-    .flatMap((r) => r.entries)
-    .sort((a, b) => (a.at < b.at ? -dir : a.at > b.at ? dir : a.id < b.id ? -dir : dir));
+  const merged = sortEntries(
+    results.flatMap((r) => r.entries),
+    query.order,
+  );
   const total = results.reduce((n, r) => n + r.total, 0);
   return pageOf(merged.slice(skip, skip + take), total, query.page, query.pageSize);
 }
