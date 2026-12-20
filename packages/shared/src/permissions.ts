@@ -252,6 +252,12 @@ export const PERMISSIONS = {
   // Phase 12B-3: the owner takes everything out. Admins cannot: the export holds every private
   // project and every member's email.
   'data.export': { owner: 'all' },
+
+  // Phase 12A-2: project templates. Owners, admins and managers make, change and delete them. Using
+  // one needs only `projects.create`. A template is not tied to one project, so there is no
+  // narrower scope. (`templates.manage`, the issue template permission, narrows managers to the
+  // projects they belong to, which has no meaning here.)
+  'project_templates.manage': { owner: 'all', admin: 'all', manager: 'all' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;

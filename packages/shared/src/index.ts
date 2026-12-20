@@ -30,3 +30,6 @@ export * from './two-factor-reset';
 
 // Phase 12B-3: owner data export
 export * from './data-export';
+
+// Phase 12A-2: project templates
+export * from './project-templates';

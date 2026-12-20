@@ -36,7 +36,7 @@ export type ActivityInput = {
     | 'time_off'
     | 'work_log'
     | 'issue_template'
-    | 'recurring_rule';
+    | 'project_template';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };

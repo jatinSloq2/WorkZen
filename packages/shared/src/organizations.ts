@@ -251,6 +251,11 @@ export const ACTIVITY_ACTIONS = {
   'data_export.failed': 'A data export failed',
   'data_export.downloaded': 'Made a download link for a data export',
   'data_export.expired': 'A data export was deleted after 7 days',
+  // Phase 12A-2: project templates. Entries never hold template content.
+  'project_template.created': 'Made a project template',
+  'project_template.updated': 'Changed a project template',
+  'project_template.deleted': 'Deleted a project template',
+  'project_template.used': 'Made a project from a template',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 
