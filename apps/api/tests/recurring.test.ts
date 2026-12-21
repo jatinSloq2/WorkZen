@@ -383,7 +383,7 @@ describe('endpoints', () => {
     const t = await template(s);
     const res = await s.owner.post(rec(s.org.id), input(p.id, t.id, { kind: 'weekly', weekdays: [] }));
     expect(res.status).toBe(422);
-    expect(res.body.error.errors).toHaveProperty('weekdays');
+    expect(res.body.errors).toHaveProperty('weekdays');
     const bad = await s.owner.post(rec(s.org.id), input(p.id, t.id, { startDate: '2027-02-30' }));
     expect(bad.status).toBe(422);
   });
@@ -453,8 +453,8 @@ describe('endpoints', () => {
     expect(first.body.data.run).toMatchObject({ status: 'created', trigger: 'manual', issueKey: 'OPS-1' });
     const second = await s.owner.post(rec(s.org.id, `/${rule.id}/run-now`));
     expect(second.status).toBe(409);
-    expect(second.body.error.code).toBe('RECURRING_ALREADY_RAN');
-    expect(second.body.error.message).toContain('once per period');
+    expect(second.body.code).toBe('RECURRING_ALREADY_RAN');
+    expect(second.body.message).toContain('once per period');
     expect(await issues(s.org.id)).toHaveLength(1);
     expect(await activityActions(s.org.id)).toContain('recurring.run_now');
 
@@ -479,7 +479,7 @@ describe('endpoints', () => {
     await s.owner.post(rec(s.org.id, `/${rule.id}/pause`)).expect(200);
     const res = await s.owner.post(rec(s.org.id, `/${rule.id}/run-now`));
     expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('RECURRING_PAUSED');
+    expect(res.body.code).toBe('RECURRING_PAUSED');
   });
 
   it('rate limits run now', async () => {

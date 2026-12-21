@@ -1,3 +1,4 @@
+import { finished } from 'node:stream';
 import express, { Router, type RequestHandler } from 'express';
 import {
   IMPORT_CONTENT_TYPES,
@@ -45,7 +46,13 @@ const precheckUpload: RequestHandler = (req, _res, next) => {
     if (!Number.isInteger(bytes) || bytes < 0) throw new AppError(400, 'BAD_REQUEST', 'Invalid Content-Length');
     if (bytes === 0) throw new AppError(422, 'EMPTY_FILE', 'The file is empty');
     if (bytes > IMPORT_MAX_BYTES) {
-      throw new AppError(413, 'FILE_TOO_LARGE', `Files can be up to ${IMPORT_MAX_BYTES / (1024 * 1024)} MB`);
+      const tooLarge = new AppError(413, 'FILE_TOO_LARGE', `Files can be up to ${IMPORT_MAX_BYTES / (1024 * 1024)} MB`);
+      // Answering while the client is still sending can reset the connection (seen on Windows), and
+      // the client never sees the 413. A slightly too large file is read and thrown away first.
+      if (bytes > IMPORT_MAX_BYTES * 2) throw tooLarge;
+      finished(req, () => next(tooLarge));
+      req.resume();
+      return;
     }
   }
   next();

@@ -458,6 +458,7 @@ describe('another organization', () => {
     expect(t.text).toContain(theirs.key);
     expect(t.text).not.toContain('Ours');
     expect(await activityActions(w.otherOrg.id)).toContain('issues.exported');
-    expect(await activityActions(w.org.id)).not.toContain('issues.exported');
+    // Ours holds only the one export our owner made above, not the other workspace's.
+    expect((await activityActions(w.org.id)).filter((a) => a === 'issues.exported')).toHaveLength(1);
   });
 });

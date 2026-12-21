@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PLATFORM_ERROR_CHARS,
   PLATFORM_STAFF_IDLE_MINUTES,
@@ -68,9 +68,8 @@ beforeEach(async () => {
   importRunJobs.length = 0;
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+// No vi.restoreAllMocks() here: it would also undo the clock spy in security-helpers, and every
+// later two-factor code would be refused as already used. A test restores its own spies.
 
 const P = '/platform-admin';
 const ENDPOINTS = ['/me', '/organizations', '/organizations/00000000-0000-4000-8000-000000000000', '/health', '/usage', '/audit'];
@@ -131,7 +130,7 @@ describe('who can reach the platform area', () => {
     const real = await w.owner.get(`${P}/health`);
     const fake = await w.owner.get('/no-such-area/health');
     expect(real.status).toBe(fake.status);
-    expect(real.body.error.code).toBe(fake.body.error.code);
+    expect(real.body.code).toBe(fake.body.code);
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: w.org.id } })).suspendedAt).toBeNull();
   });
 
@@ -147,8 +146,8 @@ describe('who can reach the platform area', () => {
     for (const path of ENDPOINTS) {
       const res = await c.get(`${P}${path}`);
       expect(res.status, path).toBe(403);
-      expect(res.body.error.code).toBe('PLATFORM_TWO_FACTOR_REQUIRED');
-      expect(res.body.error.message).toMatch(/two-factor/i);
+      expect(res.body.code).toBe('PLATFORM_TWO_FACTOR_REQUIRED');
+      expect(res.body.message).toMatch(/two-factor/i);
     }
   });
 
@@ -159,7 +158,7 @@ describe('who can reach the platform area', () => {
     await prisma.platformStaff.create({ data: { userId: user.id, role: 'viewer' } });
     const old = await c.get(`${P}/me`);
     expect(old.status).toBe(403);
-    expect(old.body.error.code).toBe('PLATFORM_TWO_FACTOR_SIGN_IN');
+    expect(old.body.code).toBe('PLATFORM_TWO_FACTOR_SIGN_IN');
     const fresh = await staffClient({ email: 'late@platform.test', secret, userId: user.id });
     expect((await fresh.get(`${P}/me`)).status).toBe(200);
   });
@@ -194,7 +193,7 @@ describe('who can reach the platform area', () => {
     await idle(PLATFORM_STAFF_IDLE_MINUTES + 1);
     const expired = await c.get(`${P}/me`);
     expect(expired.status).toBe(401);
-    expect(expired.body.error.code).toBe('STAFF_SESSION_EXPIRED');
+    expect(expired.body.code).toBe('STAFF_SESSION_EXPIRED');
     expect((await prisma.session.findUniqueOrThrow({ where: { id: session.id } })).revokedAt).not.toBeNull();
     // The session is gone: the next request is not even recognized.
     expect((await c.get(`${P}/me`)).status).toBe(404);
@@ -362,8 +361,8 @@ describe('suspend and reactivate', () => {
       for (const path of ['', '/projects', '/issues', '/members', '/overview']) {
         const res = await who.get(`${w.base}${path}`);
         expect(res.status, path).toBe(403);
-        expect(res.body.error.code).toBe('ORG_SUSPENDED');
-        expect(res.body.error.message).toMatch(/suspended/i);
+        expect(res.body.code).toBe('ORG_SUSPENDED');
+        expect(res.body.message).toMatch(/suspended/i);
       }
       expect((await who.post(`${w.base}/issues`, { projectId: w.web.id, title: 'Blocked' })).status).toBe(403);
     }
@@ -377,7 +376,7 @@ describe('suspend and reactivate', () => {
     expect(notice.body.data.organization).toMatchObject({ suspendedReason: REASON });
     expect(notice.body.data.organization.suspendedAt).toEqual(expect.any(String));
     expect((await w.owner.get(`${w.base}/projects`)).status).toBe(403);
-    expect((await w.owner.get(`${w.base}/issues`)).body.error.code).toBe('ORG_SUSPENDED');
+    expect((await w.owner.get(`${w.base}/issues`)).body.code).toBe('ORG_SUSPENDED');
     // Switching workspaces still lists it, marked as suspended.
     const mine = await w.owner.get('/organizations').expect(200);
     expect(mine.body.data.organizations.find((o: { id: string }) => o.id === w.org.id).suspendedAt).toEqual(expect.any(String));
@@ -395,7 +394,7 @@ describe('suspend and reactivate', () => {
 
     // Not the admin, not anyone else.
     for (const who of [w.admin.client, w.manager.client, w.ann.client]) {
-      expect((await who.post(`${w.base}/data-exports`)).body.error.code).toBe('ORG_SUSPENDED');
+      expect((await who.post(`${w.base}/data-exports`)).body.code).toBe('ORG_SUSPENDED');
       expect((await who.get(`${w.base}/data-exports`)).status).toBe(403);
     }
     // The owner asks, the worker builds, the owner downloads.
@@ -414,11 +413,11 @@ describe('suspend and reactivate', () => {
   it('refuses a second suspension and a reactivation of an active workspace', async () => {
     const w = await world();
     const op = await staffClient(operator);
-    expect((await op.post(reactivatePath(w.org.id), { reason: REASON })).body.error.code).toBe('ORG_NOT_SUSPENDED');
+    expect((await op.post(reactivatePath(w.org.id), { reason: REASON })).body.code).toBe('ORG_NOT_SUSPENDED');
     await op.post(suspendPath(w.org.id), { reason: REASON }).expect(200);
     const again = await op.post(suspendPath(w.org.id), { reason: 'A different reason entirely' });
     expect(again.status).toBe(409);
-    expect(again.body.error.code).toBe('ORG_ALREADY_SUSPENDED');
+    expect(again.body.code).toBe('ORG_ALREADY_SUSPENDED');
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: w.org.id } })).suspendedReason).toBe(REASON);
     expect(await prisma.platformAuditLog.count({ where: { action: 'org.suspended' } })).toBe(1);
   });
@@ -459,7 +458,7 @@ describe('suspend and reactivate', () => {
     expect(log.every((l) => l.actorId === null)).toBe(true);
     expect(JSON.stringify(log)).not.toContain(operator.email);
     // The owner sees it in their audit trail.
-    const trail = await w.owner.get(`${w.base}/audit`).expect(200);
+    const trail = await w.owner.get(`${w.base}/activity`).expect(200);
     expect(JSON.stringify(trail.body)).toContain('organization.reactivated');
   });
 
@@ -633,7 +632,8 @@ describe('service health', () => {
     expect(email.failed[0]).toMatchObject({ name: 'send', attempts: 3 });
     const text = JSON.stringify(res.body);
     expect(text).not.toContain('Confidential issue text');
-    expect(text).not.toContain('"data"');
+    // The response envelope is itself { data }, so look for a "data" key inside it.
+    expect(JSON.stringify(h)).not.toContain('"data"');
     expect(h.worker.heartbeat).toBe('none');
     expect(h.worker.lastCompletedAgeSeconds).toBeGreaterThanOrEqual(89);
     expect(h.worker.lastCompletedAgeSeconds).toBeLessThan(120);

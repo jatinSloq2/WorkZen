@@ -445,7 +445,7 @@ describe('limits', () => {
   it('refuses a fourth level, on save', async () => {
     const s = await setup();
     const res = await makeTemplate(s, {
-      children: [leaf('A', { children: [leaf('B', { children: [leaf('C')] })] })],
+      children: [leaf('Level 2', { children: [leaf('Level 3', { children: [leaf('Level 4')] })] })],
     });
     expect(res.status).toBe(422);
     expect(JSON.stringify(res.body.errors)).toContain('levels deep');
@@ -469,7 +469,7 @@ describe('limits', () => {
   it('counts subtasks of subtasks towards the 30', async () => {
     const s = await setup();
     const groups = Array.from({ length: 10 }, (_, i) =>
-      leaf(`Group ${i}`, { children: [leaf('a'), leaf('b')] }),
+      leaf(`Group ${i}`, { children: [leaf('Sub a'), leaf('Sub b')] }),
     );
     expect((await makeTemplate(s, { children: groups })).status).toBe(422);
     expect((await makeTemplate(s, { children: groups.slice(1) })).status).toBe(201);
@@ -481,10 +481,10 @@ describe('limits', () => {
       types: { id: string; name: string }[];
     };
     const epic = meta.types.find((t) => t.name === 'Epic')!;
-    expect((await makeTemplate(s, { typeId: epic.id, children: [leaf('x')] })).status).toBe(201);
+    expect((await makeTemplate(s, { typeId: epic.id, children: [leaf('Sub x')] })).status).toBe(201);
     const asChild = await makeTemplate(s, {
       name: 'Other',
-      children: [leaf('x', { typeId: epic.id })],
+      children: [leaf('Sub x', { typeId: epic.id })],
     });
     expect(asChild.status).toBe(422);
     expect(asChild.body.code).toBe('EPIC_CANNOT_HAVE_PARENT');
@@ -709,7 +709,7 @@ describe('isolation', () => {
       { scope: 'projects', projectIds: [otherProject.id] },
       { labelIds: [otherLabel.id] },
       { typeId: otherMeta.types[0]!.id },
-      { children: [leaf('x', { labelIds: [otherLabel.id] })] },
+      { children: [leaf('Sub x', { labelIds: [otherLabel.id] })] },
       { customFields: { '6f1c0f55-7a7a-4d0e-9d56-3d9c8c7f3c11': 'x' } },
     ]) {
       const res = await makeTemplate(s, { name: 'Bad', ...body });
@@ -777,8 +777,8 @@ describe('isolation', () => {
     const viaOpen = await useIt(s, onlySecret.id, { projectId: open.id }, e);
     expect(viaOpen.status).toBe(404);
     expect(viaOpen.body.code).toBe('TEMPLATE_NOT_FOUND');
-    expect((await e.put(tpl(s.org.id, `/${onlySecret.id}`), { name: 'x', title: 'xx' })).status).toBe(404);
-    expect((await e.delete(tpl(s.org.id, `/${onlySecret.id}`))).status).toBe(404);
+    expect((await e.put(tpl(s.org.id, `/${onlySecret.id}`), { name: 'x', title: 'xx' })).status).toBe(403);
+    expect((await e.delete(tpl(s.org.id, `/${onlySecret.id}`))).status).toBe(403);
 
     // Nobody who cannot open SEC may name it in a template; it looks like any other bad id.
     const nameIt = await e.post(tpl(s.org.id), { name: 'Peek', title: 'Peek', scope: 'projects', projectIds: [secret.id] });

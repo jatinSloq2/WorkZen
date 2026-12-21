@@ -70,11 +70,11 @@ describe('confirm', () => {
 
     const bad = await previewed(w, csvOf(row({ p: 'whenever' })));
     expect(bad.summary.canImport).toBe(false);
-    expect((await bad.who.post(confirmUrl(w, bad)).expect(422)).body.error.code).toBe('IMPORT_HAS_ERRORS');
+    expect((await bad.who.post(confirmUrl(w, bad)).expect(422)).body.code).toBe('IMPORT_HAS_ERRORS');
 
     const ok = await previewed(w, csvOf(row({})));
     await prisma.importJob.update({ where: { id: ok.id }, data: { revision: { increment: 1 } } });
-    expect((await ok.who.post(confirmUrl(w, ok)).expect(409)).body.error.code).toBe('IMPORT_CHANGED');
+    expect((await ok.who.post(confirmUrl(w, ok)).expect(409)).body.code).toBe('IMPORT_CHANGED');
     expect(await prisma.issue.count()).toBe(0);
   });
 
@@ -138,7 +138,7 @@ describe('the run', () => {
 
   it('resolves people by email, defaults the reporter to the importer, and keeps the importer as the actor', async () => {
     const w = await world();
-    const p = await confirmed(w, csvOf(row({ t: 'A', a: 'bob@example.com', r: 'ann@example.com' }), row({ t: 'B' })));
+    const p = await confirmed(w, csvOf(row({ t: 'Task A', a: 'bob@example.com', r: 'ann@example.com' }), row({ t: 'Task B' })));
     await runImport(p.id);
     const [a, b] = await issuesOf(w);
     expect(a!.assigneeId).toBe(w.bob.membershipId);
@@ -165,7 +165,7 @@ describe('the run', () => {
 
   it('creates a missing label once per job when allowed, and none when the option is off', async () => {
     const w = await world();
-    const on = await confirmed(w, csvOf(row({ t: 'A', l: 'Fresh' }), row({ t: 'B', l: 'fresh|Other' })));
+    const on = await confirmed(w, csvOf(row({ t: 'Task A', l: 'Fresh' }), row({ t: 'Task B', l: 'fresh|Other' })));
     await runImport(on.id);
     const labels = await prisma.label.findMany({ where: { organizationId: w.org.id }, orderBy: { name: 'asc' } });
     expect(labels.map((l) => l.name)).toEqual(['Fresh', 'Other']);
@@ -173,7 +173,7 @@ describe('the run', () => {
     const links = await prisma.issueLabel.count({ where: { organizationId: w.org.id } });
     expect(links).toBe(3);
 
-    const off = await confirmed(w, csvOf(row({ t: 'C', l: 'Never' })), { options: { labelSeparator: 'pipe', createMissingLabels: false } });
+    const off = await confirmed(w, csvOf(row({ t: 'Task C', l: 'Never' })), { options: { labelSeparator: 'pipe', createMissingLabels: false } });
     await runImport(off.id);
     expect(await prisma.label.count({ where: { organizationId: w.org.id, name: 'Never' } })).toBe(0);
     const warned = (await rowsOf(off.id))[0]!;
@@ -185,7 +185,7 @@ describe('the run', () => {
   it('writes custom field values, and fails the job when a required field appears after the check', async () => {
     const w = await world();
     await w.owner.post(`${w.base}/custom-fields`, { name: 'Customer', type: 'text', required: true }).expect(201);
-    const csv = `${HEAD},Customer\n${row({ t: 'A' })},Acme\n${row({ t: 'B' })},Beta`;
+    const csv = `${HEAD},Customer\n${row({ t: 'Task A' })},Acme\n${row({ t: 'Task B' })},Beta`;
     const mapping = { ...MAPPING, customFields: [{ name: 'Customer', column: 9 }] };
     const p = await confirmed(w, csv, { mapping });
     await runImport(p.id);

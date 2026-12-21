@@ -92,7 +92,7 @@ function parseCsv(text: string): string[][] {
  */
 async function seed(w: World) {
   const ids = await statusIds(w);
-  const make = async (title: string, extra: object = {}) => makeIssue(w, w.web.id, { title, ...extra });
+  const make = async (title: string, extra: object = {}) => makeIssue(w, w.web.id, { title: `Issue ${title}`, ...extra });
   const A = await make('A');
   const B = await make('B');
   const C = await make('C');
@@ -453,7 +453,7 @@ describe('the no-ranking rule', () => {
     const q = `${RANGE}&filter=${encodeURIComponent(filter)}`;
     for (const path of ['/organization', `/projects/${w.web.id}`, `/teams/${w.team.id}`]) {
       const res = await w.manager.client.get(url(w, `${path}?${q}`)).expect(422);
-      expect(res.body.error.code).toBe('REPORT_FILTER_PERSON');
+      expect(res.body.code).toBe('REPORT_FILTER_PERSON');
     }
   });
 });
@@ -466,7 +466,8 @@ describe('dates, ranges and filters', () => {
       await w.owner.get(url(w, `${path}?from=2027-02-01&to=2027-01-01`)).expect(422);
       await w.owner.get(url(w, `${path}?from=2026-01-01&to=2027-01-01`)).expect(200);
     }
-    await w.owner.get(url(w, `/organization?from=2027-01-01`)).expect(200);
+    // `to` defaults to today, so `from` must not depend on when the test is run.
+    await w.owner.get(url(w, `/organization?from=${todayIn('Asia/Kolkata')}`)).expect(200);
   });
 
   it('answers an empty range with zeros, not errors', async () => {
@@ -502,7 +503,7 @@ describe('dates, ranges and filters', () => {
     expect(narrow.filtered).toBe(true);
     for (const bad of ['not json', { type: 'group', op: 'and', children: [{ type: 'condition', field: 'nope', operator: 'is', value: 1 }] }]) {
       const res = await w.manager.client.get(url(w, `/projects/${w.web.id}?${q(bad)}`)).expect(422);
-      expect(res.body.error.code).toBe('INVALID_FILTER');
+      expect(res.body.code).toBe('INVALID_FILTER');
     }
   });
 });
