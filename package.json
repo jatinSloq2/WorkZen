@@ -18,7 +18,9 @@
     "db:migrate": "pnpm --filter @work/api db:migrate",
     "db:deploy": "pnpm --filter @work/api db:deploy",
     "services:up": "docker compose up -d --wait",
-    "services:down": "docker compose down"
+    "services:down": "docker compose down",
+    "start": "node scripts/ensure-env.mjs && docker compose up -d --wait && pnpm --filter @work/api db:deploy && pnpm start:apps",
+    "start:apps": "concurrently -n api,worker,web -c blue,yellow,green \"pnpm --filter @work/api exec node --env-file-if-exists=../../.env dist/server.js\" \"pnpm --filter @work/api exec node --env-file-if-exists=../../.env dist/worker.js\" \"pnpm --filter @work/web start\""
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
