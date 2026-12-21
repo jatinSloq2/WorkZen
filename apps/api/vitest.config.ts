@@ -1,20 +1,22 @@
 import { defineConfig } from 'vitest/config';
-
-const testDatabaseUrl =
-  process.env.TEST_DATABASE_URL ?? 'mysql://work:work@localhost:3307/work_platform_test';
+import { testWorkers, workerDatabaseUrl } from './tests/test-database';
 
 export default defineConfig({
   test: {
     environment: 'node',
     globalSetup: ['tests/global-setup.ts'],
     setupFiles: ['tests/setup.ts'],
-    fileParallelism: false, // test files share one database
-    testTimeout: 20_000,
+    // Files run side by side, one database per worker (see tests/test-database.ts).
+    pool: 'forks',
+    poolOptions: { forks: { minForks: 1, maxForks: testWorkers } },
+    // Longer than for a single worker: the workers share the database server and the processor.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     env: {
       NODE_ENV: 'test',
       // Phase 13A: a fixed key so stored test secrets stay readable. Never used outside tests.
       TWO_FACTOR_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      DATABASE_URL: testDatabaseUrl,
+      DATABASE_URL: workerDatabaseUrl(1), // tests/setup.ts gives each worker its own
       WEB_ORIGIN: 'http://localhost:3000',
       LOG_LEVEL: 'silent',
     },
