@@ -1,8 +1,9 @@
 generator client {
-  provider   = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextIndex"]
   // Rust-free client: queries run through the @prisma/adapter-mariadb driver adapter,
   // so there is no native query engine to ship. Migrations still use the Prisma CLI.
-  engineType = "client"
+  engineType      = "client"
 }
 
 datasource db {
@@ -123,9 +124,9 @@ model Organization {
   projects     Project[]
 
   // Phase 5
-  issueTypes  IssueType[]
-  workflows   Workflow[]
-  labels      Label[]
+  issueTypes IssueType[]
+  workflows  Workflow[]
+  labels     Label[]
 
   // Phase 6
   customFields CustomFieldDefinition[]
@@ -145,12 +146,17 @@ model Organization {
   suspendedByStaffId String?        @map("suspended_by_staff_id") @db.Char(36)
   suspendedByStaff   PlatformStaff? @relation("OrganizationSuspendedBy", fields: [suspendedByStaffId], references: [id], onDelete: SetNull)
 
+  // Phase 13B
+  twoFactorResets  TwoFactorReset[]
+  // restored back-relations
+  issueTemplates   IssueTemplate[]
+  dataExports      DataExport[]
+  projectTemplates ProjectTemplate[]
+  recurringRules   RecurringRule[]
+  recurringRuns    RecurringRun[]
+
   @@index([suspendedAt])
   @@index([suspendedByStaffId])
-
-  // Phase 13B
-  twoFactorResets TwoFactorReset[]
-
   @@map("organizations")
 }
 
@@ -179,12 +185,12 @@ model OrganizationMember {
 
   // Phase 5. Assignee, reporter and reviewer are optional links on the issue, so removing a
   // person leaves the issue unassigned rather than deleting it.
-  assignedIssues  Issue[] @relation("IssueAssignee")
-  reportedIssues  Issue[] @relation("IssueReporter")
-  deletedIssues   Issue[] @relation("IssueDeletedBy")
-  reviewingIssues Issue[] @relation("IssueReviewer")
+  assignedIssues      Issue[]             @relation("IssueAssignee")
+  reportedIssues      Issue[]             @relation("IssueReporter")
+  deletedIssues       Issue[]             @relation("IssueDeletedBy")
+  reviewingIssues     Issue[]             @relation("IssueReviewer")
   // Phase 6: a person chosen in a "person" custom field.
-  customFieldValues CustomFieldValue[] @relation("CustomFieldPerson")
+  customFieldValues   CustomFieldValue[]  @relation("CustomFieldPerson")
   // Phase 8A: collaboration. Authors, editors and subscribers are optional or cascading links,
   // so removing a person never deletes what others wrote.
   comments            Comment[]           @relation("CommentAuthor")
@@ -202,9 +208,9 @@ model OrganizationMember {
 
   // Phase 8B: notifications addressed to this person, caused by them, or about them (time off),
   // plus their preferences, digests and unsubscribe links. All of it goes when the member goes.
-  notifications            Notification[]                  @relation("NotificationRecipient")
-  notificationsCaused      Notification[]                  @relation("NotificationActor")
-  notificationsAbout       Notification[]                  @relation("NotificationSubject")
+  notifications            Notification[]                 @relation("NotificationRecipient")
+  notificationsCaused      Notification[]                 @relation("NotificationActor")
+  notificationsAbout       Notification[]                 @relation("NotificationSubject")
   notificationPreference   NotificationPreference?
   notificationDigestRuns   NotificationDigestRun[]
   notificationUnsubscribes NotificationUnsubscribeToken[]
@@ -212,18 +218,23 @@ model OrganizationMember {
   // Phase 9: accountability and time. A blocker or a review request outlives the person (SET NULL);
   // their work logs outlive them too, so issue totals stay right. Timers, daily updates and edit
   // history are theirs and go with them or stay as history.
-  reviewsAsked      Review[]      @relation("ReviewReviewer")
-  blockersRaised    Blocker[]     @relation("BlockerRaisedBy")
-  blockersResolved  Blocker[]     @relation("BlockerResolvedBy")
-  workLogs          WorkLog[]     @relation("WorkLogMember")
-  workLogEdits      WorkLogEdit[] @relation("WorkLogEditor")
-  timers            Timer[]
-  dailyUpdates      DailyUpdate[]
+  reviewsAsked             Review[]          @relation("ReviewReviewer")
+  blockersRaised           Blocker[]         @relation("BlockerRaisedBy")
+  blockersResolved         Blocker[]         @relation("BlockerResolvedBy")
+  workLogs                 WorkLog[]         @relation("WorkLogMember")
+  workLogEdits             WorkLogEdit[]     @relation("WorkLogEditor")
+  timers                   Timer[]
+  dailyUpdates             DailyUpdate[]
   // Phase 13B
-  twoFactorResetsRequested TwoFactorReset[] @relation("TwoFactorResetRequester")
+  twoFactorResetsRequested TwoFactorReset[]  @relation("TwoFactorResetRequester")
   // Phase 12B-2a
-  importJobsCreated ImportJob[] @relation("ImportJobCreator")
-  importJobsConfirmed ImportJob[] @relation("ImportJobConfirmer")
+  importJobsCreated        ImportJob[]       @relation("ImportJobCreator")
+  importJobsConfirmed      ImportJob[]       @relation("ImportJobConfirmer")
+  // restored back-relations
+  issueTemplatesCreated    IssueTemplate[]   @relation("IssueTemplateCreator")
+  dataExportsRequested     DataExport[]      @relation("DataExportRequester")
+  projectTemplatesCreated  ProjectTemplate[] @relation("ProjectTemplateCreator")
+  recurringRulesCreated    RecurringRule[]   @relation("RecurringRuleCreator")
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -310,10 +321,10 @@ model Team {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  members      TeamMember[]
-  projects     ProjectTeam[]
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department      Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  members         TeamMember[]
+  projects        ProjectTeam[]
   // Phase 10: the team's own holiday calendar, if it has one.
   holidayCalendar HolidayCalendar?
 
@@ -428,50 +439,53 @@ enum ProjectVisibility {
 }
 
 model Project {
-  id             String            @id @default(uuid()) @db.Char(36)
-  organizationId String            @map("organization_id") @db.Char(36)
+  id                        String            @id @default(uuid()) @db.Char(36)
+  organizationId            String            @map("organization_id") @db.Char(36)
   /// Upper case, immutable. Prefixes issue numbers from Phase 5.
-  key            String            @map("project_key") @db.VarChar(10)
-  name           String            @db.VarChar(80)
-  description    String?           @db.Text
-  status         ProjectStatus     @default(active)
-  priority       ProjectPriority   @default(medium)
-  visibility     ProjectVisibility @default(public)
-  ownerId        String?           @map("owner_id") @db.Char(36)
-  managerId      String?           @map("manager_id") @db.Char(36)
-  startDate      DateTime?         @map("start_date") @db.Date
-  targetDate     DateTime?         @map("target_date") @db.Date
+  key                       String            @map("project_key") @db.VarChar(10)
+  name                      String            @db.VarChar(80)
+  description               String?           @db.Text
+  status                    ProjectStatus     @default(active)
+  priority                  ProjectPriority   @default(medium)
+  visibility                ProjectVisibility @default(public)
+  ownerId                   String?           @map("owner_id") @db.Char(36)
+  managerId                 String?           @map("manager_id") @db.Char(36)
+  startDate                 DateTime?         @map("start_date") @db.Date
+  targetDate                DateTime?         @map("target_date") @db.Date
   /// The last issue number handed out. Raised inside the transaction that creates an issue, so the
   /// row lock makes two issues created at the same moment take different numbers.
-  issueCounter   Int               @default(0) @map("issue_counter")
+  issueCounter              Int               @default(0) @map("issue_counter")
   /// Phase 6. When false, a parent issue cannot reach a Done status while it has open children.
   /// Only workspace owners and admins can turn it on.
-  allowDoneWithOpenChildren Boolean @default(false) @map("allow_done_with_open_children")
+  allowDoneWithOpenChildren Boolean           @default(false) @map("allow_done_with_open_children")
   /// Phase 7. When false, work skips In Review: nothing moves into it and the approval check is off.
   /// Only workspace owners and admins can change it. New projects start with it on (Phase 9);
   /// projects that existed before Phase 9 keep the value they had.
-  reviewRequired            Boolean @default(true) @map("review_required")
+  reviewRequired            Boolean           @default(true) @map("review_required")
   /// Phase 7. When false, work skips Testing. Same default as reviewRequired.
-  testingRequired           Boolean @default(true) @map("testing_required")
+  testingRequired           Boolean           @default(true) @map("testing_required")
   /// Phase 9. When false (the default) nobody approves their own work. Only workspace owners and
   /// admins can change it, and every change is written to the audit log.
-  allowSelfApproval         Boolean @default(false) @map("allow_self_approval")
-  archivedAt     DateTime?         @map("archived_at")
-  createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
+  allowSelfApproval         Boolean           @default(false) @map("allow_self_approval")
+  archivedAt                DateTime?         @map("archived_at")
+  createdAt                 DateTime          @default(now()) @map("created_at")
+  updatedAt                 DateTime          @updatedAt @map("updated_at")
 
-  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  owner        OrganizationMember? @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  manager      OrganizationMember? @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
-  members      ProjectMember[]
-  teams        ProjectTeam[]
-  milestones   Milestone[]
-  issues       Issue[]
-  customFieldLinks CustomFieldProject[]
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner                 OrganizationMember?    @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  manager               OrganizationMember?    @relation("ProjectManager", fields: [managerId], references: [id], onDelete: SetNull)
+  members               ProjectMember[]
+  teams                 ProjectTeam[]
+  milestones            Milestone[]
+  issues                Issue[]
+  customFieldLinks      CustomFieldProject[]
   // Phase 8B
-  notifications    Notification[]
+  notifications         Notification[]
   // Phase 12B-2a
-  importJobs       ImportJob[]
+  importJobs            ImportJob[]
+  // restored back-relations
+  issueTemplateProjects IssueTemplateProject[]
+  recurringRules        RecurringRule[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -566,8 +580,11 @@ model IssueType {
   position       Int      @default(0)
   createdAt      DateTime @default(now()) @map("created_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  issues       Issue[]
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  issues             Issue[]
+  // restored back-relations
+  issueTemplates     IssueTemplate[]
+  issueTemplateItems IssueTemplateItem[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -625,8 +642,11 @@ model Label {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  issues       IssueLabel[]
+  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  issues                  IssueLabel[]
+  // restored back-relations
+  issueTemplateLabels     IssueTemplateLabel[]
+  issueTemplateItemLabels IssueTemplateItemLabel[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -662,22 +682,22 @@ model Issue {
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
-  project  Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  type     IssueType           @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Restrict)
-  status   IssueStatus         @relation(fields: [organizationId, statusId], references: [organizationId, id], onDelete: Restrict)
-  parent   Issue?              @relation("IssueSubtasks", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Cascade)
-  subtasks Issue[]             @relation("IssueSubtasks")
-  assignee OrganizationMember? @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  reviewer OrganizationMember? @relation("IssueReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
-  reporter OrganizationMember? @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: SetNull)
-  labels   IssueLabel[]
-  blocking IssueRelationship[] @relation("LinkSource")
-  blockedBy IssueRelationship[] @relation("LinkTarget")
-  customValues CustomFieldValue[]
-  deletedBy    OrganizationMember? @relation("IssueDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
-  mergedInto   Issue?              @relation("IssueMerged", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Cascade)
-  mergedSources Issue[]            @relation("IssueMerged")
-  aliases      IssueKeyAlias[]
+  project       Project              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  type          IssueType            @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Restrict)
+  status        IssueStatus          @relation(fields: [organizationId, statusId], references: [organizationId, id], onDelete: Restrict)
+  parent        Issue?               @relation("IssueSubtasks", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Cascade)
+  subtasks      Issue[]              @relation("IssueSubtasks")
+  assignee      OrganizationMember?  @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reviewer      OrganizationMember?  @relation("IssueReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reporter      OrganizationMember?  @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  labels        IssueLabel[]
+  blocking      IssueRelationship[]  @relation("LinkSource")
+  blockedBy     IssueRelationship[]  @relation("LinkTarget")
+  customValues  CustomFieldValue[]
+  deletedBy     OrganizationMember?  @relation("IssueDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  mergedInto    Issue?               @relation("IssueMerged", fields: [organizationId, mergedIntoId], references: [organizationId, id], onDelete: Cascade)
+  mergedSources Issue[]              @relation("IssueMerged")
+  aliases       IssueKeyAlias[]
   // Phase 7
   statusHistory IssueStatusHistory[]
   reviews       Review[]
@@ -696,6 +716,8 @@ model Issue {
   workLogs         WorkLog[]
   timers           Timer[]
   dailyUpdateLinks DailyUpdateIssue[]
+  // restored back-relations
+  recurringRuns    RecurringRun[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -708,6 +730,10 @@ model Issue {
   @@index([reviewerId])
   @@index([organizationId, deletedAt])
   @@index([organizationId, mergedIntoId])
+  @@index([organizationId, updatedAt])
+  @@index([organizationId, createdAt])
+  @@fulltext([title])
+  @@fulltext([description])
   @@map("issues")
 }
 
@@ -797,10 +823,12 @@ model CustomFieldDefinition {
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
 
-  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  options      CustomFieldOption[]
-  projects     CustomFieldProject[]
-  values       CustomFieldValue[]
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  options               CustomFieldOption[]
+  projects              CustomFieldProject[]
+  values                CustomFieldValue[]
+  // restored back-relations
+  projectTemplateFields ProjectTemplateField[]
 
   @@unique([organizationId, id])
   @@index([organizationId, deletedAt, position], map: "custom_field_defs_org_deleted_position_idx")
@@ -815,7 +843,7 @@ model CustomFieldOption {
   position       Int      @default(0)
   createdAt      DateTime @default(now()) @map("created_at")
 
-  field      CustomFieldDefinition  @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
+  field      CustomFieldDefinition    @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
   valueLinks CustomFieldValueOption[]
 
   @@unique([organizationId, id])
@@ -855,15 +883,17 @@ model CustomFieldValue {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  issue   Issue                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
-  field   CustomFieldDefinition @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
-  member  OrganizationMember?   @relation("CustomFieldPerson", fields: [memberValueId], references: [id], onDelete: SetNull)
+  issue   Issue                    @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  field   CustomFieldDefinition    @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade)
+  member  OrganizationMember?      @relation("CustomFieldPerson", fields: [memberValueId], references: [id], onDelete: SetNull)
   options CustomFieldValueOption[]
 
   @@unique([issueId, fieldId])
   @@unique([organizationId, id])
   @@index([organizationId, fieldId])
   @@index([memberValueId])
+  @@index([fieldId, numberValue])
+  @@index([fieldId, dateValue])
   @@map("custom_field_values")
 }
 
@@ -897,9 +927,9 @@ model WorkflowTransition {
   requiresReason Boolean  @default(false) @map("requires_reason")
   createdAt      DateTime @default(now()) @map("created_at")
 
-  workflow     Workflow     @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
-  from         IssueStatus  @relation("TransitionFrom", fields: [organizationId, fromStatusId], references: [organizationId, id], onDelete: Cascade)
-  to           IssueStatus  @relation("TransitionTo", fields: [organizationId, toStatusId], references: [organizationId, id], onDelete: Cascade)
+  workflow Workflow    @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
+  from     IssueStatus @relation("TransitionFrom", fields: [organizationId, fromStatusId], references: [organizationId, id], onDelete: Cascade)
+  to       IssueStatus @relation("TransitionTo", fields: [organizationId, toStatusId], references: [organizationId, id], onDelete: Cascade)
 
   @@unique([workflowId, fromStatusId, toStatusId])
   @@index([organizationId, workflowId])
@@ -918,10 +948,10 @@ model IssueStatusHistory {
   reason         String?  @db.VarChar(500)
   createdAt      DateTime @default(now()) @map("created_at")
 
-  issue        Issue        @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
-  from         IssueStatus? @relation("HistoryFrom", fields: [organizationId, fromStatusId], references: [organizationId, id], onDelete: Restrict)
-  to           IssueStatus  @relation("HistoryTo", fields: [organizationId, toStatusId], references: [organizationId, id], onDelete: Restrict)
-  actor        User?        @relation("StatusHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  issue Issue        @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  from  IssueStatus? @relation("HistoryFrom", fields: [organizationId, fromStatusId], references: [organizationId, id], onDelete: Restrict)
+  to    IssueStatus  @relation("HistoryTo", fields: [organizationId, toStatusId], references: [organizationId, id], onDelete: Restrict)
+  actor User?        @relation("StatusHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, issueId, createdAt])
   @@index([organizationId, toStatusId, createdAt])
@@ -955,10 +985,10 @@ model Review {
   /// Phase 9. An approval by the person who did the work, allowed by the project's setting.
   selfApproved   Boolean        @default(false) @map("self_approved")
 
-  issue        Issue               @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
-  decidedBy    User?               @relation("ReviewDecider", fields: [decidedById], references: [id], onDelete: SetNull)
-  requestedBy  User?               @relation("ReviewRequester", fields: [requestedById], references: [id], onDelete: SetNull)
-  reviewer     OrganizationMember? @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  issue       Issue               @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  decidedBy   User?               @relation("ReviewDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  requestedBy User?               @relation("ReviewRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  reviewer    OrganizationMember? @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, issueId, createdAt])
   @@index([decidedById])
@@ -1029,6 +1059,7 @@ model Comment {
   @@unique([organizationId, issueId, id])
   @@index([organizationId, issueId, parentId, createdAt])
   @@index([authorId])
+  @@fulltext([bodyText])
   @@map("comments")
 }
 
@@ -1275,12 +1306,12 @@ model Notification {
   digestRunId     String?   @map("digest_run_id") @db.Char(36)
   createdAt       DateTime  @default(now()) @map("created_at")
 
-  member    OrganizationMember     @relation("NotificationRecipient", fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
-  issue     Issue?                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
-  project   Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  actor     OrganizationMember?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
-  subject   OrganizationMember?    @relation("NotificationSubject", fields: [subjectMemberId], references: [id], onDelete: SetNull)
-  digestRun NotificationDigestRun? @relation(fields: [digestRunId], references: [id], onDelete: SetNull)
+  member     OrganizationMember     @relation("NotificationRecipient", fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  issue      Issue?                 @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  project    Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  actor      OrganizationMember?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  subject    OrganizationMember?    @relation("NotificationSubject", fields: [subjectMemberId], references: [id], onDelete: SetNull)
+  digestRun  NotificationDigestRun? @relation(fields: [digestRunId], references: [id], onDelete: SetNull)
   deliveries NotificationDelivery[]
 
   @@unique([organizationId, id])
@@ -1589,7 +1620,7 @@ model DailyUpdate {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  member OrganizationMember  @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
   issues DailyUpdateIssue[]
 
   @@unique([organizationId, id])
@@ -1760,7 +1791,7 @@ model PlatformStaff {
   createdAt  DateTime          @default(now()) @map("created_at")
   disabledAt DateTime?         @map("disabled_at")
 
-  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   suspendedOrganizations Organization[] @relation("OrganizationSuspendedBy")
 
   @@map("platform_staff")
@@ -1785,4 +1816,321 @@ model PlatformAuditLog {
   @@index([organizationId, createdAt])
   @@index([staffUserId])
   @@map("platform_audit_log")
+}
+
+// Restored models (12A-1, 12A-2, 12B-3)
+
+model IssueTemplate {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  name           String             @db.VarChar(80)
+  scope          IssueTemplateScope @default(organization)
+  /// May hold {{date}}, {{week}}, {{month}}, {{project}} and {{creator}}.
+  titlePattern   String             @map("title_pattern") @db.VarChar(200)
+  /// A sanitized rich-text document (packages/shared rich-text.ts), or null.
+  description    Json?
+  /// Null means the workspace's first issue type.
+  typeId         String?            @map("type_id") @db.Char(36)
+  priority       IssuePriority      @default(medium)
+  estimateHours  Decimal?           @map("estimate_hours") @db.Decimal(6, 2)
+  /// The due date is this many days after the issues are created. Null: no due date.
+  dueInDays      Int?               @map("due_in_days")
+  /// Raw custom field values by field id. Checked again when the template is used.
+  customValues   Json?              @map("custom_values")
+  /// Cleared if that person is removed. Single-column key, like issues.reporter_id.
+  createdById    String?            @map("created_by_id") @db.Char(36)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  deletedAt      DateTime?          @map("deleted_at")
+
+  organization         Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type                 IssueType?                     @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Cascade, map: "issue_templates_type_fkey")
+  createdBy            OrganizationMember?            @relation("IssueTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  projects             IssueTemplateProject[]
+  labels               IssueTemplateLabel[]
+  items                IssueTemplateItem[]
+  // restored back-relations
+  projectTemplateLinks ProjectTemplateIssueTemplate[]
+  recurringRules       RecurringRule[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, deletedAt, name], map: "issue_templates_org_deleted_name_idx")
+  @@index([organizationId, typeId])
+  @@index([createdById])
+  @@map("issue_templates")
+}
+
+model IssueTemplateProject {
+  organizationId String @map("organization_id") @db.Char(36)
+  templateId     String @map("template_id") @db.Char(36)
+  projectId      String @map("project_id") @db.Char(36)
+
+  template IssueTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_projects_template_fkey")
+  project  Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_projects_project_fkey")
+
+  @@id([templateId, projectId])
+  @@index([organizationId, templateId])
+  @@index([organizationId, projectId])
+  @@map("issue_template_projects")
+}
+
+model IssueTemplateLabel {
+  organizationId String @map("organization_id") @db.Char(36)
+  templateId     String @map("template_id") @db.Char(36)
+  labelId        String @map("label_id") @db.Char(36)
+
+  template IssueTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_labels_template_fkey")
+  label    Label         @relation(fields: [organizationId, labelId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_labels_label_fkey")
+
+  @@id([templateId, labelId])
+  @@index([organizationId, templateId])
+  @@index([organizationId, labelId])
+  @@map("issue_template_labels")
+}
+
+model IssueTemplateItem {
+  id             String        @id @default(uuid()) @db.Char(36)
+  organizationId String        @map("organization_id") @db.Char(36)
+  templateId     String        @map("template_id") @db.Char(36)
+  parentId       String?       @map("parent_id") @db.Char(36)
+  /// Order among its siblings, from 0.
+  position       Int
+  titlePattern   String        @map("title_pattern") @db.VarChar(200)
+  description    Json?
+  typeId         String?       @map("type_id") @db.Char(36)
+  priority       IssuePriority @default(medium)
+  estimateHours  Decimal?      @map("estimate_hours") @db.Decimal(6, 2)
+  dueInDays      Int?          @map("due_in_days")
+  customValues   Json?         @map("custom_values")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  template IssueTemplate            @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_items_template_fkey")
+  parent   IssueTemplateItem?       @relation("IssueTemplateItemChildren", fields: [organizationId, templateId, parentId], references: [organizationId, templateId, id], onDelete: Cascade, map: "issue_template_items_parent_fkey")
+  children IssueTemplateItem[]      @relation("IssueTemplateItemChildren")
+  type     IssueType?               @relation(fields: [organizationId, typeId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_items_type_fkey")
+  labels   IssueTemplateItemLabel[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, templateId, id])
+  @@index([organizationId, templateId, parentId], map: "issue_template_items_parent_idx")
+  @@index([organizationId, typeId])
+  @@map("issue_template_items")
+}
+
+model IssueTemplateItemLabel {
+  organizationId String @map("organization_id") @db.Char(36)
+  itemId         String @map("item_id") @db.Char(36)
+  labelId        String @map("label_id") @db.Char(36)
+
+  item  IssueTemplateItem @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_item_labels_item_fkey")
+  label Label             @relation(fields: [organizationId, labelId], references: [organizationId, id], onDelete: Cascade, map: "issue_template_item_labels_label_fkey")
+
+  @@id([itemId, labelId])
+  @@index([organizationId, itemId])
+  @@index([organizationId, labelId])
+  @@map("issue_template_item_labels")
+}
+
+model DataExport {
+  id                   String           @id @default(uuid()) @db.Char(36)
+  organizationId       String           @map("organization_id") @db.Char(36)
+  /// The owner who asked. SET NULL when that member leaves; the export stays.
+  requestedById        String?          @map("requested_by_id") @db.Char(36)
+  status               DataExportStatus @default(queued)
+  /// The database rule behind "one export at a time": the organization id while queued or running,
+  /// NULL otherwise. The unique key allows one such row per organization.
+  activeOrganizationId String?          @unique @map("active_organization_id") @db.Char(36)
+  storageKey           String?          @map("storage_key") @db.VarChar(255)
+  sizeBytes            BigInt?          @map("size_bytes")
+  startedAt            DateTime?        @map("started_at")
+  finishedAt           DateTime?        @map("finished_at")
+  expiresAt            DateTime?        @map("expires_at")
+  /// A short, safe reason for a failure. Never a stack trace or a path.
+  error                String?          @db.VarChar(500)
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestedBy  OrganizationMember? @relation("DataExportRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt])
+  @@index([status, createdAt])
+  @@index([status, expiresAt])
+  @@index([requestedById])
+  @@map("data_exports")
+}
+
+model ProjectTemplate {
+  id              String            @id @default(uuid()) @db.Char(36)
+  organizationId  String            @map("organization_id") @db.Char(36)
+  name            String            @db.VarChar(80)
+  description     String?           @db.VarChar(500)
+  /// Visibility of the projects made from it, as the project create service understands it.
+  visibility      ProjectVisibility @default(public)
+  reviewRequired  Boolean           @default(true) @map("review_required")
+  testingRequired Boolean           @default(true) @map("testing_required")
+  /// 1 while live, NULL once deleted. Part of the unique name index.
+  liveSlot        Int?              @default(1) @map("live_slot") @db.TinyInt
+  createdById     String?           @map("created_by_id") @db.Char(36)
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+  deletedAt       DateTime?         @map("deleted_at")
+
+  organization   Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy      OrganizationMember?            @relation("ProjectTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  milestones     ProjectTemplateMilestone[]
+  fields         ProjectTemplateField[]
+  issueTemplates ProjectTemplateIssueTemplate[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name, liveSlot], map: "project_templates_org_name_live_key")
+  @@index([organizationId, deletedAt, name], map: "project_templates_org_deleted_name_idx")
+  @@index([createdById])
+  @@map("project_templates")
+}
+
+model ProjectTemplateMilestone {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  templateId     String   @map("template_id") @db.Char(36)
+  name           String   @db.VarChar(80)
+  description    String?  @db.VarChar(280)
+  /// Days after the project start date. Null means no due date.
+  dueOffsetDays  Int?     @map("due_offset_days")
+  position       Int
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  template ProjectTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_milestones_template_fkey")
+
+  @@index([organizationId, templateId, position], map: "project_template_milestones_template_idx")
+  @@map("project_template_milestones")
+}
+
+model ProjectTemplateField {
+  organizationId String @map("organization_id") @db.Char(36)
+  templateId     String @map("template_id") @db.Char(36)
+  fieldId        String @map("field_id") @db.Char(36)
+
+  template ProjectTemplate       @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_fields_template_fkey")
+  field    CustomFieldDefinition @relation(fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Cascade, map: "project_template_fields_field_fkey")
+
+  @@id([templateId, fieldId])
+  @@index([organizationId, templateId])
+  @@index([organizationId, fieldId])
+  @@map("project_template_fields")
+}
+
+model ProjectTemplateIssueTemplate {
+  organizationId  String @map("organization_id") @db.Char(36)
+  templateId      String @map("template_id") @db.Char(36)
+  issueTemplateId String @map("issue_template_id") @db.Char(36)
+  position        Int
+
+  template      ProjectTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_issue_templates_template_fkey")
+  issueTemplate IssueTemplate   @relation(fields: [organizationId, issueTemplateId], references: [organizationId, id], onDelete: Cascade, map: "project_template_issue_templates_issue_template_fkey")
+
+  @@id([templateId, issueTemplateId])
+  @@index([organizationId, templateId, position], map: "project_template_issue_templates_template_idx")
+  @@index([organizationId, issueTemplateId], map: "project_template_issue_templates_issue_template_idx")
+  @@map("project_template_issue_templates")
+}
+
+enum IssueTemplateScope {
+  organization
+  projects
+}
+
+enum DataExportStatus {
+  queued
+  running
+  done
+  failed
+  expired
+}
+
+enum RecurringKind {
+  daily
+  weekly
+  monthly_day
+  monthly_last_day
+  every_n_days
+}
+
+enum RecurringRunStatus {
+  created
+  skipped
+  failed
+}
+
+enum RecurringRunSource {
+  schedule
+  manual
+}
+
+model RecurringRule {
+  id                  String              @id @default(uuid()) @db.Char(36)
+  organizationId      String              @map("organization_id") @db.Char(36)
+  projectId           String              @map("project_id") @db.Char(36)
+  templateId          String              @map("template_id") @db.Char(36)
+  name                String              @db.VarChar(80)
+  kind                RecurringKind
+  weekdays            Int                 @default(0)
+  dayOfMonth          Int?                @map("day_of_month")
+  intervalDays        Int?                @map("interval_days")
+  timeOfDay           String              @map("time_of_day") @db.Char(5)
+  timeZone            String              @map("time_zone") @db.VarChar(64)
+  startDate           DateTime            @map("start_date") @db.Date
+  endDate             DateTime?           @map("end_date") @db.Date
+  assigneeId          String?             @map("assignee_id") @db.Char(36)
+  reviewerId          String?             @map("reviewer_id") @db.Char(36)
+  createdById         String?             @map("created_by_id") @db.Char(36)
+  paused              Boolean             @default(false)
+  pauseReason         String?             @map("pause_reason") @db.VarChar(255)
+  consecutiveFailures Int                 @default(0) @map("consecutive_failures")
+  lastRunAt           DateTime?           @map("last_run_at")
+  lastRunStatus       RecurringRunStatus? @map("last_run_status")
+  nextDueAt           DateTime?           @map("next_due_at")
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+  deletedAt           DateTime?           @map("deleted_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "recurring_rules_project_fkey")
+  template     IssueTemplate       @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "recurring_rules_template_fkey")
+  createdBy    OrganizationMember? @relation("RecurringRuleCreator", fields: [createdById], references: [id])
+  runs         RecurringRun[]
+
+  @@unique([organizationId, id])
+  @@index([assigneeId])
+  @@index([createdById])
+  @@index([deletedAt, paused, nextDueAt])
+  @@index([organizationId, projectId, deletedAt])
+  @@index([organizationId, templateId])
+  @@index([reviewerId])
+  @@map("recurring_rules")
+}
+
+model RecurringRun {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  ruleId         String             @map("rule_id") @db.Char(36)
+  periodKey      String             @map("period_key") @db.VarChar(16)
+  dueAt          DateTime           @map("due_at")
+  status         RecurringRunStatus
+  source         RecurringRunSource @default(schedule)
+  issueId        String?            @map("issue_id") @db.Char(36)
+  issueKey       String?            @map("issue_key") @db.VarChar(40)
+  reason         String?            @db.VarChar(500)
+  startedAt      DateTime           @default(now()) @map("started_at")
+  finishedAt     DateTime?          @map("finished_at")
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rule         RecurringRule @relation(fields: [organizationId, ruleId], references: [organizationId, id], onDelete: Cascade, map: "recurring_runs_rule_fkey")
+  issue        Issue?        @relation(fields: [issueId], references: [id])
+
+  @@unique([ruleId, periodKey])
+  @@index([issueId])
+  @@index([organizationId, ruleId, startedAt])
+  @@map("recurring_runs")
 }
