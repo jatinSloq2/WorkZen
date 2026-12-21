@@ -10,10 +10,10 @@ import { Dialog, DialogTitle } from '@/components/ui/dialog';
 import { SheetContent } from '@/components/ui/sheet';
 import { useSignOut } from '@/features/auth/hooks';
 import { OrgProvider } from '@/features/organizations/org-context';
-import { SuspendedNotice } from '@/features/platform/suspended-notice';
 import { WorkspaceActionsProvider, WorkspaceDialogs } from '@/features/workspace/actions';
 import { rememberWorkspace, useOrganizations } from '@/features/organizations/hooks';
 import { cn } from '@/lib/utils';
+import { LiveNotifications } from '@/features/realtime/live-notifications';
 import { SidebarContent } from './app-sidebar';
 import { CommandPaletteProvider } from './command-palette';
 import { Topbar } from './topbar';
@@ -93,11 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (slug) {
     content = current ? (
       <OrgProvider organization={current}>
-        {current.suspendedAt ? (
-          <SuspendedNotice organization={current}>{children}</SuspendedNotice>
-        ) : (
-          children
-        )}
+        {children}
         <WorkspaceDialogs />
       </OrgProvider>
     ) : (
@@ -118,6 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceActionsProvider>
     <CommandPaletteProvider>
+    <LiveNotifications />
       <a
         href="#main"
         className="sr-only z-[60] rounded-button border-2 border-border-strong bg-primary px-3 py-2 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
