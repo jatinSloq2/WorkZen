@@ -34,6 +34,11 @@ import { createTwoFactorResetRouter } from '../two-factor-reset/two-factor-reset
 import { createAuditRouter } from '../audit/audit.routes';
 import { createWorkspaceExportRouter } from '../workspace-export/workspace-export.routes';
 import { createReportsRouter } from '../reports/reports.routes';
+import { createCsvImportRouter } from '../csv-import/csv-import.routes';
+import { createIssueExportRouter } from '../issue-export/issue-export.routes';
+import { createIssueTemplatesRouter } from '../issue-templates/issue-templates.routes';
+import { createProjectTemplatesRouter } from '../project-templates/project-templates.routes';
+import { createRecurringRouter } from '../recurring/recurring.routes';
 // Phase 9
 import { createBlockersRouter, createIssueBlockersRouter } from '../blockers/blockers.routes';
 import { createDailyUpdatesRouter } from '../daily-updates/daily-updates.routes';
@@ -165,6 +170,13 @@ export function createOrganizationsRouter(limit: Limiters) {
 
   // Phase 11B: reports
   org.use('/reports', createReportsRouter(limit));
+
+  // Phase 12: templates, recurring tasks, CSV import and export.
+  org.use('/issue-templates', createIssueTemplatesRouter());
+  org.use('/project-templates', createProjectTemplatesRouter());
+  org.use('/recurring', createRecurringRouter(limit));
+  org.use('/projects/:projectId/imports', createCsvImportRouter(limit));
+  org.use('/exports/issues', createIssueExportRouter(limit));
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

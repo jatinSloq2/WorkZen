@@ -21,6 +21,9 @@ import { startAuditRetentionJob } from './audit-retention';
 import { startTwoFactorResetJob } from './two-factor-resets';
 import { autoStopTimers } from './timers';
 import { startCsvImportPurgeJob } from './csv-import-purge';
+import { startCsvImportRunJob } from './csv-import-run';
+import { startDataExportJobs } from './data-exports';
+import { startRecurringJob } from './recurring';
 import { startStorageSweepJob } from './storage-sweep';
 
 const transport = nodemailer.createTransport({
@@ -150,6 +153,9 @@ async function main() {
   await startTwoFactorResetJob(); // Phase 13B, own file and queue
   await startCsvImportPurgeJob(); // Phase 12B-2a, own file and queue
   await startStorageSweepJob(); // Phase 12C, own file and queue
+  await startCsvImportRunJob(); // Phase 12B-2b, own file and queues
+  await startDataExportJobs(); // Phase 12B-3, own file and queue
+  await startRecurringJob(); // Phase 12A-3, own file and queue
 
   logger.info('Worker started');
 

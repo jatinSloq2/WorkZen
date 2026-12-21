@@ -27,6 +27,9 @@ export type CompileEnv = {
 
 type Where = Prisma.IssueWhereInput;
 
+/** `contains` becomes LIKE, where % and _ are wildcards: escape them so the text is matched as typed. */
+const literal = (text: string) => text.replace(/[\\%_]/g, '\\$&');
+
 /** Matches no row. Used only if a condition somehow slipped past validation. */
 const NOTHING: Where = { id: { in: [] } };
 
@@ -134,7 +137,7 @@ function customCondition(
   switch (def.type) {
     case 'text':
     case 'link':
-      if (op === 'contains') return has({ textValue: { contains: c.value as string } });
+      if (op === 'contains') return has({ textValue: { contains: literal(c.value as string) } });
       if (op === 'is_empty') return not(has({ textValue: { not: null } }));
       if (op === 'is_not_empty') return has({ textValue: { not: null } });
       return NOTHING;
@@ -243,11 +246,11 @@ function compileCondition(
       return NOTHING;
     case 'title':
       return op === 'contains'
-        ? { title: { contains: c.value as string } }
-        : { NOT: { title: { contains: c.value as string } } };
+        ? { title: { contains: literal(c.value as string) } }
+        : { NOT: { title: { contains: literal(c.value as string) } } };
     case 'text':
       return {
-        OR: [{ title: { contains: c.value as string } }, { description: { contains: c.value as string } }],
+        OR: [{ title: { contains: literal(c.value as string) } }, { description: { contains: literal(c.value as string) } }],
       };
     default:
       return NOTHING;

@@ -329,7 +329,7 @@ describe('custom fields', () => {
     });
 
     const a = await makeIssue(w, w.web.id, {
-      title: 'A',
+      title: 'Alpha',
       customFields: {
         [customer.id]: 'Globex',
         [area.id]: area.options[1]!.id,
@@ -337,7 +337,7 @@ describe('custom fields', () => {
         [done.id]: true,
       },
     });
-    const s = await makeIssue(w, sec.id, { title: 'S', customFields: { [secret.id]: 'Bluebird' } });
+    const s = await makeIssue(w, sec.id, { title: 'Sigma', customFields: { [secret.id]: 'Bluebird' } });
 
     const t = await table(w, w.owner);
     expect(t.header.slice(-5)).toEqual(['Customer', 'Area', 'Tags', 'Ready', 'Codename']);

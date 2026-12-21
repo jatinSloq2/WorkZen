@@ -429,8 +429,8 @@ describe('nothing is ever half created', () => {
 
   it('removes the project, its milestones and its issues when an issue fails after the first', async () => {
     const s = await setup();
-    const a = await makeIssueTemplate(s, { name: 'A', title: 'A' });
-    const b = await makeIssueTemplate(s, { name: 'B', title: 'B' });
+    const a = await makeIssueTemplate(s, { name: 'A', title: 'Step A' });
+    const b = await makeIssueTemplate(s, { name: 'B', title: 'Step B' });
     const t = await template(s, {
       milestones: [{ name: 'One', dueOffsetDays: 1 }],
       issueTemplateIds: [a.id, b.id],
