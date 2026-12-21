@@ -540,7 +540,7 @@ describe('background work of a suspended workspace', () => {
     expect(paused.rules).toBe(0);
     expect(await prisma.issue.count({ where: { organizationId: w.org.id } })).toBe(0);
     const waiting = await prisma.recurringRule.findUniqueOrThrow({ where: { id: rule.id } });
-    expect([waiting.paused, waiting.nextDueAt?.toISOString(), waiting.failureCount]).toEqual([false, due.toISOString(), 0]);
+    expect([waiting.paused, waiting.nextDueAt?.toISOString(), waiting.consecutiveFailures]).toEqual([false, due.toISOString(), 0]);
 
     await reactivate(w);
     const resumed = await runDueRecurringRules(now);

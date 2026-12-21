@@ -65,7 +65,7 @@ export function ImportScreen() {
       </PageContainer>
     );
   }
-  const p = project.data.project;
+  const p = project.data;
   const allowed = can('import.manage') && p.access.canManage && !p.archivedAt;
 
   return (

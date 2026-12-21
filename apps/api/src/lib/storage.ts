@@ -5,6 +5,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Readable } from 'node:stream';
 import { env } from '../config/env';
 import { AppError } from './errors';
 
@@ -14,6 +15,8 @@ import { AppError } from './errors';
  */
 export interface ObjectStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Uploads a large file without reading it into memory. */
+  putStream(key: string, body: Readable, contentType: string, contentLength: number): Promise<void>;
   signedGetUrl(
     key: string,
     options: { filename: string; contentType: string; inline: boolean; expiresInSeconds: number },
@@ -49,6 +52,17 @@ function createS3(): ObjectStorage {
     async put(key, body, contentType) {
       await client.send(
         new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+      );
+    },
+    async putStream(key, body, contentType, contentLength) {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          ContentLength: contentLength,
+        }),
       );
     },
     async signedGetUrl(key, { filename, contentType, inline, expiresInSeconds }) {

@@ -99,7 +99,7 @@ async function processRule(ruleId: string, organizationId: string, now: Date, re
       const target = plan.create ? plan.create.dueAt : plan.nextDueAt;
       if (!(await recordSkipped(rule, plan.skipped, target, now))) return; // handled elsewhere
       result.skipped += plan.skipped.length;
-      pointer = target;
+      if (plan.create) pointer = plan.create.dueAt;
     }
     if (!plan.create) {
       if (plan.skipped.length === 0 && plan.nextDueAt?.getTime() !== rule.nextDueAt.getTime()) {

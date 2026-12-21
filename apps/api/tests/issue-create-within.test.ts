@@ -212,7 +212,7 @@ describe('a template tree and plain creates write the same rows', () => {
     ).body.data.template as { id: string };
 
     // Three plain creates: a root with an assignee and two children.
-    const plain = [];
+    const plain: { id: string; key: string }[] = [];
     const rootRes = await s.owner
       .post(`/organizations/${s.org.id}/issues`, {
         projectId: s.project.id,

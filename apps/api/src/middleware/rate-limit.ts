@@ -47,6 +47,14 @@ export function createLimiters(settings: RateLimitSettings) {
     });
   };
 
+  // Issue and report CSV exports share one allowance.
+  const issueExport = make({
+    name: 'issue-export',
+    windowMs: HOUR,
+    limit: 5,
+    keyBy: (req) => req.auth?.user.id ?? '',
+  });
+
   return {
     register: make({ name: 'register', windowMs: HOUR, limit: 10 }),
     login: make({ name: 'login', windowMs: 15 * MINUTE, limit: 10, keyBy: bodyEmail }),
@@ -89,10 +97,18 @@ export function createLimiters(settings: RateLimitSettings) {
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
     // Phase 12B-1: a few issue exports an hour per person. An export is a long read.
-    issueExport: make({
-      name: 'issue-export',
+    issueExport,
+    reportExport: issueExport,
+    reportView: make({
+      name: 'report-view',
+      windowMs: 5 * MINUTE,
+      limit: 60,
+      keyBy: (req) => req.auth?.user.id ?? '',
+    }),
+    recurringRunNow: make({
+      name: 'recurring-run-now',
       windowMs: HOUR,
-      limit: 5,
+      limit: 20,
       keyBy: (req) => req.auth?.user.id ?? '',
     }),
     // Phase 12B-2a: CSV import. An upload stores a file; a check reads and validates all of it.

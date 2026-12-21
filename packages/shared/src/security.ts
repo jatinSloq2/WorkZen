@@ -106,6 +106,9 @@ export const ACTIVITY_RESOURCE_TYPES = [
   'holiday_calendar',
   'holiday',
   'time_off',
+  'issue_template',
+  'project_template',
+  'recurring_rule',
 ] as const;
 export type ActivityResourceType = (typeof ACTIVITY_RESOURCE_TYPES)[number];
 

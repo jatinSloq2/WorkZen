@@ -262,6 +262,27 @@ export const ACTIVITY_ACTIONS = {
   // Platform admin: written by the product owner's staff, shown to the workspace's owner.
   'organization.suspended': 'The workspace was suspended by the service staff',
   'organization.reactivated': 'The workspace was reactivated by the service staff',
+  'report.exported': 'Exported a report to CSV',
+  'data_export.requested': 'Asked for a workspace data export',
+  'data_export.completed': 'A workspace data export was built',
+  'data_export.failed': 'A workspace data export could not be built',
+  'data_export.downloaded': 'Downloaded a workspace data export',
+  'data_export.expired': 'A workspace data export expired',
+  'template.created': 'Created an issue template',
+  'template.updated': 'Changed an issue template',
+  'template.deleted': 'Deleted an issue template',
+  'project_template.created': 'Created a project template',
+  'project_template.updated': 'Changed a project template',
+  'project_template.deleted': 'Deleted a project template',
+  'project_template.used': 'Created a project from a template',
+  'recurring.created': 'Created a recurring task',
+  'recurring.updated': 'Changed a recurring task',
+  'recurring.paused': 'Paused a recurring task',
+  'recurring.resumed': 'Resumed a recurring task',
+  'recurring.deleted': 'Deleted a recurring task',
+  'recurring.run_now': 'Ran a recurring task now',
+  'recurring.auto_paused': 'A recurring task was paused after repeated problems',
+  'recurring.assignee_skipped': 'A recurring task left out an assignee or reviewer',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

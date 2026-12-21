@@ -25,6 +25,7 @@ export const NOTIFICATION_KINDS = [
   'data_export',
   // Phase 12B-2b
   'import',
+  'recurring',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -41,6 +42,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   timer_autostopped: 'Timer stopped automatically',
   data_export: 'Data export',
   import: 'CSV import',
+  recurring: 'Recurring tasks',
 };
 
 export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
@@ -56,6 +58,7 @@ export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
   timer_autostopped: 'A timer you left running was stopped for you.',
   data_export: 'A workspace data export you asked for could not be built.',
   import: 'A CSV import you started has finished, failed or was canceled.',
+  recurring: 'A recurring task you set up was paused.',
 };
 
 export const NOTIFICATION_CHANNELS = ['inApp', 'email'] as const;
@@ -84,6 +87,7 @@ export const DEFAULT_CHANNELS: Record<NotificationKind, ChannelPrefs> = {
   timer_autostopped: { inApp: true, email: false },
   data_export: { inApp: true, email: true },
   import: { inApp: true, email: false },
+  recurring: { inApp: true, email: false },
 };
 
 export const DIGEST_CHOICES = ['off', 'daily', 'weekly'] as const;
@@ -387,6 +391,8 @@ export function summarizeNotification(
           : d.event === 'completed_with_errors'
             ? 'Your CSV import finished, and some rows need a look'
             : 'Your CSV import finished';
+    case 'recurring':
+      return 'A recurring task you set up was paused';
   }
 }
 

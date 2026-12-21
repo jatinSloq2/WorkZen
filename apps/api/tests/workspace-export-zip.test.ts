@@ -47,7 +47,7 @@ async function fullWorkspace() {
 
   const id = (await w.owner.post(exportsUrl(w)).expect(202)).body.data.export.id as string;
   expect(await runDataExport(id)).toBe('done');
-  return { w, id, priv, webIssue, privateIssue, ...seeded, zip: await zipOf(id) };
+  return { ...seeded, w, id, priv, webIssue, privateIssue, zip: await zipOf(id) };
 }
 
 const textOf = (zip: Map<string, Buffer>) =>
@@ -105,7 +105,7 @@ describe('what the ZIP holds', () => {
     expect(members).toHaveLength(8);
     const ann = members.find((m) => m.email === 'ann@example.com')!;
     expect(ann).toMatchObject({ member_id: w.ann.membershipId, name: 'Ann Employee', role: 'employee' });
-    expect(new Date(ann.joined_at).getTime()).not.toBeNaN();
+    expect(new Date(ann.joined_at!).getTime()).not.toBeNaN();
     expect(members.find((m) => m.email === 'owner@example.com')!.role).toBe('owner');
     expect(members.find((m) => m.email === 'viewer@example.com')!.role).toBe('viewer');
   });

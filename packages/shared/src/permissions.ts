@@ -259,6 +259,13 @@ export const PERMISSIONS = {
   // only the issues the caller may open. No report is about another person (docs/decisions.md).
   'reports.organization': { owner: 'all', admin: 'all', manager: 'all' },
   'reports.team': { owner: 'all', admin: 'all', manager: 'all', team_lead: 'team' },
+
+  // CSV import: `own` means projects the manager owns or manages.
+  'import.manage': { owner: 'all', admin: 'all', manager: 'own' },
+  // Issue templates and recurring rules: a manager is narrowed by the service to their projects.
+  'templates.manage': { owner: 'all', admin: 'all', manager: 'project' },
+  'recurring.manage': { owner: 'all', admin: 'all', manager: 'project' },
+  'project_templates.manage': { owner: 'all', admin: 'all', manager: 'all' },
 } as const satisfies Record<string, Grants>;
 
 export type Permission = keyof typeof PERMISSIONS;
