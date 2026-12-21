@@ -63,6 +63,15 @@ const schema = z.object({
   // Phase 13B. How long an admin-started two-factor reset waits before it takes effect. The person
   // gets an email and can cancel until then. At least 1 hour (tests use 1).
   TWO_FACTOR_RESET_DELAY_HOURS: z.coerce.number().min(1).default(48),
+
+  // Phase 12C. The storage sweep (jobs/storage-sweep.ts) deletes attachment files that no live
+  // attachment uses any more, once the newest row that pointed at them is older than this many days.
+  STORAGE_SWEEP_GRACE_DAYS: z.coerce.number().min(1).default(7),
+  // Also delete attachment files that have no row at all (for example after an issue was purged
+  // from the trash). Off by default: it lists the bucket, and a bucket shared with another
+  // environment would look full of files with no row here. Turn it on only for a bucket that this
+  // database owns alone.
+  STORAGE_SWEEP_UNREFERENCED: bool.default('false'),
 });
 
 function load() {

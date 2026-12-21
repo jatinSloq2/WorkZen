@@ -2,19 +2,23 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOrg } from '@/features/organizations/org-context';
+import { pollingPlan } from '@/features/realtime/socket-logic';
+import { useSocketStatus } from '@/features/realtime/socket-status';
 import { notificationsApi, notificationsKey, unreadKey } from './api';
 
 /**
- * The unread count behind the bell. There is no socket in the browser: it polls every minute
- * and again whenever the tab is focused, which is the fallback the server design allows.
+ * The unread count behind the bell. While the live socket is connected (LiveNotifications), pushes
+ * keep it current and it does not poll. When the socket is not connected it polls every minute and
+ * again whenever the tab is focused, as the server design allows as a fallback.
  */
 export function useUnreadCount() {
   const { organization } = useOrg();
+  const plan = pollingPlan(useSocketStatus());
   return useQuery({
     queryKey: unreadKey(organization.id),
     queryFn: () => notificationsApi.unread(organization.id).then((r) => r.unread),
-    refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
+    refetchInterval: plan.refetchInterval,
+    refetchOnWindowFocus: plan.refetchOnWindowFocus,
     staleTime: 15_000,
   });
 }
