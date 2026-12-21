@@ -24,7 +24,7 @@ import { useOrg } from '@/features/organizations/org-context';
 import { projectsApi } from '@/features/projects/api';
 import { MemberPicker } from '@/features/teams/member-picker';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { searchApi } from './api';
+import { searchApi } from '@/features/search/api';
 import { CATEGORY_LABELS } from './filter-model';
 import type { FilterLookup } from './use-filter-lookup';
 

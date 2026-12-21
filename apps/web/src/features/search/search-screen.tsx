@@ -32,8 +32,8 @@ import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { searchApi, searchKey } from './api';
 import { Highlighted } from './highlight';
-import { IssueFilterControl } from './issue-filter-control';
-import { useIssueFilterParam, useUrlParams } from './use-url-params';
+import { IssueFilterControl } from '@/features/filters/issue-filter-control';
+import { useIssueFilterParam, useUrlParams } from '@/features/filters/use-url-params';
 
 const isKind = (v: string | null): v is SearchKind => SEARCH_KINDS.includes(v as SearchKind);
 

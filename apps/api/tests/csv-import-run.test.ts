@@ -404,7 +404,7 @@ describe('the failed-rows report', () => {
 
   it('tells the person who confirmed how it ended, and logs counts only', async () => {
     const w = await world();
-    const p = await failedRun(w);
+    await failedRun(w);
     const events = await prisma.outboxEvent.findMany({ where: { organizationId: w.org.id, type: 'import.finished' } });
     expect(events).toHaveLength(1);
     expect(events[0]!.payload).toMatchObject({ outcome: 'completed_with_errors', created: 1, failed: 1 });

@@ -57,13 +57,6 @@ const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_40
 
 // ---------- The question: range, periods, filter ----------
 
-type Common = {
-  from: string;
-  to: string;
-  groupBy: 'week' | 'month';
-  filter?: unknown;
-};
-
 /** An invalid filter in a report is a 422 (the issue list answers 400); the messages are the same. */
 function unprocessable(err: unknown): never {
   if (err instanceof AppError && err.code === 'INVALID_FILTER') {

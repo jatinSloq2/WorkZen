@@ -42,3 +42,50 @@ export * from './csv-import-run';
 // Platform admin (staff of the product owner; not the organization permission list)
 export * from './platform-permissions';
 export * from './platform-admin';
+
+// Phase 11A: filters and search. `addDays` is left out here: './workload' already exports it.
+export {
+  BUILTIN_FILTER_FIELDS,
+  CUSTOM_FIELD_OPERATORS,
+  CUSTOM_FIELD_PREFIX,
+  EMPTY_FILTER,
+  FILTER_GROUP_OPS,
+  FILTER_LIMITS,
+  countFilterConditions,
+  customFieldIdOf,
+  customFilterField,
+  dayRangeInstants,
+  filterTreeSchema,
+  isEmptyFilter,
+  isOverdue,
+  isValidDay,
+  issueFilteredListQuerySchema,
+  parseFilterJson,
+  serializeFilter,
+  specFor,
+  validateFilterTree,
+  zonedDayStart,
+  type FilterCondition,
+  type FilterCustomField,
+  type FilterFieldSpec,
+  type FilterGroup,
+  type FilterGroupOp,
+  type FilterNode,
+  type FilterOperatorSpec,
+  type FilterProblem,
+  type FilterValueKind,
+  type IssueFilteredListQuery,
+  type ParsedFilter,
+} from './filter';
+export * from './search';
+// `isOverdue` above is the filter one (takes "is done"). The workflow one (takes a status category)
+// is exported under its own name.
+export { isOverdue as isCategoryOverdue } from './workflow';
+
+// Restored: these modules exist but their exports had been lost from this file.
+export * from './reports';
+export * from './recurring-schedule';
+export * from './recurring';
+export * from './issue-templates';
+export * from './project-templates';
+export * from './data-export';

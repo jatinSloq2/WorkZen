@@ -35,7 +35,6 @@ const day = (offset: number, tz = 'Asia/Kolkata') => {
   base.setUTCDate(base.getUTCDate() + offset);
   return base;
 };
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 async function setup() {
   const w = await world();
@@ -79,8 +78,6 @@ function parseCsv(text: string): string[][] {
   }
   return rows;
 }
-
-type Seeded = Awaited<ReturnType<typeof seed>>;
 
 /**
  * The hand-built data set of the WEB project, with known answers (see each test).

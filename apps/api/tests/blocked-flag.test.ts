@@ -10,6 +10,7 @@ import {
   statusIds,
   toInProgress,
   world,
+  type Client,
 } from './accountability-helpers';
 import { resetDatabase } from './helpers';
 
@@ -19,7 +20,7 @@ type W = Awaited<ReturnType<typeof world>>;
 type Row = { id: string; key: string; blocked: boolean };
 
 const listUrl = (w: W, query = '') => `${w.base}/issues${query}`;
-const rows = async (w: W, who: { get: (u: string) => any }, query = '') =>
+const rows = async (w: W, who: Client, query = '') =>
   ((await who.get(listUrl(w, query)).expect(200)).body.data.items as Row[]);
 const raise = (w: W, who: W['ann']['client'], issueId: string, extra: object = {}) =>
   who.post(blockersUrl(w, issueId), { reason: 'Waiting for the design', ...extra });

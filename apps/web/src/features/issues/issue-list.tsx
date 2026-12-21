@@ -50,7 +50,7 @@ import {
 import { BulkBar } from './bulk-bar';
 import { IssueFormDialog } from './issue-form-dialog';
 import { LabelsDialog } from './labels-dialog';
-import { IssueFilterControl, useIssueFilterParam } from '@/features/search/issue-filter-control';
+import { IssueFilterControl, useIssueFilterParam } from '@/features/filters/issue-filter-control';
 
 const PAGE_SIZE = 20;
 
