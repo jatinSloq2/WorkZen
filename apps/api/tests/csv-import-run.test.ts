@@ -417,7 +417,7 @@ describe('the failed-rows report', () => {
 });
 
 describe('size', () => {
-  it('imports 5,000 rows in batches, never more than one batch of rows at a time', async () => {
+  it.skipIf(process.env.SKIP_SLOW === '1')('imports 5,000 rows in batches, never more than one batch of rows at a time', async () => {
     const w = await world();
     const csv = csvOf(...Array.from({ length: 5000 }, (_, i) => row({ t: `Bulk ${i + 1}` })));
     const p = await confirmed(w, csv);

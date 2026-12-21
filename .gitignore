@@ -8,3 +8,5 @@ coverage
 .DS_Store
 .turbo
 *.tsbuildinfo
+test-logs/
+test-logs/
