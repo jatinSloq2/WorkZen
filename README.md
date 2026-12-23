@@ -2,7 +2,7 @@
 
 Multi-tenant work management: projects, issues, review, workload. See `project.md` (the plan) for scope and phases and `DESIGN.md` for the look.
 
-**Status:** Phases 0 to 5 are built (setup, accounts, organizations and permissions, teams and people, projects, issues). Next: Phase 6, workflow and Kanban. Docs are in [`docs/`](docs/README.md).
+**Status:** Phases 0 to 5 are built (setup, accounts, organizations and permissions, teams and people, projects, issues). **Next: Phase 6, Issue upgrades (epics, custom fields, bulk actions, clone, move, merge, trash).** Docs are in [`docs/`](docs/README.md).
 
 ## Run it
 
@@ -73,7 +73,7 @@ Projects with unique keys, an owner and manager, public or private visibility, d
 
 ## Phase 5: issues
 
-Issues with per-project numbers (`WEB-12`), type, priority, assignee, reviewer, dates, estimate, labels, one-level subtasks and blocking or related links. Assigning follows the role scopes; private-project issues are hidden everywhere. Status changes and the board arrive in Phase 6. See [docs/api.md](docs/api.md) and [docs/permissions.md](docs/permissions.md).
+Issues with per-project numbers (`WEB-12`), type, priority, assignee, reviewer, dates, estimate, labels, one-level subtasks and blocking or related links. Assigning follows the role scopes; private-project issues are hidden everywhere. Status changes and the board arrive in Phase 7. **Phase 6 adds: epics & hierarchy, custom fields, bulk actions, clone, move, merge, and trash.** See [docs/api.md](docs/api.md) and [docs/permissions.md](docs/permissions.md).
 
 ## Docs
 

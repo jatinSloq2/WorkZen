@@ -1,1711 +1,881 @@
-import { prisma } from '../src/lib/prisma';
+import { createHash, randomUUID } from 'node:crypto';
 import { hash } from '@node-rs/argon2';
+import type { IssuePriority, OrganizationRole, StatusCategory, TimeOffType } from '@prisma/client';
+import { prisma } from '../src/lib/prisma';
 
-async function main() {
-  console.log('🌱 Starting comprehensive database seeding...');
+const PASSWORD = 'qwerty@1234';
 
-  // Use test password hashing options (faster for tests)
-  const passwordHash = await hash('qwerty@1234', { memoryCost: 8192, timeCost: 1, parallelism: 1 });
+// Must match NOTIFICATION_KINDS in packages/shared/src/notifications.ts.
+const NOTIFY = { assigned: 'assignment', comment: 'comment', mention: 'mention' } as const;
 
-  // 1. Clean existing data in correct dependency order
-  console.log('🧹 Cleaning existing data...');
-  await prisma.recurringRun.deleteMany();
-  await prisma.recurringRule.deleteMany();
-  await prisma.projectTemplateIssueTemplate.deleteMany();
-  await prisma.projectTemplateField.deleteMany();
-  await prisma.projectTemplateMilestone.deleteMany();
-  await prisma.projectTemplate.deleteMany();
-  await prisma.dataExport.deleteMany();
-  await prisma.issueTemplateItemLabel.deleteMany();
-  await prisma.issueTemplateItem.deleteMany();
-  await prisma.issueTemplateLabel.deleteMany();
-  await prisma.issueTemplateProject.deleteMany();
-  await prisma.issueTemplate.deleteMany();
-  await prisma.platformAuditLog.deleteMany();
-  await prisma.platformStaff.deleteMany();
-  await prisma.importRow.deleteMany();
-  await prisma.importJob.deleteMany();
-  await prisma.twoFactorReset.deleteMany();
-  await prisma.dailyUpdateIssue.deleteMany();
-  await prisma.dailyUpdate.deleteMany();
-  await prisma.timer.deleteMany();
-  await prisma.workLogEdit.deleteMany();
-  await prisma.workLog.deleteMany();
-  await prisma.blocker.deleteMany();
-  await prisma.twoFactorChallenge.deleteMany();
-  await prisma.recoveryCode.deleteMany();
-  await prisma.twoFactorSecret.deleteMany();
-  await prisma.notificationUnsubscribeToken.deleteMany();
-  await prisma.notificationDigestRun.deleteMany();
-  await prisma.notificationDelivery.deleteMany();
-  await prisma.notificationPreference.deleteMany();
-  await prisma.notification.deleteMany();
-  await prisma.timeOffEntry.deleteMany();
-  await prisma.holiday.deleteMany();
-  await prisma.holidayCalendar.deleteMany();
-  await prisma.attachment.deleteMany();
-  await prisma.issueSubscription.deleteMany();
-  await prisma.reaction.deleteMany();
-  await prisma.mention.deleteMany();
-  await prisma.commentEdit.deleteMany();
-  await prisma.comment.deleteMany();
-  await prisma.outboxEvent.deleteMany();
-  await prisma.review.deleteMany();
-  await prisma.issueStatusHistory.deleteMany();
-  await prisma.workflowTransition.deleteMany();
-  await prisma.customFieldValueOption.deleteMany();
-  await prisma.customFieldValue.deleteMany();
-  await prisma.customFieldProject.deleteMany();
-  await prisma.customFieldOption.deleteMany();
-  await prisma.customFieldDefinition.deleteMany();
-  await prisma.issueRelationship.deleteMany();
-  await prisma.issueLabel.deleteMany();
-  await prisma.issueKeyAlias.deleteMany();
-  await prisma.issue.deleteMany();
-  await prisma.label.deleteMany();
-  await prisma.issueStatus.deleteMany();
-  await prisma.workflow.deleteMany();
-  await prisma.issueType.deleteMany();
-  await prisma.milestone.deleteMany();
-  await prisma.projectTeam.deleteMany();
-  await prisma.projectMember.deleteMany();
-  await prisma.project.deleteMany();
-  await prisma.employeeCapacity.deleteMany();
-  await prisma.employeeSkill.deleteMany();
-  await prisma.employeeProfile.deleteMany();
-  await prisma.teamMember.deleteMany();
-  await prisma.team.deleteMany();
-  await prisma.department.deleteMany();
-  await prisma.activityLog.deleteMany();
-  await prisma.invitation.deleteMany();
-  await prisma.organizationMember.deleteMany();
-  await prisma.organization.deleteMany();
-  await prisma.passwordReset.deleteMany();
-  await prisma.emailVerification.deleteMany();
-  await prisma.session.deleteMany();
-  await prisma.user.deleteMany();
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
-  console.log('👥 Creating users (including platform admin)...');
-  const usersData = [
-    // Platform admin
-    { email: 'platform@workzen.io', name: 'Platform Admin' },
-    // Acme Corporation
-    { email: 'owner@acme.com', name: 'Alice Owner' },
-    { email: 'admin@acme.com', name: 'Bob Admin' },
-    { email: 'manager@acme.com', name: 'Charlie Manager' },
-    { email: 'lead1@acme.com', name: 'Diana Lead' },
-    { email: 'lead2@acme.com', name: 'Eve Lead' },
-    { email: 'dev1@acme.com', name: 'Frank Developer' },
-    { email: 'dev2@acme.com', name: 'Grace Developer' },
-    { email: 'dev3@acme.com', name: 'Henry Developer' },
-    { email: 'dev4@acme.com', name: 'Ivy Developer' },
-    { email: 'qa1@acme.com', name: 'Jack QA' },
-    { email: 'qa2@acme.com', name: 'Karen QA' },
-    { email: 'designer@acme.com', name: 'Leo Designer' },
-    { email: 'pm@acme.com', name: 'Mia PM' },
-    { email: 'viewer@acme.com', name: 'Noah Viewer' },
-    // Globex Inc
-    { email: 'owner@globex.com', name: 'Oliver Owner' },
-    { email: 'admin@globex.com', name: 'Paula Admin' },
-    { email: 'manager@globex.com', name: 'Quinn Manager' },
-    { email: 'lead1@globex.com', name: 'Rachel Lead' },
-    { email: 'lead2@globex.com', name: 'Sam Lead' },
-    { email: 'dev1@globex.com', name: 'Tina Developer' },
-    { email: 'dev2@globex.com', name: 'Uma Developer' },
-    { email: 'dev3@globex.com', name: 'Victor Developer' },
-    { email: 'qa1@globex.com', name: 'Wendy QA' },
-    { email: 'designer@globex.com', name: 'Xander Designer' },
-    { email: 'pm@globex.com', name: 'Yara PM' },
-    { email: 'viewer@globex.com', name: 'Zoe Viewer' },
-    // Initech LLC
-    { email: 'owner@initech.com', name: 'Aaron Owner' },
-    { email: 'admin@initech.com', name: 'Beth Admin' },
-    { email: 'manager@initech.com', name: 'Carl Manager' },
-    { email: 'lead@initech.com', name: 'Dana Lead' },
-    { email: 'dev1@initech.com', name: 'Eric Developer' },
-    { email: 'dev2@initech.com', name: 'Fiona Developer' },
-    { email: 'dev3@initech.com', name: 'George Developer' },
-    { email: 'qa@initech.com', name: 'Helen QA' },
-    { email: 'designer@initech.com', name: 'Ian Designer' },
-    { email: 'viewer@initech.com', name: 'Jane Viewer' },
-    // Stellar Systems
-    { email: 'owner@stellar.com', name: 'Kevin Owner' },
-    { email: 'admin@stellar.com', name: 'Laura Admin' },
-    { email: 'manager@stellar.com', name: 'Mike Manager' },
-    { email: 'lead@stellar.com', name: 'Nina Lead' },
-    { email: 'dev1@stellar.com', name: 'Oscar Developer' },
-    { email: 'dev2@stellar.com', name: 'Paula Developer' },
-    { email: 'qa@stellar.com', name: 'Quinn QA' },
-    // Nebula Corp
-    { email: 'owner@nebula.com', name: 'Rachel Owner' },
-    { email: 'admin@nebula.com', name: 'Steve Admin' },
-    { email: 'dev1@nebula.com', name: 'Tara Developer' },
-    { email: 'dev2@nebula.com', name: 'Uma Developer' },
+/** Returns the value, or fails with a readable message instead of a silent `undefined`. */
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) throw new Error(`Seed: missing ${label}`);
+  return value;
+}
+
+/** A date-only value, `offset` days from today (UTC). Keeps the demo data current. */
+function day(offset: number): Date {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d;
+}
+
+/** A timestamp on that day at the given UTC hour. */
+function at(offset: number, hour: number): Date {
+  const d = day(offset);
+  d.setUTCHours(hour);
+  return d;
+}
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+const doc = (text: string) => ({
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
+
+/** The seed wipes every table, so it must never run against a real database by accident. */
+function assertSafeToSeed(): void {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to seed: NODE_ENV is production.');
+  }
+  const url = process.env.DATABASE_URL;
+  const host = url ? new URL(url).hostname : '';
+  const local = ['localhost', '127.0.0.1', '::1', '[::1]', 'mysql', 'mariadb', 'db'];
+  if (!local.includes(host) && process.env.SEED_ALLOW_REMOTE !== 'true') {
+    throw new Error(`Refusing to wipe "${host}". Set SEED_ALLOW_REMOTE=true if you mean it.`);
+  }
+}
+
+/** Children first, parents last. */
+async function cleanDatabase(): Promise<void> {
+  const steps = [
+    () => prisma.recurringRun.deleteMany(),
+    () => prisma.recurringRule.deleteMany(),
+    () => prisma.projectTemplateIssueTemplate.deleteMany(),
+    () => prisma.projectTemplateField.deleteMany(),
+    () => prisma.projectTemplateMilestone.deleteMany(),
+    () => prisma.projectTemplate.deleteMany(),
+    () => prisma.dataExport.deleteMany(),
+    () => prisma.issueTemplateItemLabel.deleteMany(),
+    () => prisma.issueTemplateItem.deleteMany(),
+    () => prisma.issueTemplateLabel.deleteMany(),
+    () => prisma.issueTemplateProject.deleteMany(),
+    () => prisma.issueTemplate.deleteMany(),
+    () => prisma.platformAuditLog.deleteMany(),
+    () => prisma.importRow.deleteMany(),
+    () => prisma.importJob.deleteMany(),
+    () => prisma.twoFactorReset.deleteMany(),
+    () => prisma.twoFactorChallenge.deleteMany(),
+    () => prisma.recoveryCode.deleteMany(),
+    () => prisma.twoFactorSecret.deleteMany(),
+    () => prisma.dailyUpdateIssue.deleteMany(),
+    () => prisma.dailyUpdate.deleteMany(),
+    () => prisma.timer.deleteMany(),
+    () => prisma.workLogEdit.deleteMany(),
+    () => prisma.workLog.deleteMany(),
+    () => prisma.blocker.deleteMany(),
+    () => prisma.notificationUnsubscribeToken.deleteMany(),
+    () => prisma.notificationDelivery.deleteMany(),
+    () => prisma.notification.deleteMany(),
+    () => prisma.notificationDigestRun.deleteMany(),
+    () => prisma.notificationPreference.deleteMany(),
+    () => prisma.timeOffEntry.deleteMany(),
+    () => prisma.holiday.deleteMany(),
+    () => prisma.holidayCalendar.deleteMany(),
+    () => prisma.attachment.deleteMany(),
+    () => prisma.issueSubscription.deleteMany(),
+    () => prisma.reaction.deleteMany(),
+    () => prisma.mention.deleteMany(),
+    () => prisma.commentEdit.deleteMany(),
+    () => prisma.comment.deleteMany(),
+    () => prisma.outboxEvent.deleteMany(),
+    () => prisma.review.deleteMany(),
+    () => prisma.issueStatusHistory.deleteMany(),
+    () => prisma.workflowTransition.deleteMany(),
+    () => prisma.customFieldValueOption.deleteMany(),
+    () => prisma.customFieldValue.deleteMany(),
+    () => prisma.customFieldProject.deleteMany(),
+    () => prisma.customFieldOption.deleteMany(),
+    () => prisma.customFieldDefinition.deleteMany(),
+    () => prisma.issueRelationship.deleteMany(),
+    () => prisma.issueLabel.deleteMany(),
+    () => prisma.issueKeyAlias.deleteMany(),
+    () => prisma.issue.deleteMany(),
+    () => prisma.label.deleteMany(),
+    () => prisma.issueStatus.deleteMany(),
+    () => prisma.workflow.deleteMany(),
+    () => prisma.issueType.deleteMany(),
+    () => prisma.milestone.deleteMany(),
+    () => prisma.projectTeam.deleteMany(),
+    () => prisma.projectMember.deleteMany(),
+    () => prisma.project.deleteMany(),
+    () => prisma.employeeCapacity.deleteMany(),
+    () => prisma.employeeSkill.deleteMany(),
+    () => prisma.employeeProfile.deleteMany(),
+    () => prisma.teamMember.deleteMany(),
+    () => prisma.team.deleteMany(),
+    () => prisma.department.deleteMany(),
+    () => prisma.activityLog.deleteMany(),
+    () => prisma.invitation.deleteMany(),
+    () => prisma.organizationMember.deleteMany(),
+    () => prisma.organization.deleteMany(),
+    () => prisma.platformStaff.deleteMany(),
+    () => prisma.passwordReset.deleteMany(),
+    () => prisma.emailVerification.deleteMany(),
+    () => prisma.session.deleteMany(),
+    () => prisma.user.deleteMany(),
   ];
+  for (const step of steps) await step();
+}
 
-  const users: Record<string, any> = {};
-  for (const u of usersData) {
-    users[u.email] = await prisma.user.create({
-      data: {
-        email: u.email,
-        name: u.name,
-        passwordHash,
-        emailVerifiedAt: new Date(),
-      },
+// ---------------------------------------------------------------------------
+// Static data
+// ---------------------------------------------------------------------------
+
+type Person = [local: string, name: string, role: OrganizationRole];
+type OrgSeed = {
+  slug: string;
+  name: string;
+  timezone: string;
+  people: Person[];
+  projects: [key: string, name: string, description: string][];
+};
+
+const ORGS: OrgSeed[] = [
+  {
+    slug: 'acme', name: 'Acme Corporation', timezone: 'Asia/Kolkata',
+    people: [
+      ['owner', 'Alice Owner', 'owner'], ['admin', 'Bob Admin', 'admin'],
+      ['manager', 'Charlie Manager', 'manager'], ['pm', 'Mia PM', 'manager'],
+      ['lead1', 'Diana Lead', 'team_lead'], ['lead2', 'Eve Lead', 'team_lead'],
+      ['dev1', 'Frank Developer', 'employee'], ['dev2', 'Grace Developer', 'employee'],
+      ['dev3', 'Henry Developer', 'employee'], ['dev4', 'Ivy Developer', 'employee'],
+      ['qa1', 'Jack QA', 'employee'], ['qa2', 'Karen QA', 'employee'],
+      ['designer', 'Leo Designer', 'employee'], ['viewer', 'Noah Viewer', 'viewer'],
+    ],
+    projects: [
+      ['QNT', 'Quantum Core', 'Next-gen core backend engine'],
+      ['NEX', 'Nexus UI', 'React design system and frontend app'],
+      ['PLS', 'Pulse Analytics', 'Real-time analytics dashboard'],
+      ['FRG', 'Forge CI/CD', 'Continuous integration platform'],
+      ['VLT', 'Vault Secrets', 'Secrets management service'],
+    ],
+  },
+  {
+    slug: 'globex', name: 'Globex Inc', timezone: 'Europe/London',
+    people: [
+      ['owner', 'Oliver Owner', 'owner'], ['admin', 'Paula Admin', 'admin'],
+      ['manager', 'Quinn Manager', 'manager'], ['pm', 'Yara PM', 'manager'],
+      ['lead1', 'Rachel Lead', 'team_lead'], ['lead2', 'Sam Lead', 'team_lead'],
+      ['dev1', 'Tina Developer', 'employee'], ['dev2', 'Uma Developer', 'employee'],
+      ['dev3', 'Victor Developer', 'employee'], ['qa1', 'Wendy QA', 'employee'],
+      ['designer', 'Xander Designer', 'employee'], ['viewer', 'Zoe Viewer', 'viewer'],
+    ],
+    projects: [
+      ['HYP', 'HyperScale DB', 'Distributed database cluster'],
+      ['VTX', 'Vortex API', 'High-performance API gateway'],
+      ['NBL', 'Nebula Cache', 'Distributed caching layer'],
+      ['ORB', 'Orbit Messaging', 'Event-driven message bus'],
+    ],
+  },
+  {
+    slug: 'initech', name: 'Initech LLC', timezone: 'America/Chicago',
+    people: [
+      ['owner', 'Aaron Owner', 'owner'], ['admin', 'Beth Admin', 'admin'],
+      ['manager', 'Carl Manager', 'manager'], ['lead', 'Dana Lead', 'team_lead'],
+      ['dev1', 'Eric Developer', 'employee'], ['dev2', 'Fiona Developer', 'employee'],
+      ['dev3', 'George Developer', 'employee'], ['qa', 'Helen QA', 'employee'],
+      ['designer', 'Ian Designer', 'employee'], ['viewer', 'Jane Viewer', 'viewer'],
+    ],
+    projects: [
+      ['TPS', 'TPS Reports 2.0', 'Automated cover sheet generator'],
+      ['LMB', 'Lumberjack AI', 'Logging and timber analytics'],
+      ['FLR', 'Flair Builder', 'Custom flair designer'],
+    ],
+  },
+  {
+    slug: 'stellar', name: 'Stellar Systems', timezone: 'Europe/Berlin',
+    people: [
+      ['owner', 'Kevin Owner', 'owner'], ['admin', 'Laura Admin', 'admin'],
+      ['manager', 'Mike Manager', 'manager'], ['lead', 'Nina Lead', 'team_lead'],
+      ['dev1', 'Oscar Developer', 'employee'], ['dev2', 'Paula Developer', 'employee'],
+      ['qa', 'Quinn QA', 'employee'],
+    ],
+    projects: [
+      ['STL', 'Starlight API', 'Public REST API for partners'],
+      ['COS', 'Cosmos Dashboard', 'Customer-facing analytics'],
+    ],
+  },
+  {
+    slug: 'nebula', name: 'Nebula Corp', timezone: 'UTC',
+    people: [
+      ['owner', 'Rachel Owner', 'owner'], ['admin', 'Steve Admin', 'admin'],
+      ['dev1', 'Tara Developer', 'employee'], ['dev2', 'Uma Developer', 'employee'],
+    ],
+    projects: [['NBC', 'Nebula Core', 'Core platform services']],
+  },
+];
+
+const STATUSES: [name: string, category: StatusCategory][] = [
+  ['Backlog', 'backlog'], ['To Do', 'todo'], ['In Progress', 'in_progress'],
+  ['In Review', 'in_review'], ['Testing', 'testing'], ['Done', 'done'],
+];
+
+// Compare with the application's default workflow. Backward moves need a reason.
+const TRANSITIONS: [from: string, to: string, requiresReason?: boolean][] = [
+  ['Backlog', 'To Do'], ['To Do', 'Backlog'], ['Backlog', 'In Progress'], ['To Do', 'In Progress'],
+  ['In Progress', 'To Do', true], ['In Progress', 'In Review'], ['In Progress', 'Testing'],
+  ['In Progress', 'Done'], ['In Review', 'In Progress', true], ['In Review', 'Testing'],
+  ['In Review', 'Done'], ['Testing', 'In Progress', true], ['Testing', 'Done'],
+  ['Done', 'In Progress', true],
+];
+
+const TYPES: [name: string, icon: string][] = [
+  ['Epic', 'feature'], ['Story', 'feature'], ['Task', 'task'], ['Bug', 'bug'],
+  ['Subtask', 'task'], ['Spike', 'improvement'], ['Chore', 'improvement'],
+];
+
+const LABELS: [name: string, color: string][] = [
+  ['bug', '#dc2626'], ['frontend', '#3b82f6'], ['backend', '#10b981'], ['security', '#ef4444'],
+  ['urgent', '#f59e0b'], ['documentation', '#6366f1'], ['performance', '#ec4899'],
+  ['testing', '#14b8a6'], ['ui/ux', '#f97316'], ['api', '#06b6d4'], ['database', '#84cc16'],
+  ['devops', '#64748b'],
+];
+
+type IssueSpec = {
+  id: string; // local name, used for parent links
+  type: string;
+  status: string;
+  title: string;
+  priority: IssuePriority;
+  parent?: string;
+  dev?: number;
+  labels: string[];
+  points?: number;
+  severity?: string;
+  hours?: number;
+  due?: number; // days from today
+  milestone?: number;
+};
+
+// At most three levels: Epic > Story/Task/Bug > Subtask. Parents come before children.
+const ISSUES: IssueSpec[] = [
+  { id: 'epic', type: 'Epic', status: 'In Progress', title: 'Foundation and architecture', priority: 'urgent', dev: 0, labels: ['backend', 'devops'], points: 21, milestone: 0 },
+  { id: 'auth', type: 'Story', status: 'In Progress', title: 'User authentication service', priority: 'high', parent: 'epic', dev: 0, labels: ['backend', 'security'], points: 8, due: 6, milestone: 0 },
+  { id: 'schema', type: 'Subtask', status: 'Done', title: 'Design auth database schema', priority: 'high', parent: 'auth', dev: 0, labels: ['database'], hours: 6, due: -5 },
+  { id: 'hashing', type: 'Subtask', status: 'In Review', title: 'Password hashing with Argon2', priority: 'urgent', parent: 'auth', dev: 0, labels: ['security'], hours: 8, due: 2 },
+  { id: 'revoke', type: 'Subtask', status: 'To Do', title: 'Revoke sessions on logout', priority: 'medium', parent: 'auth', dev: 1, labels: ['security'], hours: 5, due: 5 },
+  { id: 'invite', type: 'Story', status: 'Testing', title: 'Member invitations and roles', priority: 'high', parent: 'epic', dev: 2, labels: ['backend', 'api'], points: 13, hours: 16, due: 3 },
+  { id: 'race', type: 'Bug', status: 'In Progress', title: 'Race condition in session creation', priority: 'urgent', parent: 'epic', dev: 1, labels: ['bug', 'security'], severity: 'Critical', hours: 10, due: -2 },
+  { id: 'ui', type: 'Epic', status: 'To Do', title: 'Frontend application', priority: 'high', dev: 3, labels: ['frontend', 'ui/ux'], points: 34, milestone: 1 },
+  { id: 'design', type: 'Story', status: 'In Progress', title: 'Core design system components', priority: 'high', parent: 'ui', dev: 3, labels: ['frontend', 'ui/ux'], points: 21, hours: 30, due: 9, milestone: 1 },
+  { id: 'pages', type: 'Story', status: 'To Do', title: 'Authentication pages', priority: 'high', parent: 'ui', dev: 2, labels: ['frontend'], points: 13, hours: 20, due: 14, milestone: 1 },
+  { id: 'spike', type: 'Spike', status: 'Done', title: 'Research GraphQL versus REST', priority: 'medium', dev: 2, labels: ['api'], hours: 8, due: -10 },
+  { id: 'deps', type: 'Chore', status: 'Backlog', title: 'Update dependencies and fix advisories', priority: 'low', dev: 1, labels: ['devops'], hours: 4 },
+  { id: 'gateway', type: 'Task', status: 'Backlog', title: 'API gateway rate limiting', priority: 'medium', labels: ['api', 'performance'], milestone: 2 },
+];
+
+/** The statuses an issue passed through to reach its current one. */
+const PATHS: Record<string, string[]> = {
+  Backlog: ['Backlog'],
+  'To Do': ['To Do'],
+  'In Progress': ['To Do', 'In Progress'],
+  'In Review': ['To Do', 'In Progress', 'In Review'],
+  Testing: ['To Do', 'In Progress', 'In Review', 'Testing'],
+  Done: ['To Do', 'In Progress', 'In Review', 'Testing', 'Done'],
+};
+
+const HOLIDAYS: [month: number, date: number, name: string][] = [
+  [1, 1, 'New Year Day'], [5, 1, 'Labour Day'], [12, 25, 'Christmas Day'],
+];
+
+// ---------------------------------------------------------------------------
+// Seeding
+// ---------------------------------------------------------------------------
+
+type Member = { id: string; userId: string; name: string; role: OrganizationRole; local: string };
+
+async function seedOrganization(org: OrgSeed, passwordHash: string): Promise<string> {
+  const { id: organizationId } = await prisma.organization.create({
+    data: { name: org.name, slug: org.slug, timezone: org.timezone },
+  });
+
+  const members: Member[] = [];
+  for (const [local, name, role] of org.people) {
+    const user = await prisma.user.create({
+      data: { email: `${local}@${org.slug}.com`, name, passwordHash, emailVerifiedAt: new Date() },
     });
+    const member = await prisma.organizationMember.create({
+      data: { organizationId, userId: user.id, role },
+    });
+    members.push({ id: member.id, userId: user.id, name, role, local });
   }
 
-  console.log('🏢 Creating organizations & members...');
-  const orgsData = [
-    {
-      name: 'Acme Corporation',
-      slug: 'acme',
-      domain: 'acme.com',
-      members: [
-        { email: 'owner@acme.com', role: 'owner' },
-        { email: 'admin@acme.com', role: 'admin' },
-        { email: 'manager@acme.com', role: 'manager' },
-        { email: 'lead1@acme.com', role: 'team_lead' },
-        { email: 'lead2@acme.com', role: 'team_lead' },
-        { email: 'dev1@acme.com', role: 'employee' },
-        { email: 'dev2@acme.com', role: 'employee' },
-        { email: 'dev3@acme.com', role: 'employee' },
-        { email: 'dev4@acme.com', role: 'employee' },
-        { email: 'qa1@acme.com', role: 'employee' },
-        { email: 'qa2@acme.com', role: 'employee' },
-        { email: 'designer@acme.com', role: 'employee' },
-        { email: 'pm@acme.com', role: 'manager' },
-        { email: 'viewer@acme.com', role: 'viewer' },
-      ],
-    },
-    {
-      name: 'Globex Inc',
-      slug: 'globex',
-      domain: 'globex.io',
-      members: [
-        { email: 'owner@globex.com', role: 'owner' },
-        { email: 'admin@globex.com', role: 'admin' },
-        { email: 'manager@globex.com', role: 'manager' },
-        { email: 'lead1@globex.com', role: 'team_lead' },
-        { email: 'lead2@globex.com', role: 'team_lead' },
-        { email: 'dev1@globex.com', role: 'employee' },
-        { email: 'dev2@globex.com', role: 'employee' },
-        { email: 'dev3@globex.com', role: 'employee' },
-        { email: 'qa1@globex.com', role: 'employee' },
-        { email: 'designer@globex.com', role: 'employee' },
-        { email: 'pm@globex.com', role: 'manager' },
-        { email: 'viewer@globex.com', role: 'viewer' },
-      ],
-    },
-    {
-      name: 'Initech LLC',
-      slug: 'initech',
-      domain: 'initech.biz',
-      members: [
-        { email: 'owner@initech.com', role: 'owner' },
-        { email: 'admin@initech.com', role: 'admin' },
-        { email: 'manager@initech.com', role: 'manager' },
-        { email: 'lead@initech.com', role: 'team_lead' },
-        { email: 'dev1@initech.com', role: 'employee' },
-        { email: 'dev2@initech.com', role: 'employee' },
-        { email: 'dev3@initech.com', role: 'employee' },
-        { email: 'qa@initech.com', role: 'employee' },
-        { email: 'designer@initech.com', role: 'employee' },
-        { email: 'viewer@initech.com', role: 'viewer' },
-      ],
-    },
-    {
-      name: 'Stellar Systems',
-      slug: 'stellar',
-      domain: 'stellar.tech',
-      members: [
-        { email: 'owner@stellar.com', role: 'owner' },
-        { email: 'admin@stellar.com', role: 'admin' },
-        { email: 'manager@stellar.com', role: 'manager' },
-        { email: 'lead@stellar.com', role: 'team_lead' },
-        { email: 'dev1@stellar.com', role: 'employee' },
-        { email: 'dev2@stellar.com', role: 'employee' },
-        { email: 'qa@stellar.com', role: 'employee' },
-      ],
-    },
-    {
-      name: 'Nebula Corp',
-      slug: 'nebula',
-      domain: 'nebula.co',
-      members: [
-        { email: 'owner@nebula.com', role: 'owner' },
-        { email: 'admin@nebula.com', role: 'admin' },
-        { email: 'dev1@nebula.com', role: 'employee' },
-        { email: 'dev2@nebula.com', role: 'employee' },
-      ],
-    },
+  const owner = must(members.find((m) => m.role === 'owner'), 'owner');
+  const manager = members.find((m) => m.role === 'manager') ?? must(members.find((m) => m.role === 'admin'), 'admin');
+  const devs = members.filter((m) => m.local.startsWith('dev'));
+  const viewers = members.filter((m) => m.role === 'viewer');
+  const dev = (i: number) => must(devs[i % devs.length], 'developer');
+
+  // Departments and teams
+  const departments = new Map<string, string>();
+  for (const name of ['Engineering', 'Product', 'Quality Assurance']) {
+    const row = await prisma.department.create({ data: { organizationId, name } });
+    departments.set(name, row.id);
+  }
+  const teams = new Map<string, string>();
+  const teamDefs: [string, string][] = [
+    ['Platform Team', 'Engineering'], ['Frontend Team', 'Engineering'], ['Backend Team', 'Engineering'],
+    ['Product Team', 'Product'], ['Design Team', 'Product'], ['QA Team', 'Quality Assurance'],
   ];
-
-  const orgs: Record<string, any> = {};
-  const orgMembers: Record<string, Record<string, any>> = {};
-
-  for (const o of orgsData) {
-    const org = await prisma.organization.create({
-      data: {
-        name: o.name,
-        slug: o.slug,
-        domain: o.domain,
-      },
+  for (const [name, department] of teamDefs) {
+    const row = await prisma.team.create({
+      data: { organizationId, name, departmentId: must(departments.get(department), department) },
     });
-    orgs[o.slug] = org;
-    orgMembers[o.slug] = {};
+    teams.set(name, row.id);
+  }
 
-    for (const m of o.members) {
-      const user = users[m.email]!;
-      const member = await prisma.organizationMember.create({
-        data: {
-          organizationId: org.id,
-          userId: user.id,
-          role: m.role as any,
-        },
-      });
-      orgMembers[o.slug]![m.email] = member;
+  // People
+  const engineering: [string, string][] = [
+    ['Platform Team', 'Platform Engineer'], ['Frontend Team', 'Frontend Engineer'], ['Backend Team', 'Backend Engineer'],
+  ];
+  const skills = ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'Docker', 'GraphQL', 'Testing', 'CI/CD'];
+
+  for (const [index, member] of members.entries()) {
+    let team = 'Product Team';
+    let department = 'Product';
+    let designation = 'Product Manager';
+    if (member.local.startsWith('qa')) {
+      [team, department, designation] = ['QA Team', 'Quality Assurance', 'QA Engineer'];
+    } else if (member.local === 'designer') {
+      [team, designation] = ['Design Team', 'UX Designer'];
+    } else if (member.local.startsWith('dev') || member.local.startsWith('lead')) {
+      const slot = must(engineering[Number(member.local.replace(/\D/g, '') || 1) % 3], 'team slot');
+      [team, designation] = slot;
+      department = 'Engineering';
+      if (member.role === 'team_lead') designation = 'Engineering Lead';
     }
-  }
 
-  console.log('🏛️ Creating departments, teams & employee profiles...');
-  for (const o of orgsData) {
-    const org = orgs[o.slug]!;
-
-    // Engineering department
-    const engDept = await prisma.department.create({
+    await prisma.teamMember.create({
       data: {
-        organizationId: org.id,
-        name: 'Engineering',
-        description: 'Core Engineering Department',
+        organizationId,
+        teamId: must(teams.get(team), team),
+        memberId: member.id,
+        // Only owners, admins and team leads may lead a team.
+        role: ['owner', 'admin', 'team_lead'].includes(member.role) ? 'lead' : 'member',
       },
     });
-
-    // Product department
-    const prodDept = await prisma.department.create({
+    await prisma.employeeProfile.create({
       data: {
-        organizationId: org.id,
-        name: 'Product',
-        description: 'Product Management & Design',
+        organizationId,
+        memberId: member.id,
+        designation,
+        departmentId: must(departments.get(department), department),
+        reportingManagerId: member.id === owner.id ? null : member.id === manager.id ? owner.id : manager.id,
       },
     });
-
-    // QA department
-    const qaDept = await prisma.department.create({
-      data: {
-        organizationId: org.id,
-        name: 'Quality Assurance',
-        description: 'Testing & Quality Engineering',
-      },
-    });
-
-    // Platform team
-    const platformTeam = await prisma.team.create({
-      data: {
-        organizationId: org.id,
-        departmentId: engDept.id,
-        name: 'Platform Team',
-        description: 'Core platform infrastructure and developer experience',
-      },
-    });
-
-    // Frontend team
-    const frontendTeam = await prisma.team.create({
-      data: {
-        organizationId: org.id,
-        departmentId: engDept.id,
-        name: 'Frontend Team',
-        description: 'User interface and experience engineering',
-      },
-    });
-
-    // Backend team
-    const backendTeam = await prisma.team.create({
-      data: {
-        organizationId: org.id,
-        departmentId: engDept.id,
-        name: 'Backend Team',
-        description: 'API, services, and data engineering',
-      },
-    });
-
-    // Product team
-    const productTeam = await prisma.team.create({
-      data: {
-        organizationId: org.id,
-        departmentId: prodDept.id,
-        name: 'Product Team',
-        description: 'Product management and strategy',
-      },
-    });
-
-    // Design team
-    const designTeam = await prisma.team.create({
-      data: {
-        organizationId: org.id,
-        departmentId: prodDept.id,
-        name: 'Design Team',
-        description: 'UX/UI design and research',
-      },
-    });
-
-    // QA team
-    const qaTeam = await prisma.team.create({
-      data: {
-        organizationId: org.id,
-        departmentId: qaDept.id,
-        name: 'QA Team',
-        description: 'Quality assurance and test automation',
-      },
-    });
-
-    const members = Object.values(orgMembers[o.slug]!);
-    for (const member of members) {
-      let teamId = platformTeam.id;
-      let deptId = engDept.id;
-      let teamRole: 'lead' | 'member' = 'member';
-      let designation = 'Software Engineer';
-
-      if (member.role === 'owner' || member.role === 'admin') {
-        teamRole = 'lead';
-      } else if (member.role === 'manager' || member.role === 'team_lead') {
-        teamRole = 'lead';
-      }
-
-      // Assign to appropriate team based on email
-      const email = Object.entries(users).find(([_, u]) => u.id === member.userId)?.[0] || '';
-      if (email.includes('qa')) {
-        teamId = qaTeam.id;
-        deptId = qaDept.id;
-        designation = 'QA Engineer';
-      } else if (email.includes('designer')) {
-        teamId = designTeam.id;
-        deptId = prodDept.id;
-        designation = 'UX Designer';
-      } else if (email.includes('pm') || email.includes('manager') || email.includes('lead')) {
-        teamId = productTeam.id;
-        deptId = prodDept.id;
-        designation = 'Product Manager';
-      } else if (email.includes('dev') || email.includes('engineer')) {
-        // Distribute devs across platform, frontend, backend
-        const hash = email.split('@')[0].length;
-        if (hash % 3 === 0) { teamId = platformTeam.id; deptId = engDept.id; designation = 'Platform Engineer'; }
-        else if (hash % 3 === 1) { teamId = frontendTeam.id; deptId = engDept.id; designation = 'Frontend Engineer'; }
-        else { teamId = backendTeam.id; deptId = engDept.id; designation = 'Backend Engineer'; }
-      }
-
-      await prisma.teamMember.create({
-        data: {
-          organizationId: org.id,
-          teamId,
+    if (member.role !== 'viewer') {
+      await prisma.employeeSkill.createMany({
+        data: [0, 1, 2].map((i) => ({
+          organizationId,
           memberId: member.id,
-          role: teamRole,
-        },
+          name: must(skills[(index + i) % skills.length], 'skill'),
+        })),
       });
-
-      await prisma.employeeProfile.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          departmentId: deptId,
-          designation,
-        },
-      });
-
-      // Add some skills
-      const skills = ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'Docker', 'Kubernetes', 'GraphQL', 'REST APIs', 'Testing', 'CI/CD'];
-      const memberSkills = skills.slice(0, 3 + (Math.random() * 4));
-      for (const skill of memberSkills) {
-        await prisma.employeeSkill.create({
-          data: {
-            organizationId: org.id,
-            memberId: member.id,
-            name: skill,
-            proficiency: Math.floor(Math.random() * 4) + 1,
-          },
-        });
-      }
-
-      // Add capacity
       await prisma.employeeCapacity.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          weekStart: new Date('2026-01-05'),
-          hours: 40,
-        },
+        data: { organizationId, memberId: member.id, hoursPerWeek: 40, effectiveFrom: day(-180), workingDays: 31, createdById: owner.id },
       });
     }
+    await prisma.notificationPreference.create({
+      data: { organizationId, memberId: member.id, timezone: org.timezone, digest: member.role === 'viewer' ? 'weekly' : 'off' },
+    });
   }
 
-  console.log('📁 Creating projects, milestones, workflows, issue types, labels...');
-  const projectsData: Record<string, any[]> = {
-    acme: [
-      { name: 'Quantum Core', key: 'QNT', description: 'Next-gen core backend engine' },
-      { name: 'Nexus UI', key: 'NEX', description: 'React design system and frontend app' },
-      { name: 'Pulse Analytics', key: 'PLS', description: 'Real-time analytics dashboard' },
-      { name: 'Forge CI/CD', key: 'FRG', description: 'Continuous integration platform' },
-      { name: 'Vault Secrets', key: 'VLT', description: 'Secrets management service' },
-    ],
-    globex: [
-      { name: 'HyperScale DB', key: 'HYP', description: 'Distributed database cluster' },
-      { name: 'Vortex API', key: 'VTX', description: 'High-performance API gateway' },
-      { name: 'Nebula Cache', key: 'NBL', description: 'Distributed caching layer' },
-      { name: 'Orbit Messaging', key: 'ORB', description: 'Event-driven message bus' },
-    ],
-    initech: [
-      { name: 'TPS Reports 2.0', key: 'TPS', description: 'Automated cover sheet generator' },
-      { name: 'Lumberjack AI', key: 'LMB', description: 'Logging and timber analytics' },
-      { name: 'Flair Builder', key: 'FLR', description: 'Custom flair designer' },
-    ],
-    stellar: [
-      { name: 'Starlight API', key: 'STL', description: 'Public REST API for partners' },
-      { name: 'Cosmos Dashboard', key: 'COS', description: 'Customer-facing analytics' },
-    ],
-    nebula: [
-      { name: 'Nebula Core', key: 'NBC', description: 'Core platform services' },
-    ],
-  };
-
-  const createdProjects: Record<string, any[]> = {
-    acme: [], globex: [], initech: [], stellar: [], nebula: [],
-  };
-  const workflows: Record<string, any> = {};
-  const issueTypes: Record<string, any> = {};
-  const issueStatuses: Record<string, Record<string, any>> = {};
-  const labels: Record<string, Record<string, any>> = {};
-  const milestones: Record<string, any[]> = {};
-
-  for (const o of orgsData) {
-    const org = orgs[o.slug]!;
-    createdProjects[o.slug] = [];
-    issueStatuses[o.slug] = {};
-    labels[o.slug] = {};
-    milestones[o.slug] = [];
-
-    // Create workflow
-    const wf = await prisma.workflow.create({
-      data: {
-        organizationId: org.id,
-        name: 'Standard Workflow',
-        isDefault: true,
-      },
+  // Workflow, types, labels
+  const workflow = await prisma.workflow.create({
+    data: { organizationId, name: 'Standard Workflow', isDefault: true },
+  });
+  const statuses = new Map<string, string>();
+  for (const [position, [name, category]] of STATUSES.entries()) {
+    const row = await prisma.issueStatus.create({
+      data: { organizationId, workflowId: workflow.id, name, category, position },
     });
-    workflows[o.slug] = wf;
+    statuses.set(name, row.id);
+  }
+  const statusId = (name: string) => must(statuses.get(name), `status ${name}`);
+  await prisma.workflowTransition.createMany({
+    data: TRANSITIONS.map(([from, to, requiresReason = false]) => ({
+      organizationId,
+      workflowId: workflow.id,
+      fromStatusId: statusId(from),
+      toStatusId: statusId(to),
+      requiresReason,
+    })),
+  });
 
-    // Extended statuses
-    const statusNames = ['Backlog', 'Ready', 'In Progress', 'In Review', 'Testing', 'Done', 'Closed'];
-    const statusCategories: Record<string, 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'testing' | 'done'> = {
-      'Backlog': 'backlog',
-      'Ready': 'todo',
-      'In Progress': 'in_progress',
-      'In Review': 'in_review',
-      'Testing': 'testing',
-      'Done': 'done',
-      'Closed': 'done',
-    };
+  const types = new Map<string, string>();
+  for (const [position, [name, icon]] of TYPES.entries()) {
+    const row = await prisma.issueType.create({ data: { organizationId, name, icon, position } });
+    types.set(name, row.id);
+  }
+  const typeId = (name: string) => must(types.get(name), `type ${name}`);
 
-    for (let i = 0; i < statusNames.length; i++) {
-      const s = statusNames[i]!;
-      const statusObj = await prisma.issueStatus.create({
-        data: {
-          organizationId: org.id,
-          workflowId: wf.id,
-          name: s,
-          category: statusCategories[s]!,
-          position: i * 10,
-        },
-      });
-      issueStatuses[o.slug]![s] = statusObj;
-    }
+  const labels = new Map<string, string>();
+  for (const [name, color] of LABELS) {
+    const row = await prisma.label.create({ data: { organizationId, name, color } });
+    labels.set(name, row.id);
+  }
+  const labelId = (name: string) => must(labels.get(name), `label ${name}`);
 
-    // Issue types
-    const typeNames = ['Epic', 'Story', 'Task', 'Bug', 'Subtask', 'Spike', 'Chore'];
-    issueTypes[o.slug] = {};
-    for (const t of typeNames) {
-      const it = await prisma.issueType.create({
-        data: {
-          organizationId: org.id,
-          name: t,
-        },
-      });
-      issueTypes[o.slug][t] = it;
-    }
-
-    // Labels
-    const labelsData = [
-      { name: 'frontend', color: '#3b82f6' },
-      { name: 'backend', color: '#10b981' },
-      { name: 'security', color: '#ef4444' },
-      { name: 'urgent', color: '#f59e0b' },
-      { name: 'documentation', color: '#6366f1' },
-      { name: 'performance', color: '#ec4899' },
-      { name: 'refactor', color: '#8b5cf6' },
-      { name: 'testing', color: '#14b8a6' },
-      { name: 'ui/ux', color: '#f97316' },
-      { name: 'api', color: '#06b6d4' },
-      { name: 'database', color: '#84cc16' },
-      { name: 'devops', color: '#64748b' },
-    ];
-    for (const l of labelsData) {
-      labels[o.slug][l.name] = await prisma.label.create({
-        data: {
-          organizationId: org.id,
-          name: l.name,
-          color: l.color,
-        },
-      });
-    }
-
-    // Custom fields
-    const cfStoryPoints = await prisma.customFieldDefinition.create({
-      data: {
-        organizationId: org.id,
-        name: 'Story Points',
-        type: 'number',
-        isRequired: false,
-      },
+  // Custom fields
+  const points = await prisma.customFieldDefinition.create({
+    data: { organizationId, name: 'Story Points', type: 'number', scope: 'organization', position: 0 },
+  });
+  const severity = await prisma.customFieldDefinition.create({
+    data: { organizationId, name: 'Severity', type: 'single_select', scope: 'projects', position: 1 },
+  });
+  await prisma.customFieldDefinition.create({
+    data: { organizationId, name: 'Target Release', type: 'text', scope: 'organization', position: 2 },
+  });
+  const severityOptions = new Map<string, string>();
+  for (const [position, label] of ['Low', 'Medium', 'High', 'Critical'].entries()) {
+    const row = await prisma.customFieldOption.create({
+      data: { organizationId, fieldId: severity.id, label, position },
     });
-    const cfSeverity = await prisma.customFieldDefinition.create({
-      data: {
-        organizationId: org.id,
-        name: 'Severity',
-        type: 'select',
-        isRequired: false,
-        options: {
-          create: [
-            { value: 'Low', color: '#10b981' },
-            { value: 'Medium', color: '#f59e0b' },
-            { value: 'High', color: '#ef4444' },
-            { value: 'Critical', color: '#7f1d1d' },
-          ],
-        },
-      },
-    });
-    const cfRelease = await prisma.customFieldDefinition.create({
-      data: {
-        organizationId: org.id,
-        name: 'Target Release',
-        type: 'text',
-        isRequired: false,
-      },
-    });
-    const cfCustomerImpact = await prisma.customFieldDefinition.create({
-      data: {
-        organizationId: org.id,
-        name: 'Customer Impact',
-        type: 'select',
-        isRequired: false,
-        options: {
-          create: [
-            { value: 'None', color: '#6b7280' },
-            { value: 'Low', color: '#10b981' },
-            { value: 'Medium', color: '#f59e0b' },
-            { value: 'High', color: '#ef4444' },
-          ],
-        },
-      },
-    });
-
-    // Projects
-    const members = Object.values(orgMembers[o.slug]!);
-    const adminMember = members[0]!;
-    const devMembers = members.filter(m => m.role === 'employee' || m.role === 'team_lead');
-
-    for (let pi = 0; pi < projectsData[o.slug]!.length; pi++) {
-      const p = projectsData[o.slug]![pi];
-      const project = await prisma.project.create({
-        data: {
-          organizationId: org.id,
-          name: p.name,
-          key: p.key,
-          description: p.description,
-          status: 'active',
-          ownerId: adminMember.id,
-        },
-      });
-      createdProjects[o.slug].push(project);
-
-      // Add project members
-      for (const member of members) {
-        await prisma.projectMember.create({
-          data: {
-            organizationId: org.id,
-            projectId: project.id,
-            memberId: member.id,
-            role: member.role === 'owner' || member.role === 'admin' ? 'admin' :
-                  member.role === 'manager' || member.role === 'team_lead' ? 'manager' :
-                  member.role === 'viewer' ? 'viewer' : 'member',
-          },
-        });
-      }
-
-      // Add project teams
-      const teams = await prisma.team.findMany({ where: { organizationId: org.id } });
-      for (const team of teams.slice(0, 3)) {
-        await prisma.projectTeam.create({
-          data: {
-            organizationId: org.id,
-            projectId: project.id,
-            teamId: team.id,
-          },
-        });
-      }
-
-      // Milestones
-      const ms1 = await prisma.milestone.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          name: 'Alpha Release',
-          description: 'Internal alpha release',
-          dueDate: new Date('2026-06-30'),
-        },
-      });
-      const ms2 = await prisma.milestone.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          name: 'Beta Release',
-          description: 'Public beta release',
-          dueDate: new Date('2026-09-30'),
-        },
-      });
-      const ms3 = await prisma.milestone.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          name: 'v1.0 Release',
-          description: 'Initial public release version',
-          dueDate: new Date('2026-12-31'),
-        },
-      });
-      milestones[o.slug].push(ms1, ms2, ms3);
-
-      // Link custom fields to project
-      await prisma.customFieldProject.create({ data: { organizationId: org.id, projectId: project.id, definitionId: cfStoryPoints.id } });
-      await prisma.customFieldProject.create({ data: { organizationId: org.id, projectId: project.id, definitionId: cfSeverity.id } });
-      await prisma.customFieldProject.create({ data: { organizationId: org.id, projectId: project.id, definitionId: cfRelease.id } });
-      await prisma.customFieldProject.create({ data: { organizationId: org.id, projectId: project.id, definitionId: cfCustomerImpact.id } });
-
-      // Create many issues with hierarchy
-      let issueNumber = 1;
-
-      // Epic 1: Foundation
-      const epic1 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Epic'].id,
-          statusId: issueStatuses[o.slug]!['In Progress'].id,
-          number: issueNumber++,
-          title: `${p.name} Foundation & Architecture`,
-          description: 'Establish core architecture, CI/CD, and foundational database schemas.',
-          priority: 'urgent',
-          reporterId: adminMember.id,
-          assigneeId: adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.customFieldValue.create({
-        data: { organizationId: org.id, issueId: epic1.id, definitionId: cfStoryPoints.id, numberValue: 21 },
-      });
-      await prisma.customFieldValue.create({
-        data: { organizationId: org.id, issueId: epic1.id, definitionId: cfSeverity.id, textValue: 'Critical' },
-      });
-      await prisma.customFieldValue.create({
-        data: { organizationId: org.id, issueId: epic1.id, definitionId: cfRelease.id, textValue: 'v1.0' },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic1.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic1.id, labelId: labels[o.slug]!['devops'].id } });
-
-      // Story 1.1: Auth Service
-      const story11 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Story'].id,
-          statusId: issueStatuses[o.slug]!['In Progress'].id,
-          number: issueNumber++,
-          parentId: epic1.id,
-          title: 'Implement User Authentication Service',
-          description: 'Secure authentication endpoints with Argon2 hashing and JWT/session cookies.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[0]?.id || adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.customFieldValue.create({ data: { organizationId: org.id, issueId: story11.id, definitionId: cfStoryPoints.id, numberValue: 8 } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story11.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story11.id, labelId: labels[o.slug]!['security'].id } });
-
-      // Task 1.1.1
-      const task111 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['Done'].id,
-          number: issueNumber++,
-          parentId: story11.id,
-          title: 'Design Auth Database Schema',
-          description: 'Create tables for users, sessions, email verification, password reset.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[0]?.id || adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: task111.id, labelId: labels[o.slug]!['database'].id } });
-
-      // Task 1.1.2
-      const task112 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['In Progress'].id,
-          number: issueNumber++,
-          parentId: story11.id,
-          title: 'Implement Password Hashing with Argon2',
-          description: 'Use @node-rs/argon2 with production and test configurations.',
-          priority: 'urgent',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[0]?.id || adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: task112.id, labelId: labels[o.slug]!['security'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: task112.id, labelId: labels[o.slug]!['backend'].id } });
-
-      // Task 1.1.3
-      const task113 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['Todo'].id,
-          number: issueNumber++,
-          parentId: story11.id,
-          title: 'Implement JWT Token Generation & Validation',
-          description: 'Access tokens (15min) and refresh tokens (30 days) with rotation.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[1]?.id || adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: task113.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: task113.id, labelId: labels[o.slug]!['security'].id } });
-
-      // Subtask
-      const subtask1131 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Subtask'].id,
-          statusId: issueStatuses[o.slug]!['Todo'].id,
-          number: issueNumber++,
-          parentId: task113.id,
-          title: 'Add Token Revocation on Logout',
-          description: 'Maintain revocation list for immediate logout across devices.',
-          priority: 'medium',
-          reporterId: devMembers[1]?.id || adminMember.id,
-          assigneeId: devMembers[1]?.id || adminMember.id,
-        },
-      });
-
-      // Story 1.2: Organization Management
-      const story12 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Story'].id,
-          statusId: issueStatuses[o.slug]!['In Review'].id,
-          number: issueNumber++,
-          parentId: epic1.id,
-          title: 'Organization CRUD & Member Management',
-          description: 'Create, read, update, delete organizations and manage member roles.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[1]?.id || adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.customFieldValue.create({ data: { organizationId: org.id, issueId: story12.id, definitionId: cfStoryPoints.id, numberValue: 13 } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story12.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story12.id, labelId: labels[o.slug]!['api'].id } });
-
-      // Task 1.2.1
-      const task121 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['Done'].id,
-          number: issueNumber++,
-          parentId: story12.id,
-          title: 'Organization API Endpoints',
-          description: 'REST endpoints for org CRUD operations.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[1]?.id || adminMember.id,
-        },
-      });
-
-      // Task 1.2.2
-      const task122 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['Testing'].id,
-          number: issueNumber++,
-          parentId: story12.id,
-          title: 'Member Invitation & Role Management',
-          description: 'Invite members via email, assign roles, handle acceptance flow.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[2]?.id || adminMember.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: task122.id, labelId: labels[o.slug]!['backend'].id } });
-
-      // Bug 1.1: Fix race condition
-      const bug11 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Bug'].id,
-          statusId: issueStatuses[o.slug]!['In Progress'].id,
-          number: issueNumber++,
-          parentId: epic1.id,
-          title: 'Race Condition in Session Creation',
-          description: 'Concurrent login requests can create duplicate sessions.',
-          priority: 'urgent',
-          reporterId: devMembers[0]?.id || adminMember.id,
-          assigneeId: devMembers[0]?.id || adminMember.id,
-          milestoneId: ms1.id,
-        },
-      });
-      await prisma.customFieldValue.create({ data: { organizationId: org.id, issueId: bug11.id, definitionId: cfSeverity.id, textValue: 'Critical' } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: bug11.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: bug11.id, labelId: labels[o.slug]!['security'].id } });
-
-      // Epic 2: Frontend
-      const epic2 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Epic'].id,
-          statusId: issueStatuses[o.slug]!['Ready'].id,
-          number: issueNumber++,
-          title: `${p.name} Frontend Application`,
-          description: 'Build the React frontend with design system components.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[3]?.id || adminMember.id,
-          milestoneId: ms2.id,
-        },
-      });
-      await prisma.customFieldValue.create({ data: { organizationId: org.id, issueId: epic2.id, definitionId: cfStoryPoints.id, numberValue: 34 } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic2.id, labelId: labels[o.slug]!['frontend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic2.id, labelId: labels[o.slug]!['ui/ux'].id } });
-
-      // Story 2.1: Design System
-      const story21 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Story'].id,
-          statusId: issueStatuses[o.slug]!['In Progress'].id,
-          number: issueNumber++,
-          parentId: epic2.id,
-          title: 'Build Core Design System Components',
-          description: 'Button, Input, Select, Modal, Table, Tooltip, Dropdown components.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[3]?.id || adminMember.id,
-          milestoneId: ms2.id,
-        },
-      });
-      await prisma.customFieldValue.create({ data: { organizationId: org.id, issueId: story21.id, definitionId: cfStoryPoints.id, numberValue: 21 } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story21.id, labelId: labels[o.slug]!['frontend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story21.id, labelId: labels[o.slug]!['ui/ux'].id } });
-
-      // Task 2.1.1
-      await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['Done'].id,
-          number: issueNumber++,
-          parentId: story21.id,
-          title: 'Setup Storybook & Component Library',
-          description: 'Configure Storybook with Vite, add docs and controls.',
-          priority: 'medium',
-          reporterId: devMembers[3]?.id || adminMember.id,
-          assigneeId: devMembers[3]?.id || adminMember.id,
-        },
-      });
-
-      // Task 2.1.2
-      await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Task'].id,
-          statusId: issueStatuses[o.slug]!['In Progress'].id,
-          number: issueNumber++,
-          parentId: story21.id,
-          title: 'Implement Button Variants & States',
-          description: 'Primary, secondary, ghost, danger, loading, disabled states.',
-          priority: 'high',
-          reporterId: devMembers[3]?.id || adminMember.id,
-          assigneeId: devMembers[3]?.id || adminMember.id,
-        },
-      });
-
-      // Story 2.2: Auth Pages
-      const story22 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Story'].id,
-          statusId: issueStatuses[o.slug]!['Ready'].id,
-          number: issueNumber++,
-          parentId: epic2.id,
-          title: 'Build Authentication Pages',
-          description: 'Login, Register, Forgot Password, Reset Password, Email Verification pages.',
-          priority: 'high',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[4]?.id || adminMember.id,
-          milestoneId: ms2.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story22.id, labelId: labels[o.slug]!['frontend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: story22.id, labelId: labels[o.slug]!['security'].id } });
-
-      // Epic 3: API Gateway
-      const epic3 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Epic'].id,
-          statusId: issueStatuses[o.slug]!['Backlog'].id,
-          number: issueNumber++,
-          title: `${p.name} API Gateway & Rate Limiting`,
-          description: 'Implement Kong/Express gateway with rate limiting, auth validation, request routing.',
-          priority: 'medium',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[1]?.id || adminMember.id,
-          milestoneId: ms3.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic3.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic3.id, labelId: labels[o.slug]!['devops'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic3.id, labelId: labels[o.slug]!['api'].id } });
-
-      // Spike: Research
-      const spike1 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Spike'].id,
-          statusId: issueStatuses[o.slug]!['Done'].id,
-          number: issueNumber++,
-          title: 'Research: GraphQL vs REST for Public API',
-          description: 'Evaluate tradeoffs for partner API: GraphQL federation vs REST with OpenAPI.',
-          priority: 'medium',
-          reporterId: adminMember.id,
-          assigneeId: devMembers[2]?.id || adminMember.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: spike1.id, labelId: labels[o.slug]!['api'].id } });
-
-      // Chore: Dependency updates
-      const chore1 = await prisma.issue.create({
-        data: {
-          organizationId: org.id,
-          projectId: project.id,
-          typeId: issueTypes[o.slug]!['Chore'].id,
-          statusId: issueStatuses[o.slug]!['Done'].id,
-          number: issueNumber++,
-          title: 'Update Dependencies & Fix Vulnerabilities',
-          description: 'Run npm audit, update all packages, fix breaking changes.',
-          priority: 'low',
-          reporterId: devMembers[0]?.id || adminMember.id,
-          assigneeId: devMembers[0]?.id || adminMember.id,
-        },
-      });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: chore1.id, labelId: labels[o.slug]!['devops'].id } });
-
-      // Add comments on some issues
-      const comment1 = await prisma.comment.create({
-        data: {
-          organizationId: org.id,
-          issueId: story11.id,
-          authorId: adminMember.id,
-          body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Please make sure edge cases like invalid password hashes and expired tokens are thoroughly tested.' }] }] },
-          bodyText: 'Please make sure edge cases like invalid password hashes and expired tokens are thoroughly tested.',
-        },
-      });
-
-      await prisma.reaction.create({
-        data: {
-          organizationId: org.id,
-          issueId: story11.id,
-          commentId: comment1.id,
-          targetId: comment1.id,
-          memberId: devMembers[0]?.id || adminMember.id,
-          emoji: '👍',
-        },
-      });
-
-      const comment2 = await prisma.comment.create({
-        data: {
-          organizationId: org.id,
-          issueId: task112.id,
-          authorId: devMembers[0]?.id || adminMember.id,
-          body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Using memoryCost: 19456 (19 MiB), timeCost: 2, parallelism: 1 for production. Test config is much faster.' }] }] },
-          bodyText: 'Using memoryCost: 19456 (19 MiB), timeCost: 2, parallelism: 1 for production. Test config is much faster.',
-        },
-      });
-
-      await prisma.reaction.create({
-        data: {
-          organizationId: org.id,
-          issueId: task112.id,
-          commentId: comment2.id,
-          targetId: comment2.id,
-          memberId: adminMember.id,
-          emoji: '✅',
-        },
-      });
-
-      await prisma.reaction.create({
-        data: {
-          organizationId: org.id,
-          issueId: task112.id,
-          commentId: comment2.id,
-          targetId: comment2.id,
-          memberId: devMembers[1]?.id || adminMember.id,
-          emoji: '🔒',
-        },
-      });
-
-      // Add issue labels to epic
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic1.id, labelId: labels[o.slug]!['backend'].id } });
-      await prisma.issueLabel.create({ data: { organizationId: org.id, issueId: epic1.id, labelId: labels[o.slug]!['devops'].id } });
-
-      // Add custom field values to more issues
-      await prisma.customFieldValue.create({
-        data: { organizationId: org.id, issueId: story21.id, definitionId: cfStoryPoints.id, numberValue: 21 },
-      });
-      await prisma.customFieldValue.create({
-        data: { organizationId: org.id, issueId: story22.id, definitionId: cfStoryPoints.id, numberValue: 13 },
-      });
-
-      // Notifications
-      await prisma.notification.create({
-        data: {
-          organizationId: org.id,
-          memberId: devMembers[0]?.id || adminMember.id,
-          actorId: adminMember.id,
-          kind: 'issue_assigned',
-          issueId: story11.id,
-          projectId: project.id,
-          data: { title: story11.title },
-          dedupeKey: `issue_assigned:${story11.id}:${devMembers[0]?.id || adminMember.id}`,
-          inApp: true,
-          byEmail: false,
-        },
-      });
-
-      await prisma.notification.create({
-        data: {
-          organizationId: org.id,
-          memberId: devMembers[1]?.id || adminMember.id,
-          actorId: adminMember.id,
-          kind: 'issue_assigned',
-          issueId: task113.id,
-          projectId: project.id,
-          data: { title: task113.title },
-          dedupeKey: `issue_assigned:${task113.id}:${devMembers[1]?.id || adminMember.id}`,
-          inApp: true,
-          byEmail: false,
-        },
-      });
-
-      await prisma.notification.create({
-        data: {
-          organizationId: org.id,
-          memberId: adminMember.id,
-          actorId: devMembers[0]?.id || adminMember.id,
-          kind: 'comment_created',
-          issueId: task112.id,
-          projectId: project.id,
-          commentId: comment2.id,
-          data: { title: task112.title, commentPreview: 'Using memoryCost: 19456...' },
-          dedupeKey: `comment:${comment2.id}:${adminMember.id}`,
-          inApp: true,
-          byEmail: false,
-        },
-      });
-
-      await prisma.notification.create({
-        data: {
-          organizationId: org.id,
-          memberId: adminMember.id,
-          actorId: devMembers[0]?.id || adminMember.id,
-          kind: 'issue_status_changed',
-          issueId: story11.id,
-          projectId: project.id,
-          data: { title: story11.title, from: 'Ready', to: 'In Progress' },
-          dedupeKey: `status:${story11.id}:in_progress:${adminMember.id}`,
-          inApp: true,
-          byEmail: true,
-        },
-      });
-
-      // Issue relationships
-      await prisma.issueRelationship.create({
-        data: {
-          organizationId: org.id,
-          sourceIssueId: story11.id,
-          targetIssueId: story12.id,
-          type: 'relates_to',
-        },
-      });
-
-      // Issue subscriptions
-      for (const member of devMembers.slice(0, 3)) {
-        await prisma.issueSubscription.create({
-          data: {
-            organizationId: org.id,
-            issueId: epic1.id,
-            memberId: member.id,
-          },
-        });
-      }
-
-      // Attachments (mock)
-      await prisma.attachment.create({
-        data: {
-          organizationId: org.id,
-          issueId: story11.id,
-          uploadedById: adminMember.id,
-          filename: 'auth-design-doc.pdf',
-          mimeType: 'application/pdf',
-          size: 245760,
-          url: 'https://storage.example.com/attachments/auth-design-doc.pdf',
-        },
-      });
-
-      await prisma.attachment.create({
-        data: {
-          organizationId: org.id,
-          issueId: task111.id,
-          uploadedById: devMembers[0]?.id || adminMember.id,
-          filename: 'schema-diagram.png',
-          mimeType: 'image/png',
-          size: 102400,
-          url: 'https://storage.example.com/attachments/schema-diagram.png',
-        },
-      });
-
-      // Work logs
-      await prisma.workLog.create({
-        data: {
-          organizationId: org.id,
-          issueId: task111.id,
-          memberId: devMembers[0]?.id || adminMember.id,
-          startedAt: new Date('2026-01-15T09:00:00Z'),
-          endedAt: new Date('2026-01-15T12:00:00Z'),
-          durationMinutes: 180,
-          description: 'Designed user, session, email_verification, password_reset tables',
-        },
-      });
-
-      await prisma.workLog.create({
-        data: {
-          organizationId: org.id,
-          issueId: task112.id,
-          memberId: devMembers[0]?.id || adminMember.id,
-          startedAt: new Date('2026-01-16T09:00:00Z'),
-          endedAt: new Date('2026-01-16T13:00:00Z'),
-          durationMinutes: 240,
-          description: 'Implemented Argon2 hashing with test/production configs',
-        },
-      });
-
-      await prisma.workLog.create({
-        data: {
-          organizationId: org.id,
-          issueId: task113.id,
-          memberId: devMembers[1]?.id || adminMember.id,
-          startedAt: new Date('2026-01-17T10:00:00Z'),
-          endedAt: new Date('2026-01-17T14:00:00Z'),
-          durationMinutes: 240,
-          description: 'JWT access/refresh token implementation with rotation',
-        },
-      });
-
-      // Timers
-      await prisma.timer.create({
-        data: {
-          organizationId: org.id,
-          issueId: story21.id,
-          memberId: devMembers[3]?.id || adminMember.id,
-          startedAt: new Date('2026-01-20T09:00:00Z'),
-          isRunning: false,
-        },
-      });
-
-      // Daily updates
-      const dailyUpdate = await prisma.dailyUpdate.create({
-        data: {
-          organizationId: org.id,
-          memberId: devMembers[0]?.id || adminMember.id,
-          date: new Date('2026-01-15'),
-          yesterday: 'Designed auth database schema, created migration files',
-          today: 'Implementing Argon2 password hashing',
-          blockers: 'Waiting for security review on password policy',
-        },
-      });
-      await prisma.dailyUpdateIssue.create({
-        data: {
-          organizationId: org.id,
-          dailyUpdateId: dailyUpdate.id,
-          issueId: task111.id,
-        },
-      });
-      await prisma.dailyUpdateIssue.create({
-        data: {
-          organizationId: org.id,
-          dailyUpdateId: dailyUpdate.id,
-          issueId: task112.id,
-        },
-      });
-
-      // Reviews
-      await prisma.review.create({
-        data: {
-          organizationId: org.id,
-          issueId: task111.id,
-          reviewerId: devMembers[1]?.id || adminMember.id,
-          status: 'approved',
-          comment: 'Schema looks good. Added indexes for email lookups.',
-        },
-      });
-
-      await prisma.review.create({
-        data: {
-          organizationId: org.id,
-          issueId: task112.id,
-          reviewerId: adminMember.id,
-          status: 'changes_requested',
-          comment: 'Need to add timing attack protection for token comparison',
-        },
-      });
-
-      // Blockers
-      await prisma.blocker.create({
-        data: {
-          organizationId: org.id,
-          issueId: story22.id,
-          blockedById: story21.id,
-          reason: 'Auth pages depend on design system Button and Input components',
-        },
-      });
-
-      // Activity logs
-      await prisma.activityLog.create({
-        data: {
-          organizationId: org.id,
-          actorId: adminMember.id,
-          action: 'issue_created',
-          entityType: 'Issue',
-          entityId: epic1.id,
-          metadata: { title: epic1.title, projectId: project.id },
-        },
-      });
-
-      await prisma.activityLog.create({
-        data: {
-          organizationId: org.id,
-          actorId: devMembers[0]?.id || adminMember.id,
-          action: 'issue_status_changed',
-          entityType: 'Issue',
-          entityId: task111.id,
-          metadata: { title: task111.title, from: 'In Progress', to: 'Done' },
-        },
-      });
-
-      // Invitations
-      await prisma.invitation.create({
-        data: {
-          organizationId: org.id,
-          email: `new-hire-${pi}@${o.slug}.com`,
-          role: 'employee',
-          invitedById: adminMember.id,
-          token: `invite-token-${o.slug}-${pi}-${Date.now()}`,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        },
-      });
-
-      await prisma.invitation.create({
-        data: {
-          organizationId: org.id,
-          email: `contractor-${pi}@${o.slug}.com`,
-          role: 'employee',
-          invitedById: adminMember.id,
-          token: `invite-token-${o.slug}-contractor-${pi}-${Date.now()}`,
-          expiresAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
-        },
-      });
-
-      // 2FA for some members
-      for (const member of members.slice(0, 3)) {
-        await prisma.twoFactorSecret.create({
-          data: {
-            organizationId: org.id,
-            memberId: member.id,
-            secret: 'JBSWY3DPEHPK3PXP', // base32 encoded
-            isEnabled: true,
-            backupCodes: ['12345678', '87654321', '11223344', '44332211', '55667788', '88776655', '99001122', '22110099', '33445566', '66554433'],
-          },
-        });
-
-        for (let i = 0; i < 3; i++) {
-          await prisma.recoveryCode.create({
-            data: {
-              organizationId: org.id,
-              memberId: member.id,
-              code: `${100000 + i * 11111}`,
-              used: i === 0,
-            },
-          });
-        }
-      }
-    }
+    severityOptions.set(label, row.id);
   }
 
-  console.log('🌿 Creating platform staff & holiday calendars...');
-  // Platform admin staff
-  const platformAdminUser = users['platform@workzen.io']!;
-  await prisma.platformStaff.create({
+  // Projects and issues
+  const projectIds: string[] = [];
+  let firstIssue: { id: string; projectId: string } | undefined;
+
+  for (const [projectIndex, [key, name, description]] of org.projects.entries()) {
+    const project = await prisma.project.create({
+      data: {
+        organizationId, key, name, description,
+        status: 'active',
+        priority: projectIndex === 0 ? 'high' : 'medium',
+        visibility: key === 'VLT' ? 'private' : 'public',
+        ownerId: owner.id,
+        managerId: manager.id,
+        startDate: day(-90),
+        targetDate: day(120),
+        issueCounter: ISSUES.length, // otherwise the app would hand out number 1 again
+      },
+    });
+    projectIds.push(project.id);
+
+    await prisma.projectMember.createMany({
+      data: members.map((m) => ({ organizationId, projectId: project.id, memberId: m.id })),
+    });
+    await prisma.projectTeam.createMany({
+      data: ['Platform Team', 'Frontend Team', 'Backend Team'].map((t) => ({
+        organizationId, projectId: project.id, teamId: must(teams.get(t), t),
+      })),
+    });
+    await prisma.customFieldProject.create({
+      data: { organizationId, projectId: project.id, fieldId: severity.id },
+    });
+
+    const milestoneIds: string[] = [];
+    for (const [milestoneName, offset] of [['Alpha', -15], ['Beta', 45], ['v1.0', 120]] as const) {
+      const row = await prisma.milestone.create({
+        data: { organizationId, projectId: project.id, name: milestoneName, dueDate: day(offset) },
+      });
+      milestoneIds.push(row.id); // milestones are listed on the project; issues have no milestone column
+    }
+
+    const issues = new Map<string, { id: string; title: string; assigneeId: string | null }>();
+    const issue = (local: string) => must(issues.get(local), `issue ${local}`);
+
+    for (const [index, spec] of ISSUES.entries()) {
+      const assignee = spec.dev === undefined ? null : dev(spec.dev);
+      const path = must(PATHS[spec.status], `path ${spec.status}`);
+      const created = await prisma.issue.create({
+        data: {
+          organizationId,
+          projectId: project.id,
+          number: index + 1,
+          typeId: typeId(spec.type),
+          statusId: statusId(spec.status),
+          parentId: spec.parent ? issue(spec.parent).id : null,
+          title: spec.title,
+          description: `${spec.title} for ${name}.`,
+          priority: spec.priority,
+          assigneeId: assignee?.id ?? null,
+          reviewerId: spec.status === 'In Review' ? manager.id : null,
+          reporterId: manager.id,
+          startDate: path.includes('In Progress') ? day(-14) : null,
+          dueDate: spec.due === undefined ? null : day(spec.due),
+          estimateHours: spec.hours ?? null,
+          createdAt: at(-20, 9),
+        },
+      });
+      issues.set(spec.id, { id: created.id, title: spec.title, assigneeId: assignee?.id ?? null });
+
+      // One history row per step, oldest first. The first has no "from".
+      await prisma.issueStatusHistory.createMany({
+        data: path.map((step, i) => ({
+          organizationId,
+          issueId: created.id,
+          fromStatusId: i === 0 ? null : statusId(must(path[i - 1], 'previous status')),
+          toStatusId: statusId(step),
+          actorId: i === 0 ? manager.userId : (assignee ?? manager).userId,
+          createdAt: at(-20 + i * 3, 10),
+        })),
+      });
+      await prisma.issueLabel.createMany({
+        data: spec.labels.map((l) => ({ organizationId, issueId: created.id, labelId: labelId(l) })),
+      });
+      if (spec.points !== undefined) {
+        await prisma.customFieldValue.create({
+          data: { organizationId, issueId: created.id, fieldId: points.id, numberValue: spec.points },
+        });
+      }
+      if (spec.severity) {
+        const value = await prisma.customFieldValue.create({
+          data: { organizationId, issueId: created.id, fieldId: severity.id },
+        });
+        await prisma.customFieldValueOption.create({
+          data: { organizationId, valueId: value.id, optionId: must(severityOptions.get(spec.severity), 'severity') },
+        });
+      }
+      await prisma.activityLog.create({
+        data: {
+          organizationId,
+          actorId: manager.userId,
+          action: 'issue.created',
+          resourceType: 'issue',
+          resourceId: created.id,
+          metadata: { key: `${key}-${index + 1}`, title: spec.title, project: name },
+          createdAt: at(-20, 9),
+        },
+      });
+
+      // Reviews: Done and Testing were approved; In Review is waiting.
+      if (spec.status === 'In Review') {
+        await prisma.review.create({
+          data: { organizationId, issueId: created.id, decision: 'requested', requestedById: (assignee ?? manager).userId, reviewerId: manager.id, createdAt: at(-14, 11) },
+        });
+      }
+      if (spec.status === 'Done' || spec.status === 'Testing') {
+        await prisma.review.create({
+          data: { organizationId, issueId: created.id, decision: 'approved', decidedById: manager.userId, comment: 'Looks good.', createdAt: at(-11, 10) },
+        });
+      }
+    }
+
+    firstIssue ??= { id: issue('auth').id, projectId: project.id };
+
+    // Links and blockers
+    const [sourceId, targetId] = [issue('auth').id, issue('invite').id].sort();
+    await prisma.issueRelationship.create({
+      data: { organizationId, sourceId: must(sourceId, 'source'), targetId: must(targetId, 'target'), type: 'relates' },
+    });
+    await prisma.issueRelationship.create({
+      data: { organizationId, sourceId: issue('design').id, targetId: issue('pages').id, type: 'blocks' },
+    });
+    await prisma.blocker.create({
+      data: {
+        organizationId,
+        issueId: issue('pages').id,
+        blockingIssueId: issue('design').id,
+        reason: 'Needs the Button and Input components first.',
+        raisedById: dev(2).id,
+        raisedAt: at(-3, 9),
+      },
+    });
+
+    // Comments, mentions, reactions, followers
+    const comment = await prisma.comment.create({
+      data: {
+        organizationId,
+        issueId: issue('auth').id,
+        authorId: manager.id,
+        body: doc('Please test invalid hashes and expired sessions.'),
+        bodyText: 'Please test invalid hashes and expired sessions.',
+      },
+    });
+    const reply = await prisma.comment.create({
+      data: {
+        organizationId,
+        issueId: issue('auth').id,
+        parentId: comment.id,
+        authorId: dev(0).id,
+        body: doc('Agreed, adding those cases now.'),
+        bodyText: 'Agreed, adding those cases now.',
+      },
+    });
+    await prisma.mention.create({
+      data: { organizationId, issueId: issue('auth').id, commentId: comment.id, mentionedMemberId: dev(0).id },
+    });
+    await prisma.reaction.create({
+      data: { organizationId, issueId: issue('auth').id, commentId: reply.id, targetId: reply.id, memberId: manager.id, emoji: '👍' },
+    });
+    await prisma.issueSubscription.createMany({
+      data: [
+        { organizationId, issueId: issue('auth').id, memberId: manager.id, reason: 'commenter' },
+        { organizationId, issueId: issue('auth').id, memberId: dev(0).id, reason: 'mentioned' },
+        ...viewers.map((v) => ({ organizationId, issueId: issue('auth').id, memberId: v.id, reason: 'manual' as const })),
+      ],
+    });
+
+    // Attachment row only: no file is uploaded to object storage.
+    await prisma.attachment.create({
+      data: {
+        organizationId,
+        issueId: issue('auth').id,
+        uploadedById: manager.id,
+        filename: 'auth-design.pdf',
+        contentType: 'application/pdf',
+        size: 245_760,
+        storageKey: `orgs/${organizationId}/issues/${issue('auth').id}/${randomUUID()}`,
+      },
+    });
+
+    // Time tracking
+    for (const [local, who, offset, minutes] of [
+      ['schema', 0, -8, 180], ['hashing', 0, -4, 240], ['race', 1, -2, 150], ['design', 3, -1, 300],
+    ] as const) {
+      await prisma.workLog.create({
+        data: {
+          organizationId,
+          issueId: issue(local).id,
+          memberId: dev(who).id,
+          // Each project uses its own day, so nobody logs more than 24 hours in a day.
+          workDate: day(offset - projectIndex * 7),
+          minutes,
+          note: `Worked on ${issue(local).title.toLowerCase()}`,
+          source: 'manual',
+        },
+      });
+    }
+
+    // Notifications
+    for (const local of ['auth', 'race', 'design']) {
+      const target = issue(local);
+      const recipient = must(target.assigneeId, 'assignee');
+      await prisma.notification.create({
+        data: {
+          organizationId,
+          memberId: recipient,
+          actorId: manager.id,
+          kind: NOTIFY.assigned,
+          issueId: target.id,
+          projectId: project.id,
+          dedupeKey: `seed:assigned:${target.id}`,
+        },
+      });
+    }
+    await prisma.notification.create({
+      data: { organizationId, memberId: dev(0).id, actorId: manager.id, kind: NOTIFY.mention, issueId: issue('auth').id, projectId: project.id, dedupeKey: `seed:mention:${comment.id}` },
+    });
+    await prisma.notification.create({
+      data: { organizationId, memberId: manager.id, actorId: dev(0).id, kind: NOTIFY.comment, issueId: issue('auth').id, projectId: project.id, dedupeKey: `seed:comment:${reply.id}` },
+    });
+  }
+
+  const first = must(firstIssue, 'first issue');
+
+  // Once per workspace: a person has one running timer and one daily update per day.
+  await prisma.timer.create({
+    data: { organizationId, memberId: dev(0).id, issueId: first.id, startedAt: new Date(Date.now() - 45 * 60_000) },
+  });
+  for (const offset of [-1, 0]) {
+    const update = await prisma.dailyUpdate.create({
+      data: {
+        organizationId,
+        memberId: dev(0).id,
+        updateDate: day(offset),
+        done: 'Finished the auth schema.',
+        next: 'Password hashing and tests.',
+        blocked: offset === 0 ? 'Waiting for the password policy review.' : null,
+      },
+    });
+    await prisma.dailyUpdateIssue.create({
+      data: { organizationId, dailyUpdateId: update.id, issueId: first.id },
+    });
+  }
+
+  // Holidays and time off
+  const calendar = await prisma.holidayCalendar.create({
+    data: { organizationId, scopeKey: 'org', name: `${org.name} holidays` },
+  });
+  const year = new Date().getUTCFullYear();
+  await prisma.holiday.createMany({
+    data: [year, year + 1].flatMap((y) =>
+      HOLIDAYS.map(([month, date, name]) => ({
+        organizationId, calendarId: calendar.id, name, date: new Date(Date.UTC(y, month - 1, date)),
+      })),
+    ),
+  });
+  const timeOff: [TimeOffType, 'approved' | 'pending' | 'rejected', number, number][] = [
+    ['vacation', 'approved', 10, 14], ['sick', 'approved', -12, -11], ['personal', 'pending', 25, 25],
+  ];
+  for (const [index, [type, status, from, to]] of timeOff.entries()) {
+    const decided = status !== 'pending';
+    await prisma.timeOffEntry.create({
+      data: {
+        organizationId,
+        memberId: dev(index).id,
+        type,
+        status,
+        startDate: day(from),
+        endDate: day(to),
+        approverId: decided ? owner.id : null,
+        decidedAt: decided ? new Date() : null,
+      },
+    });
+  }
+
+  // Invitations (only the token hash is stored)
+  for (const local of ['new-hire', 'contractor']) {
+    await prisma.invitation.create({
+      data: {
+        organizationId,
+        email: `${local}@${org.slug}.com`,
+        role: 'employee',
+        tokenHash: sha256(`seed-invite:${org.slug}:${local}`),
+        invitedById: owner.userId,
+        expiresAt: at(7, 0),
+      },
+    });
+  }
+
+  // Issue templates, recurring rules, project template
+  const sprint = await prisma.issueTemplate.create({
     data: {
-      userId: platformAdminUser.id,
-      role: 'operator',
-      note: 'Primary Platform Administrator',
+      organizationId, name: 'Sprint Planning', titlePattern: 'Sprint planning, week {{week}}',
+      description: doc('Plan the upcoming sprint.'), typeId: typeId('Task'), priority: 'high', createdById: owner.id,
+    },
+  });
+  const bugReport = await prisma.issueTemplate.create({
+    data: {
+      organizationId, name: 'Bug Report', titlePattern: 'Bug: {{project}} {{date}}',
+      description: doc('Steps to reproduce, expected result, actual result, environment.'),
+      typeId: typeId('Bug'), priority: 'medium', createdById: owner.id,
+    },
+  });
+  await prisma.issueTemplateLabel.create({
+    data: { organizationId, templateId: bugReport.id, labelId: labelId('bug') },
+  });
+  await prisma.issueTemplateItem.create({
+    data: { organizationId, templateId: bugReport.id, position: 0, titlePattern: 'Add a regression test', typeId: typeId('Subtask') },
+  });
+
+  const nextMonday = ((8 - new Date().getUTCDay()) % 7) || 7;
+  const now = new Date();
+  const ruleBase = {
+    organizationId,
+    projectId: must(projectIds[0], 'project'),
+    timeZone: 'UTC',
+    startDate: day(0),
+    createdById: owner.id,
+  };
+  await prisma.recurringRule.create({
+    data: { ...ruleBase, templateId: sprint.id, name: 'Weekly sprint planning', kind: 'weekly', weekdays: 1, timeOfDay: '09:00', nextDueAt: at(nextMonday, 9) },
+  });
+  await prisma.recurringRule.create({
+    data: {
+      ...ruleBase, templateId: bugReport.id, name: 'Monthly bug triage', kind: 'monthly_day', dayOfMonth: 1, timeOfDay: '10:00',
+      nextDueAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 10)),
     },
   });
 
-  // Another platform staff
-  await prisma.platformStaff.create({
-    data: {
-      userId: users['owner@acme.com']!.id,
-      role: 'viewer',
-      note: 'Platform Viewer - Acme Owner',
-    },
+  const projectTemplate = await prisma.projectTemplate.create({
+    data: { organizationId, name: 'Standard Web App', description: 'Starting point for web applications', createdById: owner.id },
+  });
+  await prisma.projectTemplateMilestone.createMany({
+    data: [['MVP', 30], ['v1.0 Release', 90]].map(([name, dueOffsetDays], position) => ({
+      organizationId, templateId: projectTemplate.id, name: String(name), dueOffsetDays: Number(dueOffsetDays), position,
+    })),
+  });
+  await prisma.projectTemplateField.create({
+    data: { organizationId, templateId: projectTemplate.id, fieldId: points.id },
+  });
+  await prisma.projectTemplateIssueTemplate.create({
+    data: { organizationId, templateId: projectTemplate.id, issueTemplateId: sprint.id, position: 0 },
   });
 
-  for (const o of orgsData) {
-    const org = orgs[o.slug]!;
+  // History of an export and an import. No files exist, so the export is already expired.
+  await prisma.dataExport.create({
+    data: { organizationId, requestedById: owner.id, status: 'expired', startedAt: at(-10, 9), finishedAt: at(-10, 9), expiresAt: at(-3, 9) },
+  });
+  const job = await prisma.importJob.create({
+    data: {
+      organizationId,
+      projectId: first.projectId,
+      createdById: owner.id,
+      confirmedById: owner.id,
+      status: 'completed',
+      originalFileName: `issues-${org.slug}.csv`,
+      fileSize: 512,
+      delimiter: ',',
+      rowCount: 3,
+      columnHeaders: ['title', 'type'],
+      sampleRows: [['Imported issue', 'Task']],
+      fileProblems: [],
+      processedCount: 3,
+      createdCount: 0,
+      skippedCount: 2,
+      failedCount: 1,
+      finishedAt: at(-6, 12),
+      expiresAt: at(1, 12),
+    },
+  });
+  await prisma.importRow.createMany({
+    data: [2, 3, 4].map((rowNumber) => ({
+      organizationId,
+      jobId: job.id,
+      rowNumber,
+      state: rowNumber === 4 ? 'failed' : 'skipped',
+      errorText: rowNumber === 4 ? 'Invalid issue type' : null,
+      processedAt: at(-6, 12),
+    })),
+  });
 
-    // Holiday calendar
-    const cal = await prisma.holidayCalendar.create({
-      data: {
-        organizationId: org.id,
-        scopeKey: org.id,
-        name: `${org.name} Holiday Calendar 2026`,
-      },
-    });
+  return organizationId;
+}
 
-    // Holidays
-    const holidays = [
-      { name: 'New Year Day', date: new Date('2026-01-01') },
-      { name: 'Martin Luther King Jr. Day', date: new Date('2026-01-19') },
-      { name: 'Presidents Day', date: new Date('2026-02-16') },
-      { name: 'Memorial Day', date: new Date('2026-05-25') },
-      { name: 'Juneteenth', date: new Date('2026-06-19') },
-      { name: 'Independence Day', date: new Date('2026-07-03') },
-      { name: 'Labor Day', date: new Date('2026-09-07') },
-      { name: 'Thanksgiving', date: new Date('2026-11-26') },
-      { name: 'Day After Thanksgiving', date: new Date('2026-11-27') },
-      { name: 'Christmas Day', date: new Date('2026-12-25') },
-    ];
+async function main(): Promise<void> {
+  assertSafeToSeed();
 
-    for (const h of holidays) {
-      await prisma.holiday.create({
-        data: {
-          organizationId: org.id,
-          calendarId: cal.id,
-          name: h.name,
-          date: h.date,
-        },
-      });
-    }
+  console.log('🧹 Cleaning existing data...');
+  await cleanDatabase();
 
-    // Time off entries for various members
-    const members = Object.values(orgMembers[o.slug]!);
-    for (let i = 0; i < Math.min(5, members.length); i++) {
-      const member = members[i]!;
-      await prisma.timeOffEntry.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          type: i % 3 === 0 ? 'vacation' : i % 3 === 1 ? 'sick' : 'personal',
-          startDate: new Date(`2026-${String((i % 12) + 1).padStart(2, '0')}-01`),
-          endDate: new Date(`2026-${String((i % 12) + 1).padStart(2, '0')}-05`),
-          status: i < 3 ? 'approved' : 'pending',
-          reason: i % 3 === 0 ? 'Summer vacation' : i % 3 === 1 ? 'Medical appointment' : 'Personal day',
-        },
-      });
-    }
+  // Cheap Argon2 settings: for seed accounts only.
+  const passwordHash = await hash(PASSWORD, { memoryCost: 8192, timeCost: 1, parallelism: 1 });
 
-    // Data exports
-    await prisma.dataExport.create({
-      data: {
-        organizationId: org.id,
-        requestedById: members[0]!.id,
-        type: 'full',
-        format: 'json',
-        status: 'completed',
-        url: `https://storage.example.com/exports/${org.slug}-full-export.json`,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    });
+  const staffEmail = 'platform@workzen.io';
+  const staff = await prisma.user.create({
+    data: { email: staffEmail, name: 'Platform Admin', passwordHash, emailVerifiedAt: new Date() },
+  });
+  await prisma.platformStaff.create({
+    data: { userId: staff.id, role: 'operator', note: 'Primary platform administrator' },
+  });
 
-    // Import jobs
-    await prisma.importJob.create({
-      data: {
-        organizationId: org.id,
-        createdById: members[0]!.id,
-        type: 'issues',
-        format: 'csv',
-        status: 'completed',
-        filename: `issues-import-${org.slug}.csv`,
-        totalRows: 150,
-        processedRows: 150,
-        successfulRows: 148,
-        failedRows: 2,
-      },
-    });
-
-    // Import rows
-    for (let i = 0; i < 5; i++) {
-      await prisma.importRow.create({
-        data: {
-          organizationId: org.id,
-          importJobId: (await prisma.importJob.findFirst({ where: { organizationId: org.id } }))!.id,
-          rowNumber: i + 1,
-          status: i < 3 ? 'success' : 'failed',
-          error: i >= 3 ? 'Invalid issue type' : null,
-          data: { title: `Imported Issue ${i + 1}`, type: 'Task' },
-        },
-      });
-    }
-
-    // Create issue template for recurring rules
-    const recurringTemplate = await prisma.issueTemplate.create({
-      data: {
-        organizationId: org.id,
-        name: 'Recurring Sprint Planning',
-        scope: 'organization',
-        titlePattern: 'Sprint Planning - Week {{week}}',
-        description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Plan the upcoming sprint' }] }] },
-        typeId: issueTypes[o.slug]!['Task'].id,
-        priority: 'high',
-        createdById: members[0]!.id,
-      },
-    });
-
-    const recurringTemplate2 = await prisma.issueTemplate.create({
-      data: {
-        organizationId: org.id,
-        name: 'Recurring Security Review',
-        scope: 'organization',
-        titlePattern: 'Monthly Security Review - {{month}}',
-        description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Review security patches and vulnerabilities' }] }] },
-        typeId: issueTypes[o.slug]!['Chore'].id,
-        priority: 'medium',
-        createdById: members[0]!.id,
-      },
-    });
-
-    // Recurring rules
-    await prisma.recurringRule.create({
-      data: {
-        organizationId: org.id,
-        projectId: createdProjects[o.slug]![0]!.id,
-        templateId: recurringTemplate.id,
-        name: 'Weekly Sprint Planning',
-        kind: 'weekly',
-        weekdays: 2, // Monday
-        timeOfDay: '09:00',
-        timeZone: 'UTC',
-        startDate: new Date('2026-01-01'),
-        createdById: members[0]!.id,
-        paused: false,
-      },
-    });
-
-    await prisma.recurringRule.create({
-      data: {
-        organizationId: org.id,
-        projectId: createdProjects[o.slug]![0]!.id,
-        templateId: recurringTemplate2.id,
-        name: 'Monthly Security Review',
-        kind: 'monthly_day',
-        dayOfMonth: 1,
-        timeOfDay: '10:00',
-        timeZone: 'UTC',
-        startDate: new Date('2026-01-01'),
-        createdById: members[0]!.id,
-        paused: false,
-      },
-    });
-
-// Project templates
-    const template = await prisma.projectTemplate.create({
-      data: {
-        organizationId: org.id,
-        name: 'Standard Web App',
-        description: 'Template for standard web application projects',
-        createdById: members[0]!.id,
-      },
-    });
-
-    await prisma.projectTemplateMilestone.create({
-      data: {
-        organizationId: org.id,
-        templateId: template.id,
-        name: 'MVP',
-        description: 'Minimum Viable Product',
-        offsetDays: 30,
-      },
-    });
-
-    await prisma.projectTemplateMilestone.create({
-      data: {
-        organizationId: org.id,
-        templateId: template.id,
-        name: 'v1.0 Release',
-        description: 'First stable release',
-        offsetDays: 90,
-      },
-    });
-
-    await prisma.projectTemplateField.create({
-      data: {
-        organizationId: org.id,
-        templateId: template.id,
-        definitionId: (await prisma.customFieldDefinition.findFirst({ where: { organizationId: org.id, name: 'Story Points' } }))!.id,
-      },
-    });
-
-    // Issue templates
-    const issueTemplate = await prisma.issueTemplate.create({
-      data: {
-        organizationId: org.id,
-        name: 'Bug Report',
-        description: 'Standard bug report template',
-        createdById: members[0]!.id,
-      },
-    });
-
-    await prisma.issueTemplateItem.create({
-      data: {
-        organizationId: org.id,
-        templateId: issueTemplate.id,
-        title: 'Bug Report',
-        description: '## Steps to Reproduce\n1. \n2. \n3. \n\n## Expected Behavior\n\n## Actual Behavior\n\n## Environment\n- OS: \n- Browser: \n- Version: ',
-        typeId: issueTypes[o.slug]!['Bug'].id,
-        priority: 'medium',
-        position: 0,
-      },
-    });
-
-    await prisma.issueTemplateLabel.create({
-      data: {
-        organizationId: org.id,
-        templateId: issueTemplate.id,
-        labelId: labels[o.slug]!['bug'].id,
-      },
-    });
-
-    // Notification preferences for members
-    for (const member of members) {
-      await prisma.notificationPreference.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          kind: 'issue_assigned',
-          inApp: true,
-          byEmail: member.role === 'owner' || member.role === 'admin',
-        },
-      });
-      await prisma.notificationPreference.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          kind: 'comment_created',
-          inApp: true,
-          byEmail: false,
-        },
-      });
-      await prisma.notificationPreference.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          kind: 'issue_status_changed',
-          inApp: true,
-          byEmail: member.role !== 'viewer',
-        },
-      });
-      await prisma.notificationPreference.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          kind: 'mention',
-          inApp: true,
-          byEmail: true,
-        },
-      });
-      await prisma.notificationPreference.create({
-        data: {
-          organizationId: org.id,
-          memberId: member.id,
-          kind: 'review_requested',
-          inApp: true,
-          byEmail: true,
-        },
-      });
-    }
-
-    // Platform audit logs
+  for (const org of ORGS) {
+    console.log(`🏢 Seeding ${org.name}...`);
+    const organizationId = await seedOrganization(org, passwordHash);
     await prisma.platformAuditLog.create({
-      data: {
-        actorId: platformAdminUser.id,
-        action: 'organization_created',
-        targetType: 'Organization',
-        targetId: org.id,
-        metadata: { name: org.name, slug: org.slug },
-      },
+      data: { staffUserId: staff.id, staffEmail, action: 'organization.created', organizationId, metadata: { slug: org.slug } },
     });
   }
 
-  console.log('✨ Comprehensive seeding completed successfully!');
+  console.log(`✨ Done. Sign in with owner@acme.com / ${PASSWORD}`);
 }
 
 main()
-  .catch((e) => {
-    console.error('❌ Seeding failed:', e);
-    process.exit(1);
+  .catch((error: unknown) => {
+    console.error('❌ Seeding failed:', error);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

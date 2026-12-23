@@ -65,6 +65,36 @@ pnpm dev          # MySQL, Redis, Mailpit, then API + worker + web
 4. In a private project, confirm a non-member gets "does not exist" for its issues, and that a link to one is hidden for them.
 5. Issues > Manage labels: rename, recolour and delete a label. Filter the list by label and by Hide subtasks.
 
+## Try Phase 6 by hand (Issue upgrades)
+
+### 6A: Epics and hierarchy
+1. Create an issue with type "Epic" (icon `epic`). Verify it cannot have a parent.
+2. Create child issues under the epic: stories and tasks. Add subtasks to a story.
+4. Verify hierarchy depth limit (max 3 levels). Try to create a fourth level — should fail with `HIERARCHY_TOO_DEEP`.
+5. Try to make an epic a child of another issue — should fail with `EPIC_CANNOT_HAVE_PARENT`.
+6. Check that child issues inherit the parent's project. Verify `progress` is calculated on read (total/done/percent of direct children in Done status).
+7. Open project settings and toggle "Allow done with open children" (owner/admin only).
+
+### 6B: Custom fields
+1. As owner/admin: open Custom fields, create fields of each type (text, number, date, single_select, multi_select, checkbox, person, link). Set scope to organization or specific projects.
+2. Create an issue and fill custom fields. Verify required fields are enforced on create and on status transition.
+3. Filter issues by custom field values (text contains, number/date ranges, checkbox true/false, person id/none, select options).
+
+### 6C: Bulk actions
+1. Select multiple issues and apply bulk status change, assignee, priority, labels, due date, move project, or delete (to trash).
+2. Verify each issue is checked against `issues.bulk` scope and individual rules. Check bulk response format with done/refused/failed summary.
+
+### 6D: Clone, move, merge
+1. Clone an issue (with/without children, up to 100). Verify new number, same project, copied fields/labels/custom values.
+2. Move a top-level issue to another project (children move with it). Verify old key aliases work (`GET /issues/OLD-5`).
+3. Merge two issues in same project. Verify target survives, source becomes read-only with `mergedInto`, leaves lists and progress.
+
+### 6E: Trash
+1. Delete an issue — verify it moves to trash (soft delete with `deleted_at`, `deleted_by_id`).
+2. Open Trash view: see deleted roots with `deletedBy`, `childCount`, `daysLeft`.
+3. Restore an issue and its children. Verify `PARENT_IN_TRASH` blocks restore while parent is still trashed.
+4. Verify purge job deletes issues in trash > 30 days (logs `issue.purged`).
+
 ## Tests
 
 - **API** (`apps/api/tests`): run against a real database with the email queue replaced by an in-memory mailbox (`fake-queues.ts`), so tests read tokens out of "sent" emails. Files share one database and run one at a time.
@@ -102,11 +132,68 @@ Long index names: MySQL limits identifiers to 64 characters. Give long indexes a
 
 ## A feature is done when
 
+Per project plan v2, section "Done-when criteria per phase":
+
+### Phases 1-5 (already implemented)
 - [ ] Migration, validation and permission checks exist
 - [ ] API and screens work, including loading, empty and error states
 - [ ] Important actions are logged and notified
 - [ ] Tests pass, including cross-organization access
 - [ ] It is documented, deployed and checked
+
+### Phase 6 (Issue upgrades)
+- [ ] 6A: Hierarchy depth ≤3, epics top-level, progress on read, project setting for allow-done-with-open-children
+- [ ] 6B: All 8 field types, org/project scope, required on create/transition, filter cf=, 50 field/option limits
+- [ ] 6C: Bulk status/assignee/priority/labels/due/move/delete; 200 issues max; per-issue scope check; done/refused/failed summary
+- [ ] 6D: Clone ≤100 with children; move top-level with children, key aliases; merge same project, source read-only
+- [ ] 6E: Soft delete to trash, 30-day TTL, restore with children, purge job daily, PARENT_IN_TRASH blocked
+
+### Phase 7 (Workflow, Kanban, command palette)
+- [ ] 7A: Statuses (ordered, category, icon, color, wip), moves (from→to), review/testing switches; board columns = statuses; move issues with server validation; 409 codes for skipped/blocked/approval/open-children
+- [ ] 7B: Board drag-drop persists moves; list view grouped by status; command palette ⌘K opens, searches issues/commands
+- [ ] 7C: Bulk status from board; transition reason required when configured; history tab on issue
+
+### Phase 8A (Comments, reactions, attachments)
+- [ ] Comments with edit/delete own, moderate (owner/admin/project); reactions emoji picker; attachments upload (50MB, 10/issue), virus scan stub, moderation
+- [ ] Permissions: comments.create/moderate, reactions.create, attachments.upload/moderate
+
+### Phase 8B (Notifications, in-app, email, socket)
+- [ ] Inbox with read/unread, preferences per kind (in-app/email), quiet hours, digest (off/daily/weekly), unsubscribe link
+- [ ] Socket.IO push: notification:new, notification:unread; re-check access on push; web polls unread count
+- [ ] Outbox pattern for notification delivery, worker sends email via Mailpit
+
+### Phase 9 (Accountability & time)
+- [ ] 9A: Reviews request/submit/decide (approve/changes), comment required for changes, work.approve scope, allowSelfApproval project setting
+- [ ] 9B: Blockers raise/resolve with optional blocking issue, summary grouped by project/person
+- [ ] 9C: Work logs log/correct/confirm/flag, timer start/stop/discard, weekly timesheet grid
+- [ ] 9D: Daily updates write own, view team feed; reminders at 16:00 workspace time
+
+### Phase 10 (Holidays, time off, workload)
+- [ ] 10A: Calendars (workspace + per team), holidays CRUD + import (400 max), 800 limit/calendar
+- [ ] 10B: Time off request/decide/cancel, overlap check, scope mine/review/all, approvers: owner/admin/reporting-manager/team-lead
+- [ ] 10C: Workload week/month view with bands (under/balanced/near/over/on_leave/no_capacity), assign-check advisory, partialView for private projects
+
+### Phase 11 (Search)
+- [ ] Global search ⌘K: issues, projects, people, comments; filters (project, status, assignee, label, custom field, date range); ranking (relevance + recency); Meilisearch or PostgreSQL FTS
+
+### Phase 12A (Reports)
+- [ ] Burndown, velocity, cumulative flow, cycle time, lead time; filters project/team/person/date; embeddable charts
+
+### Phase 12B (Import/Export)
+- [ ] 12B-1: CSV export issues (100k rows, filters, streaming, BOM, formula injection protection, rate limited 5/hr)
+- [ ] 12B-2: CSV import upload/map/preview/check/confirm/run/report (5MB, 5k rows, 60 cols; Jira preset; draft 24h TTL; worker job with progress/cancel; signed report link 5min)
+
+### Phase 13A (Security, admin, personal)
+- [ ] 2FA TOTP enroll/confirm/disable, recovery codes (10, shown once), 5-attempt lockout 15min; sessions list/revoke/revoke-others; personal data export JSON (3/day); audit log filters + CSV export (100k) + retention (365-36500 days)
+
+### Phase 13B (Offboarding, 2FA reset)
+- [ ] Offboarding preview + single transaction: reassign issues/reviews, transfer projects, clear timer/time-off/blockers; owner cannot offboard self or owner; admin cannot offboard admin
+- [ ] 2FA reset request/cancel (20h delay), public cancel token (rate limited), admin-only reset, owner cannot be reset
+
+### Phase 14 (Platform, custom roles, webhooks)
+- [ ] Platform admin: org list/view/suspend/reactivate, health/usage/audit, staff 2FA required, 2hr idle timeout
+- [ ] Custom roles: clone from preset, edit permission matrix, assign to members
+- [ ] Webhooks: org-level, events, HMAC signature, retry with backoff, delivery log
 
 ## Troubleshooting
 

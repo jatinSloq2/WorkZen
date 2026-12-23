@@ -64,6 +64,71 @@ components/logo.tsx    LogoMark, Logo
 
 Not built yet because their features do not exist: IssueCard (the board, Phase 6), IssueDetailPanel, ProjectMembers, ProjectNavigation, ChartContainer, FilterDropdown (a labelled `SelectField` does the job for now), TableToolbar. `Sheet` is the base for the issue detail panel.
 
+### Phase 6 components (Issue upgrades)
+- `IssueCard` (board): compact card with key, title, type icon, priority, assignee avatar, labels, progress bar for epics
+- `IssueDetailPanel` (Sheet): full issue view with description, custom fields, hierarchy tree (epic > story > subtask), subtasks, links, comments, activity
+- `HierarchyTree`: collapsible tree view for epic children, drag-drop reorder
+- `CustomFieldInput`: dynamic input per field type (text, number, date, select, multi-select, checkbox, person picker, link)
+- `BulkActionBar`: appears when multiple issues selected; actions for status, assignee, priority, labels, due date, move, delete
+- `CloneDialog`: title, include children checkbox (max 100)
+- `MoveDialog`: project picker, shows new key preview
+- `MergeDialog`: target issue picker, shows what transfers
+- `TrashView`: list of deleted roots with deletedBy, childCount, daysLeft; restore/purge actions
+
+### Phase 7 components (Workflow, Kanban, command palette)
+- `BoardColumn`: column = status, WIP limit indicator, drag-drop zone
+- `BoardIssueCard`: draggable issue card for board
+- `CommandPalette`: ⌘K search for issues, projects, people, commands
+- `WorkflowSettings`: status editor (order, category, icon, color, WIP), moves matrix, review/testing toggles
+
+### Phase 8A components (Comments, reactions, attachments)
+- `CommentThread`: comments with replies (one level), edit/delete own, moderate
+- `ReactionPicker`: emoji picker on comments/issues
+- `AttachmentUpload`: drag-drop zone, progress, file list with moderation
+
+### Phase 8B components (Notifications)
+- `NotificationInbox`: list with read/unread, mark read, read all
+- `NotificationPreferences`: per-kind in-app/email, quiet hours, digest selector
+- `UnreadBadge`: topbar badge with count, polls every minute + on focus
+
+### Phase 9 components (Accountability & time)
+- `ReviewPanel`: request/submit/decide, comment required for changes
+- `BlockerBanner`: on issue, raise/resolve with blocking issue link
+- `WorkLogForm`: log time, timer start/stop, admin correction
+- `TimesheetGrid`: weekly grid per person
+- `DailyUpdateForm`: write own, team feed view
+
+### Phase 10 components (Holidays, time off, workload)
+- `HolidayCalendar`: workspace + team calendars, CRUD + import
+- `TimeOffRequest`: form with overlap check, approver assignment
+- `WorkloadView`: week/month, bands with colors, assign-check advisory
+
+### Phase 11 components (Search)
+- `GlobalSearch`: ⌘K results with filters, ranking
+
+### Phase 12A components (Reports)
+- `ChartContainer`: wrapper for burndown, velocity, cumulative flow, cycle time, lead time
+
+### Phase 12B components (Import/Export)
+- `ImportWizard`: upload → map → preview → check → confirm → run → report
+- `ExportButton`: CSV download with filters
+
+### Phase 13A components (Security, admin)
+- `TwoFactorEnroll`: QR code, recovery codes display
+- `SessionManager`: list, revoke, revoke others
+- `DataExport`: JSON download
+- `AuditLogScreen`: filters, CSV export, retention settings
+
+### Phase 13B components (Offboarding, 2FA reset)
+- `OffboardingPreview`: issues, reviews, blockers, timer, time off, projects, teams, sessions
+- `OffboardingDialog`: reassign issues/reviews, transfer projects, confirm
+- `TwoFactorReset`: request/cancel, public cancel token
+
+### Phase 14 components (Platform, custom roles, webhooks)
+- `PlatformAdminDashboard`: org list, health, usage, audit
+- `CustomRoleEditor`: clone preset, edit matrix, assign
+- `WebhookManager`: org-level events, HMAC, retry, delivery log
+
 Phase 3 screens use the bento grid for people-shaped content: teams are cards (the whole card is one link and one tab stop; "Your team" is a badge plus a tinted border, never colour alone), and a person's page is a bento of role, position, skills, teams and capacity. Lists that need sorting and paging (people, members, departments) stay tables.
 
 ### Building a screen

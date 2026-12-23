@@ -155,6 +155,39 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 - `outbox_events`: transactional outbox for notifications (`type`, `payload`, `processed_at`).
 - `projects.review_required` and `projects.testing_required` (default true).
 
+## Phase 7 workflow
+
+- `workflow_transitions` (organization_id, workflow_id, from_status_id, to_status_id, requires_reason): the allowed moves, unique per (workflow, from, to). Composite keys to `workflows` and `issue_statuses`.
+- `issue_status_history`: append-only; `from_status_id` is null on the first row of an issue; `actor_id` is a user (set null if the user goes); `reason` up to 500 characters. Cascades with the issue; statuses are protected.
+- `reviews`: the review record (`decision` requested, approved or changes_requested; Phase 9 added `reviewer_id`, `requested_by_id`, `self_approved`). Phase 7 reads it, Phase 9 writes it.
+- `outbox_events`: transactional outbox for notifications (`type`, `payload`, `processed_at`).
+- `projects.review_required` and `projects.testing_required` (default true).
+
+## Phase 8A: collaboration tables
+
+- `comments` (one level of replies; the key `(organization_id, issue_id, parent_id)` keeps a reply on its parent's issue; `body` JSON, `body_text` plain copy; soft delete; `copied_from_key` for merges), `comment_edits` (the text each edit replaced), `mentions` (only people who can see the project), `reactions` (unique `(target_id, member_id, emoji)`, where `target_id` is the comment or issue id), `issue_subscriptions` (unique `(issue_id, member_id)`), `attachments` (bytes in private object storage under `storage_key`; a merge copies rows and shares the key). Every table has `organization_id` and composite keys to its issue. An author, uploader or editor link is `SET NULL` when a member is removed; mentions, reactions and subscriptions are deleted with the member.
+
+## Phase 8B notifications
+
+Migrations `20270301000000_notifications`, `20270302000000_notification_email`, `20270303000000_notification_digests`.
+
+- `notifications`: one row per person and event. Holds ids, `kind`, `data` (small JSON, no issue or comment text), `in_app`, `by_email`, `read_at`, `dedupe_key`, `digest_run_id`. Unique `(member_id, dedupe_key)` makes a replayed event harmless. Index `(member_id, read_at, created_at)` serves the inbox and the badge. Composite FKs `(organization_id, member_id)`, `(organization_id, issue_id)`; actor and subject links are single-column `ON DELETE SET NULL`.
+- `notification_preferences`: one row per member: per-kind overrides (JSON), quiet hours with time zone, digest choice.
+- `notification_deliveries`: one email per notification. Status `pending`, `sending`, `sent`, `dead`, `skipped`, with `attempts`, `last_error` and `sent_at`.
+- `notification_unsubscribe_tokens`: `token_hash` unique, target (a kind or `digest`), `expires_at`, `used_at`.
+- `notification_digest_runs`: one per (member, frequency, period key), unique. Status like a delivery; an empty period is recorded as `skipped`.
+- The queue is the existing `outbox_events`. There is no second queue table.
+
+## Phase 9: accountability and time
+
+All tables carry `organization_id` and composite keys to their issue; optional person links are single-column `SET NULL`.
+
+- `reviews` (extended): see above. `projects` gained `allow_self_approval` (default false); `review_required` and `testing_required` now default true for new projects only.
+- `blockers`: `issue_id`, optional `blocking_issue_id`, `reason`, raised by/at, resolved by/at and `resolution_note`. Open means `resolved_at IS NULL`; the blocked flag is derived.
+- `work_logs`: `member_id` (SET NULL), `issue_id`, `work_date` (workspace day), `minutes`, `note`, `source` (manual or timer), `needs_review`, `deleted_at`. `work_log_edits`: append-only previous values with `action` (edited, confirmed, deleted) and `correction`.
+- `timers`: only running timers; `UNIQUE(member_id)` allows one per person.
+- `daily_updates`: unique per member and day; `daily_update_issues` links the issues.
+
 ## Phase 10 holidays
 
 - `holiday_calendars`: one workspace calendar (`team_id` NULL, `scope_key = 'org'`) and at most one per team (`scope_key = team id`). `scope_key` exists because MySQL unique indexes allow many NULLs; with it the database itself enforces "one of each". Foreign keys: `(organization_id, team_id) -> teams`, cascade, so a team calendar goes with its team.
@@ -173,6 +206,53 @@ Migration `20261219000000_issue_bulk_move_merge_trash`.
 
 - `employee_capacity.working_days` is a bit mask of ISO weekdays: Monday 1, Tuesday 2, Wednesday 4, Thursday 8, Friday 16, Saturday 32, Sunday 64. The migration `20270203000000_capacity_working_days` adds it with default 31, so every existing row becomes Monday to Friday. The API speaks arrays (`[1,2,3,4,5]`); `workingDaysToMask` and `maskToWorkingDays` in `packages/shared` convert.
 - Available hours spread the weekly hours evenly over the working days. Holidays and leave on a day that is not a working day take nothing off.
+
+## Phase 11: search
+
+No new tables (uses existing tables + Meilisearch or PostgreSQL FTS index). Search reads `issues`, `projects`, `organization_members`, `comments` with filters.
+
+## Phase 12A: reports
+
+No new tables (uses existing tables). Reports read `issues`, `issue_status_history`, `work_logs`, `projects` for burndown, velocity, cumulative flow, cycle time, lead time.
+
+## Phase 12B-1: issue export
+
+No tables, columns or migrations. The export reads `issues` (and their type, status, people, labels, parent and custom field values) in keyset batches ordered by `(created_at, id)`, which the primary key and the existing `organization_id` indexes serve. `issues.exported` entries go into `activity_logs`.
+
+## Phase 12B-2a: CSV import drafts
+
+Migration `20271301000000_import_jobs` adds `import_jobs` (created with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`): `id`, `organization_id`, `project_id`, `created_by_id` (FK organization_members, SET NULL; the tenant is checked in code), `status` (`VARCHAR(24)`, plain string, default `uploaded`; values this phase uses: `uploaded`, `mapped`, `previewed`, `expired`), `revision` (int, starts at 1, rises with every saved mapping), `original_file_name`, `storage_key` (null once purged), `file_size`, `delimiter`, `row_count`, `column_headers`, `sample_rows`, `file_problems` (Json), `mapping`, `options`, `preview_summary`, `preview_problems` (Json, null until used), `previewed_at`, `created_at`, `updated_at`, `expires_at`. Composite FK `(organization_id, project_id)` to `projects` with CASCADE; `UNIQUE(organization_id, id)`; indexes on `(organization_id, project_id, status)`, `(status, expires_at)`, `created_by_id` and `storage_key`. The file itself is in private object storage under `orgs/<organization_id>/imports/<id>`. Nothing in this phase writes to `issues`, `labels`, `organization_members` or the custom-field tables.
+
+## Phase 12B-2b: CSV import run
+
+Migration `20271901000000_import_run`. `import_jobs` gains: `confirmed_at`, `confirmed_revision`, `confirmed_by_id` (FK organization_members, SET NULL; the run acts as this person), `started_at`, `finished_at`, `heartbeat_at`, `claim_token` (which worker owns the job), `cancel_requested_at`, `failure_reason`, `processed_count`, `created_count`, `skipped_count`, `failed_count`, `warned_count`, `report_storage_key`, `report_row_count`, `purged_at`, with indexes on `(status, heartbeat_at)`, `(status, finished_at)` and `confirmed_by_id`. `status` stays a plain string.
+
+New table `import_rows` (`DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`): `id`, `organization_id`, `job_id`, `row_number` (header is 1), `state` (`pending`, `created`, `skipped`, `failed`, `empty`), `issue_id`, `warned`, `warnings` (Json), `error_text`, `walk_remaining` (Json, status ids still to walk to), `processed_at`, `created_at`. `UNIQUE(job_id, row_number)`; composite FK `(organization_id, job_id)` to `import_jobs` with CASCADE. `issue_id` is deliberately not a foreign key, so purging a trashed issue is never blocked. The report is stored at `orgs/<organization_id>/import-reports/<job id>`.
+
+## Phase 13A: security and admin
+
+- `two_factor_secrets`: one row per user (`user_id` unique, `ON DELETE CASCADE`). `secret_encrypted` is AES-256-GCM (`v1.iv.tag.ciphertext`). `confirmed_at` is null while enrolment is pending. `last_used_step` is the newest accepted TOTP step (replay guard). `failed_attempts` and `locked_until` are the per-person lock.
+- `recovery_codes`: `user_id` (cascade), `code_hash` (CHAR 64, HMAC-SHA-256 keyed with the encryption key), `used_at`. Unique `(user_id, code_hash)`. A code is spent by a conditional update on `used_at IS NULL`.
+- `two_factor_challenges`: `user_id` (cascade), `token_hash` (unique SHA-256), `attempts`, `expires_at`, `used_at`. Dead rows for a user are removed when they start a new sign-in.
+- `organizations.audit_retention_days`: nullable integer. Null keeps entries forever.
+
+These three tables belong to a person, not a workspace, so they carry no `organization_id`. Both migrations end every `CREATE TABLE` with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`: `20270501000000_two_factor`, `20270502000000_audit_retention`.
+
+## Phase 13B: two-factor resets
+
+Migration `20270801000000_two_factor_resets` adds `two_factor_resets`: `id`, `user_id` (FK users, CASCADE), `organization_id` (FK organizations, CASCADE; where the request came from), `requested_by_id` (FK organization_members, SET NULL; the tenant match is checked in code), `token_hash` (unique, SHA-256 hex), `effective_at`, `status` (`pending`, `cancelled`, `applied`), `pending_user_id` (unique; equals `user_id` while pending, NULL afterwards, so one pending reset per person), `cancelled_at`, `applied_at`, `created_at`, `updated_at`. Offboarding adds no tables.
+
+## Phase 14: Platform admin tables (migration `20272201000000_platform_admin`)
+
+`schema.prisma` changes:
+
+- `enum PlatformStaffRole { viewer operator }`
+- `model PlatformStaff` (`platform_staff`): `id`, `userId` (unique, relation to `User`, cascade), `role`, `note`, `createdAt`, `disabledAt`.
+- `model PlatformAuditLog` (`platform_audit_log`): `id`, `staffUserId` (nullable, relation to `User`, set null), `staffEmail` (snapshot), `action`, `organizationId` (no foreign key, so entries outlive the organization), `reason`, `metadata` (JSON), `ip`, `createdAt`. Indexes on `createdAt`, `(organizationId, createdAt)` and `staffUserId`.
+- `Organization`: new `suspendedAt`, `suspendedReason`, `suspendedByStaffId` (relation `OrganizationSuspendedBy` to `PlatformStaff`, set null) with indexes on `suspendedAt` and `suspendedByStaffId`.
+- `User`: back-relations `platformStaff` and `platformAuditLogs`.
+
+Both new tables end with `DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`.
 
 ## Deleting
 
