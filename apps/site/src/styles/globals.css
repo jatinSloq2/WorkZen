@@ -6,14 +6,14 @@ body {
   color: var(--foreground);
   font-family: 'Inter Variable', system-ui, sans-serif;
 }
-:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 .wrap { width: min(100% - 2.5rem, 75rem); margin-inline: auto; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1.25rem; border: 2px solid var(--foreground); border-radius: var(--radius-control); font-weight: 700; transition: transform var(--duration-fast), box-shadow var(--duration-fast); }
-.btn-primary { background: var(--primary); color: var(--background); border-color: var(--primary); box-shadow: 4px 4px 0 var(--foreground); }
+.btn-primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); box-shadow: 4px 4px 0 var(--foreground); }
 .btn:hover { transform: translate(-1px, -1px); }
 .btn:active { transform: translate(3px, 3px); box-shadow: none; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 1rem; }

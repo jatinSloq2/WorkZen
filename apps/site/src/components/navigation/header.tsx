@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { menus } from '@/content/nav';
+import { ThemeToggle } from './theme-toggle';
 import { Logo } from '@/components/ui/logo';
 
 export function Header() {
@@ -32,7 +33,7 @@ export function Header() {
   }, []);
 
   const list = (links: [string, string][]) => links.map(([label, href]) => (
-    <li key={href}><Link href={href} onClick={close} className="block rounded px-3 py-2 hover:bg-white/5 hover:text-(--primary)">{label}</Link></li>
+    <li key={href}><Link href={href} onClick={close} className="block rounded px-3 py-2 hover:bg-(--line)/40">{label}</Link></li>
   ));
 
   return (
@@ -54,6 +55,7 @@ export function Header() {
           <Link href="/pricing" className="px-3">Pricing</Link>
         </nav>
         <div className="flex items-center gap-2 text-sm">
+          <ThemeToggle />
           <a href="/login" className="hidden px-3 py-2 sm:block">Sign in</a>
           <a href="/signup" className="btn btn-primary">Get started</a>
           <button type="button" className="min-h-11 px-2 font-bold lg:hidden" aria-expanded={mobile} aria-controls="mobile-menu" onClick={() => setMobile(!mobile)}>

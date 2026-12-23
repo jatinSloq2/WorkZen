@@ -12,22 +12,28 @@ const full = '(min-width: 1024px) and (prefers-reduced-motion: no-preference)';
 export function Hero() {
   const root = useRef<HTMLElement>(null);
   const [three, setThree] = useState(false);
+  const [light, setLight] = useState(false);
+  const [still, setStill] = useState(false);
 
   useEffect(() => {
-    const gl = window.matchMedia(full).matches && !!document.createElement('canvas').getContext('webgl2');
-    setThree(gl);
+    setThree(window.matchMedia('(min-width: 768px)').matches && !!document.createElement('canvas').getContext('webgl2'));
+    setStill(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const read = () => setLight(document.documentElement.dataset.theme === 'light');
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
     gsap.registerPlugin(ScrollTrigger);
     const mm = gsap.matchMedia(root);
     mm.add(full, () => {
       gsap.from('[data-float]', { y: 40, stagger: 0.08, duration: 0.7, ease: 'power3.out' });
       gsap.fromTo('[data-stage]', { rotateX: 12, transformPerspective: 1400 }, { rotateX: 0, ease: 'none', scrollTrigger: { trigger: '[data-stage]', start: 'top 85%', end: 'top 25%', scrub: true } });
     });
-    return () => mm.revert();
+    return () => { mm.revert(); watch.disconnect(); };
   }, []);
 
   return (
     <section ref={root} className="wrap pt-14 lg:pt-20">
-      <div className="grid items-center gap-8 lg:grid-cols-[3fr_2fr]">
+      <div className="grid items-center gap-8 lg:grid-cols-2">
         <div>
           <p className="mb-4 font-semibold text-(--accent)">The workspace for teams that deliver</p>
           <h1 className="text-(length:--text-display) leading-[1.02] font-extrabold tracking-tight text-balance">Great teams don’t just stay busy. They make progress.</h1>
@@ -37,15 +43,14 @@ export function Hero() {
             <a href="#platform" className="btn">Explore the platform</a>
           </div>
         </div>
-        <div className="hidden lg:block">
-          <div className="h-72">
-            {three ? <Scene /> : (
-              <div aria-hidden className="flex h-full items-end justify-around pb-6">
-                {[1, 2, 3, 4].map((n) => <span key={n} className={`size-14 border-2 border-(--line) ${n === 4 ? 'bg-(--primary)' : 'bg-(--surface)'}`} style={{ marginBottom: n * 32 }} />)}
-              </div>
+        <div className="hidden md:block">
+          <div className="h-[26rem]">
+            {three ? <Scene light={light} still={still} /> : (
+              <ol className="grid h-full grid-cols-4 content-center gap-2">
+                {['Plan', 'Assign', 'Execute', 'Review'].map((x) => <li key={x} className="panel text-center font-semibold">{x}</li>)}
+              </ol>
             )}
           </div>
-          <ol className="flex justify-around text-sm font-semibold">{['Plan', 'Assign', 'Execute', 'Review'].map((x) => <li key={x}>{x}</li>)}</ol>
         </div>
       </div>
       <div id="platform" className="scroll-mt-24 pt-16"><div data-stage><Dashboard /></div></div>

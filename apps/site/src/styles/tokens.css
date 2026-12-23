@@ -8,13 +8,27 @@
   /* Marketing only */
   --paper: #f5f6f2;
   --line: #2a2f3d;
+  --primary-text: #b6ff3b;
+  --on-primary: #0b0d12;
+  color-scheme: dark;
   --shadow-neo: 6px 6px 0 var(--line);
   --radius-control: 6px;
   --radius-panel: 14px;
   --space-section: clamp(4rem, 10vw, 9rem);
   --text-body: 1.0625rem;
   --text-title: clamp(1.75rem, 3.5vw, 2.75rem);
-  --text-display: clamp(2.5rem, 7vw, 5.5rem);
+  --text-display: clamp(2.5rem, 5vw, 4.25rem);
   --duration-fast: 150ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+:root[data-theme='light'] {
+  --background: #f5f6f2;
+  --surface: #ffffff;
+  --foreground: #11150f;
+  --primary: #79d900;
+  --primary-text: #356100;
+  --on-primary: #11150f;
+  --accent: #6a46d6;
+  --line: #c9cdc0;
+  color-scheme: light;
 }
