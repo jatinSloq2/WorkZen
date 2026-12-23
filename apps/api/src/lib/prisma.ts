@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+﻿import { PrismaClient } from '@prisma/client';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { env } from '../config/env';
 
@@ -10,7 +10,7 @@ function createAdapter(databaseUrl: string) {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: url.pathname.slice(1),
-    connectionLimit: 10,
+    connectionLimit: 10, connectTimeout: 15000,
     ssl: env.DATABASE_SSL,
     // MySQL 8.4 (our Docker image) logs in with caching_sha2_password, which over a plain
     // connection needs the server's public key. Never allowed in production: use DATABASE_SSL.
