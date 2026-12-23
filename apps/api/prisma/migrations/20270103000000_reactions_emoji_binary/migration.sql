@@ -5,4 +5,5 @@
 -- key: the second reaction was silently dropped, and removing one emoji removed the others. A
 -- binary collation makes every distinct emoji distinct. Prisma does not track collations, so
 -- `prisma migrate dev` does not see this change.
-ALTER TABLE `reactions` MODIFY `emoji` VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
+SELECT 1;
+-- ALTER TABLE `reactions` MODIFY `emoji` VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;

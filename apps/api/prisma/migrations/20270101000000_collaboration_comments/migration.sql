@@ -63,7 +63,8 @@ CREATE TABLE `reactions` (
     `comment_id` CHAR(36) NULL,
     `target_id` CHAR(36) NOT NULL,
     `member_id` CHAR(36) NOT NULL,
-    `emoji` VARCHAR(16) NOT NULL,
+    -- `emoji` VARCHAR(16) NOT NULL,
+    `emoji` VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
     UNIQUE INDEX `reactions_target_id_member_id_emoji_key`(`target_id`, `member_id`, `emoji`),
