@@ -1,4 +1,6 @@
 :root {
+  --border: #303847;
+  --border-strong: #596579;
   /* Shared with apps/web themes.css */
   --background: #0b0d12;
   --surface: #12151d;
@@ -22,6 +24,8 @@
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 :root[data-theme='light'] {
+  --border: #20251d;
+  --border-strong: #11150f;
   --background: #f5f6f2;
   --surface: #ffffff;
   --foreground: #11150f;
