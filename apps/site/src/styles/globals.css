@@ -5,6 +5,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: 'Inter Variable', system-ui, sans-serif;
+  overflow-x: clip;
 }
 :focus-visible { outline: 2px solid var(--primary-text); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
@@ -26,3 +27,22 @@ body {
 @keyframes grow { from { transform: scaleY(0.6); } }
 @keyframes bob { to { transform: translateY(-10px); } }
 @keyframes flip { from { transform: rotateY(-70deg); opacity: 0; } }
+
+.display { font-family: 'Bricolage Grotesque Variable', 'Inter Variable', sans-serif; font-weight: 800; letter-spacing: -0.035em; }
+.hero { position: relative; overflow: hidden; padding-top: clamp(3.5rem, 8vw, 7rem); }
+.mark { color: var(--primary-text); }
+.stage { position: relative; width: min(100% - 2rem, 92rem); margin: 4rem auto 0; overflow: hidden; background: var(--surface); border: 2px solid var(--foreground); border-radius: 20px; box-shadow: 12px 12px 0 var(--primary); }
+.hero-geo i { position: absolute; border-radius: 50%; }
+.hero-geo i:nth-child(1) { width: 110vw; height: 110vw; left: -5vw; top: 24rem; background: repeating-radial-gradient(closest-side, transparent 0 calc(5rem - 1px), var(--line) calc(5rem - 1px) 5rem); }
+.hero-geo i:nth-child(2) { width: 24rem; height: 24rem; left: -15rem; top: 30rem; background: var(--accent); }
+.hero-geo i:nth-child(3) { width: 20rem; height: 20rem; right: -10rem; top: 8rem; border-radius: 100% 0 0 100%; background: var(--primary); }
+@media (max-width: 1100px) { .hero-geo i:nth-child(3) { display: none; } }
+.rise { animation: rise 0.7s var(--ease-out) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.rail { display: none; }
+@media (min-width: 1440px) {
+  .rail { position: fixed; bottom: 2rem; z-index: 30; display: flex; flex-direction: row; align-items: center; gap: 1.25rem; font-size: 0.75rem; writing-mode: vertical-rl; }
+  .rail a:hover { color: var(--primary-text); }
+}
+@media (min-width: 1440px) { .stage { width: min(100% - 7rem, 86rem); } }
+@media (max-width: 640px) { .hero-geo i:nth-child(2) { display: none; } }

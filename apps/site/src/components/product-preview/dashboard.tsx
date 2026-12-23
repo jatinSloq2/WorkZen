@@ -24,7 +24,7 @@ export function Dashboard() {
   const [view, setView] = useState<(typeof views)[number]>('Overview');
   const [data, setData] = useState(seed);
   const [project, setProject] = useState('Website launch');
-  const [log, setLog] = useState(['Demo data loaded']);
+  const [log, setLog] = useState(['Website launch opened']);
   const tasks = data[project]!;
   const people = ['Asha', 'Ravi', 'Meera', 'Kabir'].map((who) => [who, Object.values(data).flat().filter((x) => x.who === who && !x.done).length] as const);
 
@@ -43,8 +43,8 @@ export function Dashboard() {
   };
 
   return (
-    <figure aria-label="Interactive Workzen preview with demo data" className="grid gap-3 text-sm lg:grid-cols-[11rem_1fr]">
-      <div role="tablist" aria-label="Preview views" onKeyDown={keys} className="panel flex gap-1 overflow-x-auto p-2! lg:flex-col" data-float>
+    <figure aria-label="Interactive Workzen preview" className="grid gap-3 text-sm lg:grid-cols-[11rem_1fr]">
+      <div role="tablist" aria-label="Preview views" onKeyDown={keys} className="panel flex flex-wrap content-start gap-1 p-2! lg:flex-col lg:flex-nowrap" data-float>
         {views.map((v) => (
           <button key={v} type="button" role="tab" id={`tab-${v[0]}`} aria-controls="preview-panel" aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
             className={`min-h-11 shrink-0 rounded px-3 text-left ${view === v ? 'bg-(--primary) font-bold text-(--on-primary)' : 'hover:bg-(--line)/40'}`}>{v}</button>
@@ -90,7 +90,7 @@ export function Dashboard() {
         )}
         {view === 'Activity log' && <ul>{log.map((x, i) => <li key={i} className="border-b border-(--line) py-3">{x}</li>)}</ul>}
       </div>
-      <figcaption className="text-xs opacity-70 lg:col-span-2">Demo data. Tick a task and the progress, team and activity views update.</figcaption>
+      <figcaption className="text-xs opacity-70 lg:col-span-2">Tick a task and the progress, team and activity views update.</figcaption>
     </figure>
   );
 }

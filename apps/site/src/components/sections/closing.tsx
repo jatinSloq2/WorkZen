@@ -10,13 +10,18 @@ const cases: [keyof typeof solutions, string][] = [
   ['agencies', 'Separate client work and see who is busy.'],
   ['startups', 'Stay aligned while plans change quickly.'],
   ['remote-teams', 'Share status without another meeting.'],
+  ['small-businesses', 'Replace scattered spreadsheets with one shared list.'],
 ];
 const faq = [
   ['What is Workzen?', 'A workspace to organize projects, coordinate teams and keep responsibilities clear.'],
   ['Who is it for?', 'Teams that need to see who owns what, such as software, product, marketing and operations teams.'],
-  ['Is the preview on this page real data?', 'No. Every preview uses made-up demo data.'],
   ['How much does it cost?', 'Pricing has not been published yet.'],
 ];
+faq.push(
+  ['Can I bring existing tasks?', 'The app includes CSV import.'],
+  ['Can I get my data out?', 'The app includes data export.'],
+  ['Can I add my own fields?', 'Yes, with custom fields.'],
+);
 const faces = ['rotateY(0deg)', 'rotateY(90deg)', 'rotateY(180deg)', 'rotateY(270deg)', 'rotateX(90deg)', 'rotateX(-90deg)'];
 
 export function Closing() {
@@ -24,9 +29,9 @@ export function Closing() {
   return (
     <>
       <Section eyebrow="USE CASES" title="Built around how your team works.">
-        <ul className="flex snap-x gap-4 overflow-x-auto pb-4">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {loop.map(([, [slug, text]]) => (
-            <li key={slug} data-reveal className="w-72 shrink-0 snap-start">
+            <li key={slug} data-reveal className="min-w-0">
               <Link href={`/solutions/${slug}`} className="panel block h-full transition-transform hover:-translate-y-2 hover:shadow-(--shadow-neo)">
                 <h3 className="text-lg font-bold">{solutions[slug]}</h3>
                 <p className="mt-2 opacity-75">{text}</p>

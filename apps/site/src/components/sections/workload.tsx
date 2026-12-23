@@ -31,7 +31,6 @@ export function Workload() {
           <button type="button" className="btn" onClick={() => setLoad(start)}>Reset</button>
           <p aria-live="polite">{balanced ? 'The work is balanced.' : `${high[0]} has ${high[1]} open tasks, ${low[0]} has ${low[1]}.`}</p>
         </div>
-        <p className="mt-3 text-xs opacity-70">Demo data.</p>
       </div>
     </Section>
   );

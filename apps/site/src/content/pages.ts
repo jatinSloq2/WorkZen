@@ -22,7 +22,6 @@ export const docs = {
   faq: d('FAQ', 'Answers to common questions.', [
     ['What is Workzen?', 'A workspace to organize projects, coordinate teams and keep responsibilities clear.'],
     ['Who is it for?', 'Teams that need to see who owns what.'],
-    ['Is the website preview real data?', 'No. It uses made-up demo data.'],
     ['How much does it cost?', 'Pricing has not been published yet.'],
   ]),
   changelog: d('Changelog', 'Product updates.', [['No releases published yet', 'Updates will be listed here with their dates.']]),

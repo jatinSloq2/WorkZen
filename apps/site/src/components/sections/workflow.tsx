@@ -43,7 +43,7 @@ export function Workflow() {
           </ol>
           <div className="self-center [perspective:1200px]">
             <div key={active} className="flip panel border-2! p-6! shadow-(--shadow-neo)" aria-live="polite">
-              <p className="font-mono text-sm opacity-70">Demo task</p>
+              <p className="font-mono text-sm opacity-70">Task</p>
               <p className="mt-2 text-2xl font-extrabold">Fix invite email link</p>
               <dl className="mt-6 grid grid-cols-2 gap-4">
                 <div><dt className="text-sm opacity-70">Owner</dt><dd className="font-bold">{step.owner}</dd></div>
