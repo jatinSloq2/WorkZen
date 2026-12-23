@@ -1,0 +1,20 @@
+:root {
+  /* Shared with apps/web themes.css */
+  --background: #0b0d12;
+  --surface: #12151d;
+  --foreground: #f4f6fa;
+  --primary: #b6ff3b;
+  --accent: #a78bfa;
+  /* Marketing only */
+  --paper: #f5f6f2;
+  --line: #2a2f3d;
+  --shadow-neo: 6px 6px 0 var(--line);
+  --radius-control: 6px;
+  --radius-panel: 14px;
+  --space-section: clamp(4rem, 10vw, 9rem);
+  --text-body: 1.0625rem;
+  --text-title: clamp(1.75rem, 3.5vw, 2.75rem);
+  --text-display: clamp(2.5rem, 7vw, 5.5rem);
+  --duration-fast: 150ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}

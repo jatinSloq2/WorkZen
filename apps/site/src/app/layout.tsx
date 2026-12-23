@@ -1,0 +1,26 @@
+import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
+import '@/styles/globals.css';
+import { Header } from '@/components/navigation/header';
+import { Footer } from '@/components/footer/footer';
+
+export const metadata: Metadata = {
+  title: { default: 'Workzen', template: '%s | Workzen' },
+  // Remove when real content ships.
+  robots: { index: false, follow: false },
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <a href="#main" className="sr-only focus:not-sr-only">Skip to content</a>
+        <Header />
+        {children}
+        <Footer />
+      </body>
+    </html>
+  );
+}
