@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
-import { Placeholder } from '@/components/ui/placeholder';
+import { Article } from '@/components/sections/article';
+import { docs } from '@/content/pages';
 
-export const metadata: Metadata = { title: 'Cookie policy' };
+export const metadata = { title: docs.cookies.title, description: docs.cookies.intro };
 
 export default function Page() {
-  return <Placeholder title="Cookie policy" />;
+  return <Article id="cookies" />;
 }

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
-import { Placeholder } from '@/components/ui/placeholder';
+import { Article } from '@/components/sections/article';
+import { docs } from '@/content/pages';
 
-export const metadata: Metadata = { title: 'Accessibility' };
+export const metadata = { title: docs.accessibility.title, description: docs.accessibility.intro };
 
 export default function Page() {
-  return <Placeholder title="Accessibility" />;
+  return <Article id="accessibility" />;
 }

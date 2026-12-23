@@ -17,3 +17,12 @@ body {
 .btn:hover { transform: translate(-1px, -1px); }
 .btn:active { transform: translate(3px, 3px); box-shadow: none; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 1rem; }
+.btn:disabled { opacity: 0.45; pointer-events: none; }
+.cube { transform: rotateX(-22deg) rotateY(35deg); animation: spin 16s linear infinite; }
+.bar { transform-origin: bottom; animation: grow 2.4s ease-in-out infinite alternate; }
+.bob { animation: bob 1.6s ease-in-out infinite alternate; }
+.flip { animation: flip 0.6s var(--ease-out); }
+@keyframes spin { from { transform: rotateX(-22deg) rotateY(0); } to { transform: rotateX(-22deg) rotateY(360deg); } }
+@keyframes grow { from { transform: scaleY(0.6); } }
+@keyframes bob { to { transform: translateY(-10px); } }
+@keyframes flip { from { transform: rotateY(-70deg); opacity: 0; } }

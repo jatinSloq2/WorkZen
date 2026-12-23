@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
-import { Placeholder } from '@/components/ui/placeholder';
+import { Article } from '@/components/sections/article';
+import { docs } from '@/content/pages';
 
-export const metadata: Metadata = { title: 'Blog' };
+export const metadata = { title: docs.blog.title, description: docs.blog.intro };
 
 export default function Page() {
-  return <Placeholder title="Blog" />;
+  return <Article id="blog" />;
 }

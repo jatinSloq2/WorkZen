@@ -1,8 +1,15 @@
-import type { Metadata } from 'next';
-import { Placeholder } from '@/components/ui/placeholder';
+import { Shell, Cards } from '@/components/sections/page-kit';
+import { Section } from '@/components/sections/section';
+import { compare } from '@/content/routes';
 
-export const metadata: Metadata = { title: 'Comparisons' };
+export const metadata = { title: 'Comparisons' };
 
 export default function Page() {
-  return <Placeholder title="Comparisons" />;
+  return (
+    <Shell eyebrow="COMPARE" title="Choose the tool that fits your team." intro="Use the same questions for every tool you try.">
+      <Section eyebrow="COMPARISONS" title="Pick one.">
+        <Cards items={Object.entries(compare).map(([slug, title]) => ({ title, href: `/compare/${slug}` }))} />
+      </Section>
+    </Shell>
+  );
 }

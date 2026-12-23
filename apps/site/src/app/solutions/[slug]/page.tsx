@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
-import { Placeholder } from '@/components/ui/placeholder';
+import { Detail } from '@/components/sections/page-kit';
+
 import { solutions } from '@/content/routes';
+import { solutionPages } from '@/content/solutions';
 
 export const dynamicParams = false;
 export const generateStaticParams = () => Object.keys(solutions).map((slug) => ({ slug }));
@@ -8,11 +10,13 @@ export const generateStaticParams = () => Object.keys(solutions).map((slug) => (
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
-  return { title: solutions[(await params).slug] };
+  const slug = (await params).slug as keyof typeof solutions;
+  return { title: solutions[slug], description: solutionPages[slug]?.intro };
 }
 
 export default async function Page({ params }: Props) {
-  const title = solutions[(await params).slug];
-  if (!title) notFound();
-  return <Placeholder title={title} />;
+  const slug = (await params).slug as keyof typeof solutions;
+  const page = solutionPages[slug];
+  if (!page) notFound();
+  return <Detail eyebrow="SOLUTION" name={solutions[slug]!} page={page}></Detail>;
 }

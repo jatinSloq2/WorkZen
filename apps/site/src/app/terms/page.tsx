@@ -1,8 +1,8 @@
-import type { Metadata } from 'next';
-import { Placeholder } from '@/components/ui/placeholder';
+import { Article } from '@/components/sections/article';
+import { docs } from '@/content/pages';
 
-export const metadata: Metadata = { title: 'Terms of service' };
+export const metadata = { title: docs.terms.title, description: docs.terms.intro };
 
 export default function Page() {
-  return <Placeholder title="Terms of service" />;
+  return <Article id="terms" />;
 }

@@ -8,6 +8,8 @@ import { Footer } from '@/components/footer/footer';
 
 export const metadata: Metadata = {
   title: { default: 'Workzen', template: '%s | Workzen' },
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001'),
+  openGraph: { siteName: 'Workzen', type: 'website' },
   // Remove when real content ships.
   robots: { index: false, follow: false },
 };
