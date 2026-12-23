@@ -23,6 +23,8 @@ export const PLATFORM_RATE_PER_MINUTE = 120;
 export const PLATFORM_USAGE_DAYS = 90;
 
 export const PLATFORM_AUDIT_ACTIONS = {
+  'mail.connected': 'Connected the email account',
+  'mail.disconnected': 'Disconnected the email account',
   'org.viewed': 'Opened an organization',
   'org.suspended': 'Suspended an organization',
   'org.reactivated': 'Reactivated an organization',

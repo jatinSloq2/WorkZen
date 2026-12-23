@@ -10,6 +10,8 @@ export const PLATFORM_PERMISSIONS = {
   'platform.view': { viewer: true, operator: true },
   /** Suspend and reactivate an organization. */
   'platform.suspend': { viewer: false, operator: true },
+  /** Connect, test and disconnect the Google account that sends platform email. */
+  'platform.mail': { viewer: false, operator: true },
 } as const satisfies Record<string, Record<PlatformRole, boolean>>;
 
 export type PlatformPermission = keyof typeof PLATFORM_PERMISSIONS;

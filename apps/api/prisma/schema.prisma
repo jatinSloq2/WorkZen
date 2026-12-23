@@ -1818,6 +1818,17 @@ model PlatformAuditLog {
   @@map("platform_audit_log")
 }
 
+// The one Google account that sends platform email. The refresh token is encrypted (secret-box).
+model PlatformMailAccount {
+  id               String   @id @db.VarChar(16)
+  email            String   @db.VarChar(255)
+  refreshTokenEnc  String   @map("refresh_token_enc") @db.Text
+  connectedByEmail String   @map("connected_by_email") @db.VarChar(255)
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_mail_account")
+}
+
 // Restored models (12A-1, 12A-2, 12B-3)
 
 model IssueTemplate {

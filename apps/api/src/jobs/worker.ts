@@ -1,8 +1,7 @@
 import { DelayedError, Queue, Worker } from 'bullmq';
 import { NOTIFICATION_EMAIL_ATTEMPTS } from '@work/shared';
-import nodemailer from 'nodemailer';
-import { env } from '../config/env';
 import { logger } from '../lib/logger';
+import { sendMail } from '../lib/mailer';
 import { prisma } from '../lib/prisma';
 import { createRedis } from '../lib/redis';
 import { purgeExpiredAuthRecords, purgeTrashedIssues } from './cleanup';
@@ -26,18 +25,11 @@ import { startDataExportJobs } from './data-exports';
 import { startRecurringJob } from './recurring';
 import { startStorageSweepJob } from './storage-sweep';
 
-const transport = nodemailer.createTransport({
-  host: env.SMTP_HOST,
-  port: env.SMTP_PORT,
-  secure: env.SMTP_SECURE,
-  auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
-});
-
 async function main() {
   const emailWorker = new Worker<EmailJob>(
     QUEUE_NAMES.email,
     async (job) => {
-      await transport.sendMail({ from: env.EMAIL_FROM, ...job.data });
+      await sendMail(job.data);
     },
     { connection: createRedis(), concurrency: 5 },
   );
@@ -74,7 +66,7 @@ async function main() {
         headers: Record<string, string>;
         messageId: string;
       }) => {
-        await transport.sendMail({ from: env.EMAIL_FROM, ...mail });
+        await sendMail(mail);
       };
       const outcome =
         job.data.target === 'digest'

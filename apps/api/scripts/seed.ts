@@ -1,12 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { hash } from '@node-rs/argon2';
-import type { IssuePriority, OrganizationRole, StatusCategory, TimeOffType } from '@prisma/client';
+import type { IssuePriority, OrganizationRole, StatusCategory, TimeOffType, PlatformStaffRole } from '@prisma/client';
 import { prisma } from '../src/lib/prisma';
+import { generateTotpSecret, otpauthUri } from '../src/lib/totp';
+import { generateRecoveryCodes, normalizeRecoveryCode } from '../src/lib/recovery-codes';
+import { encryptSecret } from '../src/lib/secret-box';
 
 const PASSWORD = 'qwerty@1234';
 
 // Must match NOTIFICATION_KINDS in packages/shared/src/notifications.ts.
 const NOTIFY = { assigned: 'assignment', comment: 'comment', mention: 'mention' } as const;
+
+// Phase 13A: 2FA for platform staff is mandatory (see platform-admin.gate.ts)
+const ENABLE_2FA_FOR_STAFF = true;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -814,7 +820,7 @@ async function seedOrganization(org: OrgSeed, passwordHash: string): Promise<str
       projectId: first.projectId,
       createdById: owner.id,
       confirmedById: owner.id,
-      status: 'completed',
+      status: 'done',
       originalFileName: `issues-${org.slug}.csv`,
       fileSize: 512,
       delimiter: ',',
@@ -853,23 +859,162 @@ async function main(): Promise<void> {
   // Cheap Argon2 settings: for seed accounts only.
   const passwordHash = await hash(PASSWORD, { memoryCost: 8192, timeCost: 1, parallelism: 1 });
 
-  const staffEmail = 'platform@workzen.io';
-  const staff = await prisma.user.create({
-    data: { email: staffEmail, name: 'Platform Admin', passwordHash, emailVerifiedAt: new Date() },
-  });
-  await prisma.platformStaff.create({
-    data: { userId: staff.id, role: 'operator', note: 'Primary platform administrator' },
-  });
+  // ============================================================
+  // Platform staff (Phase 13A/14)
+  // ============================================================
+  const staffAccounts = [
+    { email: 'platform@workzen.io', name: 'Platform Admin', role: 'operator' as PlatformStaffRole, note: 'Primary platform administrator' },
+    { email: 'auditor@workzen.io', name: 'Security Auditor', role: 'viewer' as PlatformStaffRole, note: 'Read-only access for audits' },
+    { email: 'support@workzen.io', name: 'Support Engineer', role: 'operator' as PlatformStaffRole, note: 'Customer support with org management' },
+  ];
 
+  for (const s of staffAccounts) {
+    const user = await prisma.user.create({
+      data: { email: s.email, name: s.name, passwordHash, emailVerifiedAt: new Date() },
+    });
+
+    // 2FA mandatory for operators
+    if (ENABLE_2FA_FOR_STAFF && s.role === 'operator') {
+      const secret = generateTotpSecret();
+      const otpauth = otpauthUri({ secret, issuer: 'Workzen', accountName: s.email });
+      const secretEncrypted = encryptSecret(secret, user.id);
+      await prisma.twoFactorSecret.create({
+        data: { userId: user.id, secretEncrypted, confirmedAt: new Date() },
+      });
+      const codes = generateRecoveryCodes();
+      const codeHashes = codes.map((c: string) => createHash('sha256').update(normalizeRecoveryCode(c)).digest('hex'));
+      await prisma.recoveryCode.createMany({
+        data: codeHashes.map((hash: string) => ({ userId: user.id, codeHash: hash })),
+      });
+      console.log(`   📱 2FA enabled for ${s.name} (${s.email}). OTPAuth: ${otpauth}`);
+      console.log(`   🔐 Recovery codes: ${codes.join(', ')}`);
+    }
+
+    await prisma.platformStaff.create({
+      data: { userId: user.id, role: s.role, note: s.note },
+    });
+  }
+
+  const adminStaff = await prisma.user.findUnique({ where: { email: 'platform@workzen.io' } });
+  const adminStaffId = must(adminStaff, 'admin staff').id;
+
+  // ============================================================
+  // Organizations
+  // ============================================================
   for (const org of ORGS) {
     console.log(`🏢 Seeding ${org.name}...`);
     const organizationId = await seedOrganization(org, passwordHash);
     await prisma.platformAuditLog.create({
-      data: { staffUserId: staff.id, staffEmail, action: 'organization.created', organizationId, metadata: { slug: org.slug } },
+      data: { staffUserId: adminStaffId, staffEmail: 'platform@workzen.io', action: 'organization.created', organizationId, metadata: { slug: org.slug } },
     });
   }
 
+  // ============================================================
+  // Additional platform audit log entries (simulate staff actions)
+  // ============================================================
+  const acmeOrg = await prisma.organization.findUnique({ where: { slug: 'acme' } });
+  if (acmeOrg) {
+    const auditActions = [
+      { action: 'organization.viewed', metadata: { slug: 'acme', by: 'support@workzen.io' } },
+      { action: 'organization.suspended', metadata: { slug: 'nebula', reason: 'Payment overdue' } },
+      { action: 'organization.reactivated', metadata: { slug: 'nebula', reason: 'Payment received' } },
+      { action: 'platform_health.checked', metadata: { checks: ['db', 'redis', 'email'], status: 'healthy' } },
+    ];
+    for (const a of auditActions) {
+      await prisma.platformAuditLog.create({
+        data: { staffUserId: adminStaffId, staffEmail: 'platform@workzen.io', action: a.action, organizationId: acmeOrg.id, metadata: a.metadata, ip: '10.0.0.1' },
+      });
+    }
+  }
+
+  // ============================================================
+  // Test data for password reset and email verification flows
+  // ============================================================
+  const testUser = await prisma.user.findUnique({ where: { email: 'owner@acme.com' } });
+  if (testUser) {
+    // Active password reset token (valid for 1 hour)
+    await prisma.passwordReset.create({
+      data: {
+        userId: testUser.id,
+        tokenHash: sha256('seed-password-reset-token'),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+
+    // Expired password reset token (for testing expiry handling)
+    await prisma.passwordReset.create({
+      data: {
+        userId: testUser.id,
+        tokenHash: sha256('seed-expired-reset-token'),
+        expiresAt: new Date(Date.now() - 60 * 60 * 1000),
+      },
+    });
+
+    // Email verification token
+    await prisma.emailVerification.create({
+      data: {
+        userId: testUser.id,
+        tokenHash: sha256('seed-email-verification-token'),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+  }
+
+  // ============================================================
+  // 2FA challenge test data (Phase 13A)
+  // ============================================================
+  const adminUser = await prisma.user.findUnique({ where: { email: 'admin@acme.com' } });
+  if (adminUser) {
+    await prisma.twoFactorChallenge.create({
+      data: {
+        userId: adminUser.id,
+        tokenHash: sha256('seed-2fa-challenge'),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 min
+        attempts: 0,
+      },
+    });
+  }
+
+  // ============================================================
+  // Sessions for testing revocation (Phase 13A)
+  // ============================================================
+  if (testUser) {
+    await prisma.session.createMany({
+      data: [
+        { userId: testUser.id, tokenHash: sha256('seed-session-current'), userAgent: 'Mozilla/5.0 (Current)', ipAddress: '192.168.1.100', expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), lastSeenAt: new Date() },
+        { userId: testUser.id, tokenHash: sha256('seed-session-old-1'), userAgent: 'Mozilla/5.0 (Old Chrome)', ipAddress: '192.168.1.100', expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), lastSeenAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+        { userId: testUser.id, tokenHash: sha256('seed-session-old-2'), userAgent: 'Mozilla/5.0 (Mobile Safari)', ipAddress: '10.0.0.50', expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), lastSeenAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) },
+        { userId: testUser.id, tokenHash: sha256('seed-session-revoked'), userAgent: 'Mozilla/5.0 (Revoked)', ipAddress: '192.168.1.100', expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), revokedAt: new Date(Date.now() - 24 * 60 * 60 * 1000), lastSeenAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
+      ],
+    });
+  }
+
+  // ============================================================
+  // Data export record for personal data export (Phase 13A)
+  // ============================================================
+  if (testUser && acmeOrg) {
+    const member = await prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: acmeOrg.id, userId: testUser.id } },
+    });
+    if (member) {
+      await prisma.dataExport.create({
+        data: {
+          organizationId: acmeOrg.id,
+          requestedById: member.id,
+          status: 'done',
+          startedAt: new Date(Date.now() - 60 * 60 * 1000),
+          finishedAt: new Date(Date.now() - 59 * 60 * 1000),
+          expiresAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000),
+        },
+      });
+    }
+  }
+
   console.log(`✨ Done. Sign in with owner@acme.com / ${PASSWORD}`);
+  console.log(`   Platform staff:`);
+  console.log(`     platform@workzen.io / ${PASSWORD} (operator, 2FA enabled)`);
+  console.log(`     auditor@workzen.io / ${PASSWORD} (viewer)`);
+  console.log(`     support@workzen.io / ${PASSWORD} (operator, 2FA enabled)`);
 }
 
 main()

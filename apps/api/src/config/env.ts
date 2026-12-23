@@ -11,6 +11,11 @@ const schema = z.object({
   // Turn on for managed databases. Local development uses a plain connection.
   DATABASE_SSL: bool.default('false'),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
+  // Set to false on databases without usable FULLTEXT indexes (TiDB). Search then uses LIKE.
+  DATABASE_FULLTEXT: bool.default('true'),
+  // Google OAuth client used to send platform email through Gmail (scope gmail.send).
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
   WEB_ORIGIN: z
     .string()

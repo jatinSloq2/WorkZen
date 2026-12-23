@@ -4,6 +4,7 @@ import type { Limiters } from '../../middleware/rate-limit';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as c from './platform-admin.controller';
 import { requirePlatformPermission, requirePlatformStaff } from './platform-admin.gate';
+import * as mail from './platform-mail';
 
 /**
  * Everything under /api/v1/platform-admin. Its own gate runs first on EVERY path below, known or
@@ -35,5 +36,12 @@ export function createPlatformAdminRouter(limit: Limiters) {
     validateBody(platformReasonBodySchema),
     c.reactivate,
   );
+
+  const canMail = requirePlatformPermission('platform.mail');
+  r.get('/mail', canMail, mail.status);
+  r.get('/mail/callback', canMail, mail.callback);
+  r.post('/mail/connect', canMail, mail.connect);
+  r.post('/mail/test', canMail, mail.test);
+  r.post('/mail/disconnect', canMail, mail.disconnect);
   return r;
 }

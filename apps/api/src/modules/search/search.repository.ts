@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { TextMatch } from '@work/shared';
+import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 
 /**
@@ -14,18 +15,21 @@ import { prisma } from '../../lib/prisma';
 
 // ---------- Text matching ----------
 
+const useIndex = (m: TextMatch): m is Extract<TextMatch, { mode: 'fulltext' }> =>
+  env.DATABASE_FULLTEXT && m.mode === 'fulltext';
+
 export const titleMatch = (m: TextMatch): Prisma.IssueWhereInput =>
-  m.mode === 'fulltext'
+  useIndex(m)
     ? { title: { search: m.boolean } }
     : { AND: m.terms.map((t) => ({ title: { contains: t } })) };
 
 export const descriptionMatch = (m: TextMatch): Prisma.IssueWhereInput =>
-  m.mode === 'fulltext'
+  useIndex(m)
     ? { description: { search: m.boolean } }
     : { AND: m.terms.map((t) => ({ description: { contains: t } })) };
 
 export const commentMatch = (m: TextMatch): Prisma.CommentWhereInput =>
-  m.mode === 'fulltext'
+  useIndex(m)
     ? { bodyText: { search: m.boolean } }
     : { AND: m.terms.map((t) => ({ bodyText: { contains: t } })) };
 

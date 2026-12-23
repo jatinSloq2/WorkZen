@@ -20,7 +20,18 @@ export const platformKeys = {
   audit: (params: object) => ['platform', 'audit', params] as const,
 };
 
+export type PlatformMailDto = {
+  configured: boolean;
+  redirectUri: string;
+  email: string | null;
+  connectedBy: string | null;
+};
+
 export const platformApi = {
+  mail: () => api<PlatformMailDto>(`${base}/mail`),
+  mailConnect: () => api<{ url: string }>(`${base}/mail/connect`, { method: 'POST' }),
+  mailTest: () => api(`${base}/mail/test`, { method: 'POST' }),
+  mailDisconnect: () => api(`${base}/mail/disconnect`, { method: 'POST' }),
   me: () => api<PlatformMeDto>(`${base}/me`),
   orgs: (p: { q?: string; status?: string; page?: number }) =>
     api<PlatformPageDto<PlatformOrgRowDto>>(`${base}/organizations${queryString(p)}`),

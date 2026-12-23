@@ -6,6 +6,7 @@ describe('platform permissions', () => {
   const table: [PlatformPermission, boolean, boolean][] = [
     ['platform.view', true, true],
     ['platform.suspend', false, true],
+    ['platform.mail', false, true],
   ];
 
   it.each(table)('%s: viewer %s, operator %s', (permission: PlatformPermission, viewer: boolean, operator: boolean) => {
