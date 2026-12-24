@@ -55,11 +55,15 @@ export function Reveal({ children }: { children: ReactNode }) {
       });
     });
 
-    mm.add('(min-width: 1024px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)', () => {
+    mm.add('(min-width: 1024px) and (min-height: 560px) and (prefers-reduced-motion: no-preference)', () => {
       const cleanups = all('[data-gallery]').map((section) => {
         const pin = section.querySelector<HTMLElement>('[data-pin]')!;
         const track = section.querySelector<HTMLElement>('[data-track]')!;
-        const distance = () => Math.max(0, track.scrollWidth - track.clientWidth);
+        // Layout offsets ignore the slide itself, so this stays right when measured mid-scroll.
+        const distance = () => {
+          const first = track.firstElementChild as HTMLElement, last = track.lastElementChild as HTMLElement;
+          return Math.max(0, last.offsetLeft + last.offsetWidth - first.offsetLeft - track.clientWidth);
+        };
         section.dataset.pinned = '';
         const size = () => { section.style.height = `${pin.offsetHeight + distance()}px`; };
         size();

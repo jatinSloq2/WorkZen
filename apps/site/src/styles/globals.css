@@ -91,7 +91,9 @@ body {
 .gallery-track { display: flex; gap: 1.5rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 1rem; }
 .gallery-track > li { flex: 0 0 min(85%, 38rem); scroll-snap-align: start; }
 [data-pinned] [data-pin] { position: sticky; top: 6rem; }
-[data-pinned] .gallery-track { overflow: clip; scroll-snap-type: none; }
+[data-pinned] .gallery-track { overflow: clip; scroll-snap-type: none; padding-bottom: 0; }
+/* Sized by the window height too, so a whole screen and its caption fit while pinned. */
+[data-pinned] .gallery-track > li { flex-basis: min(85%, 38rem, (100svh - 19rem) * 1.6); }
 
 /*
  * Scrollbars. The page and every plain scrolling area get one slim, themed scrollbar: a quiet
