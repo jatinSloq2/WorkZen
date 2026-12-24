@@ -11,8 +11,8 @@ export const metadata: Metadata = {
   title: { default: 'Workzen', template: '%s | Workzen' },
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001'),
   openGraph: { siteName: 'Workzen', type: 'website' },
-  // Remove when real content ships.
-  robots: { index: false, follow: false },
+  // Set NEXT_PUBLIC_ALLOW_INDEXING=true at launch.
+  robots: process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true' ? { index: true, follow: true } : { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

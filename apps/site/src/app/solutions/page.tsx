@@ -1,9 +1,10 @@
+import { seo } from '@/lib/seo/meta';
 import { Shell, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { solutions } from '@/content/routes';
 import { solutionPages } from '@/content/solutions';
 
-export const metadata = { title: 'Solutions' };
+export const metadata = seo('Solutions', 'How different teams use Workzen to keep ownership clear.', '/solutions');
 
 export default function Page() {
   return (

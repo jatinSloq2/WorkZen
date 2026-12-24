@@ -1,3 +1,4 @@
+import { legal } from './legal';
 type Doc = { title: string; intro: string; draft?: boolean; sections: [string, string][] };
 const d = (title: string, intro: string, sections: [string, string][], draft = false): Doc => ({ title, intro, sections, draft });
 
@@ -27,25 +28,12 @@ export const docs = {
   changelog: d('Changelog', 'Product updates.', [['No releases published yet', 'Updates will be listed here with their dates.']]),
   blog: d('Blog', 'Writing on planning and teamwork.', [['No posts yet', 'Until then, the Guides page has practical advice.']]),
   status: d('Status', 'Service availability.', [['No live status feed yet', 'This page does not monitor the service. Contact us if something is not working.']]),
-  security: d('Security', 'How to reach us about security.', [
-    ['Details not published', 'A description of security practices will be added after review.'],
-    ['Report a problem', 'Use the Contact page. Do not include passwords or other secrets.'],
-  ]),
   accessibility: d('Accessibility', 'We want this website to work for everyone.', [
     ['What we build for', 'Keyboard access, visible focus, a skip link, labelled controls and reduced-motion support.'],
     ['Testing', 'No formal accessibility audit has been done yet.'],
     ['Feedback', 'Tell us about any barrier through the Contact page.'],
   ]),
-  privacy: d('Privacy policy', 'How this marketing website handles information.', [
-    ['Contact messages', 'The contact form opens your email app. The website does not store the message. Emails you send are received by us.'],
-    ['Browser storage', 'Your light or dark theme choice is saved in your browser.'],
-    ['Product app', 'Account and workspace data in the app needs its own policy, to be added before launch.'],
-  ], true),
-  terms: d('Terms of service', 'Terms for using Workzen.', [['Being prepared', 'Terms covering accounts, acceptable use, payments, cancellation and liability will be published before launch.']], true),
-  cookies: d('Cookie policy', 'What this website stores on your device.', [
-    ['Theme preference', 'Saved in local storage so the site keeps your light or dark choice.'],
-    ['Analytics and advertising', 'This website currently includes no analytics or advertising scripts.'],
-  ], true),
+  ...legal,
 } satisfies Record<string, Doc>;
 
 export type DocId = keyof typeof docs;

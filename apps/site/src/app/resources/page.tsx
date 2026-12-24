@@ -1,7 +1,8 @@
+import { seo } from '@/lib/seo/meta';
 import { Shell, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 
-export const metadata = { title: 'Resources' };
+export const metadata = seo('Resources', 'Workzen: resources.', '/resources');
 
 const items = ['Guides', 'Templates', 'Blog', 'Changelog', 'FAQ'].map((title) => ({ title, href: `/${title.toLowerCase()}` }));
 

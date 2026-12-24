@@ -1,3 +1,4 @@
+import { LogoPlay } from './logo-play';
 import Link from 'next/link';
 import { solutions } from '@/content/routes';
 import { Section } from './section';
@@ -22,7 +23,6 @@ faq.push(
   ['Can I get my data out?', 'The app includes data export.'],
   ['Can I add my own fields?', 'Yes, with custom fields.'],
 );
-const faces = ['rotateY(0deg)', 'rotateY(90deg)', 'rotateY(180deg)', 'rotateY(270deg)', 'rotateX(90deg)', 'rotateX(-90deg)'];
 
 export function Closing() {
   const loop = Object.entries(cases);
@@ -69,10 +69,8 @@ export function Closing() {
               <Link href="/features" className="btn">Explore features</Link>
             </div>
           </div>
-          <div aria-hidden className="mx-auto grid h-56 place-items-center [perspective:700px]">
-            <div className="cube relative size-32 [transform-style:preserve-3d]">
-              {faces.map((f) => <span key={f} className="absolute inset-0 grid place-items-center border-2 border-(--primary) bg-(--background)/80 text-5xl font-black text-(--primary-text)" style={{ transform: `${f} translateZ(4rem)` }}>W</span>)}
-            </div>
+          <div className="mx-auto grid w-full h-56 place-items-center [perspective:700px]">
+            <LogoPlay />
           </div>
         </div>
       </section>

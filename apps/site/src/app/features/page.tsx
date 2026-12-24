@@ -1,15 +1,17 @@
-import { Shell, Cards } from '@/components/sections/page-kit';
+import { seo } from '@/lib/seo/meta';
+import { Shell } from '@/components/sections/page-kit';
+import { Finder } from '@/components/sections/interactive';
 import { Section } from '@/components/sections/section';
 import { features } from '@/content/routes';
 import { featurePages } from '@/content/features';
 
-export const metadata = { title: 'Features' };
+export const metadata = seo('Features', 'Projects, tasks, workload, blockers and reports in one Workzen workspace.', '/features');
 
 export default function Page() {
   return (
     <Shell eyebrow="FEATURES" title="Everything that moves work forward." intro="Pick a page to see the problem it addresses and where it helps.">
       <Section eyebrow="ALL" title="Explore.">
-        <Cards items={Object.entries(features).map(([slug, title]) => ({ title, text: featurePages[slug as keyof typeof features]!.headline, href: `/features/${slug}` }))} />
+        <Finder items={Object.entries(features).map(([slug, title]) => ({ title, text: featurePages[slug as keyof typeof features]!.headline, href: `/features/${slug}` }))} />
       </Section>
     </Shell>
   );

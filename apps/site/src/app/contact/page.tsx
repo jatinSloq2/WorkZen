@@ -1,6 +1,7 @@
+import { seo } from '@/lib/seo/meta';
 import { ContactForm } from '@/components/forms/contact-form';
 
-export const metadata = { title: 'Contact' };
+export const metadata = seo('Contact', 'Contact the Workzen team about sales, support or security.', '/contact');
 
 export default function Page() {
   return (

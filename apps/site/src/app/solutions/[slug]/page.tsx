@@ -1,3 +1,4 @@
+import { seo } from '@/lib/seo/meta';
 import { notFound } from 'next/navigation';
 import { Detail } from '@/components/sections/page-kit';
 
@@ -11,7 +12,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const slug = (await params).slug as keyof typeof solutions;
-  return { title: solutions[slug], description: solutionPages[slug]?.intro };
+  return seo(solutions[slug]!, solutionPages[slug]?.intro ?? '', `/solutions/${slug}`);
 }
 
 export default async function Page({ params }: Props) {

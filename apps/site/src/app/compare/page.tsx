@@ -1,8 +1,9 @@
+import { seo } from '@/lib/seo/meta';
 import { Shell, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { compare } from '@/content/routes';
 
-export const metadata = { title: 'Comparisons' };
+export const metadata = seo('Comparisons', 'Workzen: compare.', '/compare');
 
 export default function Page() {
   return (

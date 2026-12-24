@@ -1,7 +1,8 @@
+import { seo } from '@/lib/seo/meta';
 import { Shell, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 
-export const metadata = { title: 'About' };
+export const metadata = seo('About', 'What Workzen is building and why.', '/about');
 
 export default function Page() {
   return (

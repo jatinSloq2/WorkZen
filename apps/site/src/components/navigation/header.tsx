@@ -10,6 +10,7 @@ export function Header() {
   const [open, setOpen] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
   const [solid, setSolid] = useState(false);
+  const [hover, setHover] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const close = () => { setOpen(null); setMobile(false); };
 
@@ -39,7 +40,8 @@ export function Header() {
   return (
     <header ref={ref} className="sticky top-3 z-50 wrap"
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close(); }}>
-      <div className={`flex items-center justify-between gap-3 rounded-(--radius-panel) border px-4 py-2.5 ${solid || open || mobile ? 'border-(--line) bg-(--surface) shadow-(--shadow-neo)' : 'border-transparent'}`}>
+      <div onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(true); }} onPointerLeave={() => setHover(false)}
+        className={`transition-[background-color,border-color,box-shadow] duration-300 ease-out focus-within:border-(--line) focus-within:bg-(--surface) flex items-center justify-between gap-3 rounded-(--radius-panel) border px-4 py-2.5 ${solid || hover || open || mobile ? 'border-(--line) bg-(--surface) shadow-(--shadow-neo)' : 'border-transparent'}`}>
         <Logo />
         <nav aria-label="Main" className="hidden items-center gap-1 text-sm font-medium lg:flex">
           {menus.map((m) => (
@@ -48,7 +50,7 @@ export function Header() {
                 {m.label} <span aria-hidden>▾</span>
               </button>
               {open === m.label && (
-                <ul className={`panel absolute top-full left-0 mt-3 grid gap-1 p-2! shadow-(--shadow-neo) ${m.links.length > 6 ? 'w-[30rem] grid-cols-2' : 'w-56'}`}>{list(m.links)}</ul>
+                <ul className={`rise panel absolute top-full left-0 mt-3 grid gap-1 p-2! shadow-(--shadow-neo) ${m.links.length > 6 ? 'w-[30rem] grid-cols-2' : 'w-56'}`}>{list(m.links)}</ul>
               )}
             </div>
           ))}

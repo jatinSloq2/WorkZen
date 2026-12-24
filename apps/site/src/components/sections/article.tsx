@@ -5,19 +5,26 @@ export function Article({ id }: { id: DocId }) {
   const doc = docs[id];
   return (
     <main id="main" className="wrap pt-14 lg:pt-24">
-      <h1 className="max-w-3xl text-(length:--text-display) leading-[1.05] font-extrabold tracking-tight text-balance">{doc.title}</h1>
+      <div aria-hidden className="progress" />
+      <h1 className="display rise max-w-3xl text-(length:--text-display) leading-[1.05] text-balance">{doc.title}</h1>
       <p className="mt-6 max-w-2xl text-lg opacity-80">{doc.intro}</p>
       {doc.draft && <p className="panel mt-6 max-w-3xl border-(--accent)!">Draft for review. It is not yet a final legal statement.</p>}
+      <div className="lg:grid lg:grid-cols-[14rem_1fr] lg:items-start lg:gap-10">
+      <nav aria-label="Contents" className="panel mt-10 lg:sticky lg:top-24">
+        <p className="mb-2 font-bold">On this page</p>
+        <ol className="space-y-1 text-sm">{doc.sections.map(([h], i) => <li key={h}><a href={`#s${i + 1}`} className="block py-1 hover:text-(--primary-text)">{h}</a></li>)}</ol>
+      </nav>
       <Reveal>
-        <div className="mt-10 grid max-w-3xl gap-4">
-          {doc.sections.map(([heading, text]) => (
-            <section key={heading} data-reveal className="panel p-6!">
-              <h2 className="text-xl font-bold">{heading}</h2>
-              <p className="mt-2 leading-relaxed opacity-80">{text}</p>
+        <div className="mt-10 grid max-w-3xl">
+          {doc.sections.map(([heading, text], i) => (
+            <section key={heading} id={`s${i + 1}`} data-reveal className="scroll-mt-24 border-t border-(--line) py-8 target:border-(--primary)">
+              <h2 className="display text-2xl md:text-3xl">{i + 1}. {heading}</h2>
+              {text.split('\n').map((t) => <p key={t} className="mt-4 text-lg leading-8 opacity-80">{t}</p>)}
             </section>
           ))}
         </div>
       </Reveal>
+      </div>
     </main>
   );
 }
