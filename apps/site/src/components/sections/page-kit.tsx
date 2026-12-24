@@ -1,3 +1,4 @@
+import { Start } from './start';
 import { Deco, Title } from '@/components/hero/motion';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -130,6 +131,7 @@ export function Detail({
           ]
         }
       />
+      <Start />
     </Shell>
   );
 }

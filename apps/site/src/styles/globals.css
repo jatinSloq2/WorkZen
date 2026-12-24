@@ -572,3 +572,47 @@ body {
     animation: none !important;
   }
 }
+
+/* Moving circles: the rings breathe while two dots orbit on them. */
+.hero-geo b:nth-child(1) i,
+.deco b:nth-child(1) i {
+  position: relative;
+  animation:
+    pop 1.1s var(--ease-out) both,
+    orbit 40s linear infinite,
+    breathe 6s ease-in-out infinite alternate;
+}
+.hero-geo b:nth-child(1) i::before,
+.hero-geo b:nth-child(1) i::after,
+.deco b:nth-child(1) i::before,
+.deco b:nth-child(1) i::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 24px var(--primary);
+  left: 14%;
+  top: 14%;
+}
+.hero-geo b:nth-child(1) i::after,
+.deco b:nth-child(1) i::after {
+  left: auto;
+  top: auto;
+  right: 14%;
+  bottom: 14%;
+  background: var(--accent);
+  box-shadow: 0 0 24px var(--accent);
+}
+@keyframes orbit {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-geo b:nth-child(1) i,
+  .deco b:nth-child(1) i {
+    animation: none;
+  }
+}

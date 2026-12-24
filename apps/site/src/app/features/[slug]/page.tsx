@@ -1,3 +1,7 @@
+import { Ribbon, Statement } from '@/components/sections/statement';
+import { Workflow } from '@/components/sections/workflow';
+import { statements } from '@/content/statements';
+import { Workload } from '@/components/sections/workload';
 import { FeatureHero } from '@/components/sections/feature-hero';
 import { notFound } from 'next/navigation';
 import { Detail } from '@/components/sections/page-kit';
@@ -58,6 +62,8 @@ export default async function Page({ params }: Props) {
           <Demo id={slug} />
         </div>
       </div>
+      <Ribbon items={[...info.chapters.map((c) => c.title), ...page.uses]} />
+      <Statement text={statements[slug]!} />
       <Section eyebrow="OVERVIEW" title={`What ${features[slug]!.toLowerCase()} means here.`}>
         <div className="grid gap-8 md:grid-cols-2">
           {info.intro.map((t) => (
@@ -73,6 +79,8 @@ export default async function Page({ params }: Props) {
       <Section eyebrow="THE DIFFERENCE" title="Flip the switch.">
         <Shift items={info.shifts} />
       </Section>
+      {slug === 'workflow-management' && <Workflow />}
+      {slug === 'team-workload' && <Workload />}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({

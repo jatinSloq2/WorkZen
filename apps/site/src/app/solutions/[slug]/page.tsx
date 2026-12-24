@@ -1,3 +1,7 @@
+import { Ribbon, Statement } from '@/components/sections/statement';
+import { Workflow } from '@/components/sections/workflow';
+import { statements } from '@/content/statements';
+import { Start } from '@/components/sections/start';
 import { notFound } from 'next/navigation';
 import { Shell, Faq, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
@@ -46,6 +50,8 @@ export default async function Page({ params }: Props) {
       }
     >
       <div id="more" className="scroll-mt-24" />
+      <Ribbon items={[...page.uses, ...page.related.map((id) => features[id]!)]} />
+      <Statement text={statements[slug]!} />
       <Section eyebrow="THE CHALLENGE" title={page.problem}>
         <div className="grid gap-8 md:grid-cols-2">
           {info.intro.map((t) => (
@@ -61,6 +67,7 @@ export default async function Page({ params }: Props) {
       <Section eyebrow="TRY IT" title="The tools you would use.">
         <ToolTabs items={page.related.map((id) => [id, features[id]!])} />
       </Section>
+      <Workflow />
       <Section eyebrow="THE DIFFERENCE" title="Flip the switch.">
         <Shift items={info.shifts} />
       </Section>
@@ -68,6 +75,7 @@ export default async function Page({ params }: Props) {
         <Cards items={page.uses.map((title) => ({ title }))} />
       </Section>
       <Faq items={info.faq} />
+      <Start />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({
