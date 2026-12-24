@@ -52,7 +52,7 @@ export function Preview() {
       step.current += 1;
       const task = tasks.find((t) => t.name === name);
       if (task && task.at < 2) move(task);
-    }, 2400);
+    }, 1700);
     return () => clearInterval(timer);
   });
 
@@ -93,7 +93,7 @@ export function Preview() {
   const waiting = blocked.length ? blocked.map((t) => card(t, 'blocked')) : <p className="opacity-70">Nothing is blocked.</p>;
 
   return (
-    <figure ref={root} aria-label="Interactive Workzen workspace preview" className="stage">
+    <figure ref={root} aria-label="Interactive Workzen workspace preview" className="stage" data-paused={!playing || undefined}>
       <div className="grid text-left text-sm md:grid-cols-[11rem_1fr] xl:grid-cols-[12rem_1fr_17rem]">
         <nav aria-label="Preview views" className="flex flex-wrap content-start gap-1 border-b border-(--line) p-3 md:flex-col md:flex-nowrap md:border-r md:border-b-0">
           <p className="display hidden px-3 pb-3 text-lg md:block">Workzen</p>

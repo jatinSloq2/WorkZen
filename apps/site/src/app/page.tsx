@@ -13,7 +13,8 @@ import { Closing } from '@/components/sections/closing';
 import { Ribbon, Statement } from '@/components/sections/statement';
 import { Walkthrough } from '@/components/sections/walkthrough';
 import { Gallery } from '@/components/sections/gallery';
-import { Control, Start } from '@/components/sections/start';
+import { Control } from '@/components/sections/control';
+import { Start } from '@/components/sections/start';
 
 export const metadata: Metadata = {
   title: { absolute: 'Workzen | Turn work into progress' },

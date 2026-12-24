@@ -9,6 +9,13 @@ function Words({ text, from }: { text: string; from: number }) {
   ));
 }
 
+const chips: [string, string, string][] = [
+  ['Blocker raised', 'Invite email link', 'left-[3%] top-[17rem]'],
+  ['Task done', 'Page layouts approved', 'right-[3%] top-[19rem]'],
+  ['New owner', 'Ravi has offline list', 'left-[7%] top-[24rem]'],
+  ['Due Friday', 'Launch email', 'right-[8%] top-[26rem]'],
+];
+
 export function Hero() {
   return (
     <section className="hero">
@@ -16,6 +23,14 @@ export function Hero() {
         <b data-parallax="140"><i /></b>
         <b data-parallax="-160"><i /></b>
         <b data-parallax="220"><i /></b>
+      </div>
+      <div aria-hidden className="hidden min-[1360px]:block">
+        {chips.map(([tag, text, place], i) => (
+          <p key={tag} className={`chip ${place}`} style={{ animationDelay: `${0.9 + i * 0.2}s, ${-i * 1.3}s` }}>
+            <span className="block text-xs text-(--accent)">{tag}</span>
+            <b>{text}</b>
+          </p>
+        ))}
       </div>
       <div className="relative mx-auto max-w-[84rem] px-5 text-center">
         <p className="rise font-mono text-sm text-(--accent)">The workspace for teams that deliver</p>
