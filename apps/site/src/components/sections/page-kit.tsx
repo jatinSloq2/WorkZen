@@ -1,3 +1,4 @@
+import { Deco, Title } from '@/components/hero/motion';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Reveal } from '@/components/animations/reveal';
@@ -23,15 +24,11 @@ export function Shell({
     <main id="main">
       {hero ?? (
         <header className="hero pb-8">
-          <div aria-hidden className="hero-geo">
-            <i />
-            <i />
-            <i />
-          </div>
+          <Deco kind="index" />
           <div className="rise wrap relative text-center">
             <p className="mb-3 font-mono text-sm font-semibold text-(--accent)">{eyebrow}</p>
             <h1 className="display mx-auto max-w-5xl text-(length:--text-display) leading-[1.02] text-balance">
-              {title}
+              <Title text={title} />
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg opacity-80">{intro}</p>
             <div className="mt-8 flex flex-wrap justify-center gap-4">

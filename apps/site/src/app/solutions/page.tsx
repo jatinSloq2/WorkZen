@@ -1,5 +1,4 @@
 import { TeamPicker } from '@/components/sections/team-tools';
-import { FeatureHero } from '@/components/sections/feature-hero';
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
@@ -15,13 +14,6 @@ export const metadata = seo(
 export default function Page() {
   return (
     <Shell
-      hero={
-        <FeatureHero
-          id="all"
-          title="Built around how your team works."
-          intro="See how software, marketing, operations and other teams can plan and follow their work in Workzen."
-        />
-      }
       eyebrow="SOLUTIONS"
       title="Built around how your team works."
       intro="Pick a page to see the problem it addresses and where it helps."

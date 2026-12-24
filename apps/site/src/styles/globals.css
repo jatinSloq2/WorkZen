@@ -476,3 +476,99 @@ body {
     transition: none;
   }
 }
+
+/* Inner-page shapes: same language as the home hero, different arrangement. */
+.deco b {
+  position: absolute;
+}
+.deco i {
+  display: block;
+  animation:
+    pop 1.1s var(--ease-out) both,
+    drift 5s ease-in-out 1.1s infinite alternate;
+}
+.deco b:nth-child(1) i {
+  width: 70rem;
+  height: 70rem;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    closest-side,
+    transparent 0 calc(5rem - 1px),
+    var(--line) calc(5rem - 1px) 5rem
+  );
+}
+.deco b:nth-child(2) i {
+  width: 16rem;
+  height: 16rem;
+  background: var(--accent);
+}
+.deco b:nth-child(3) i {
+  width: 14rem;
+  height: 14rem;
+  background: var(--primary);
+}
+.deco-feature b:nth-child(1) {
+  right: -30rem;
+  top: -10rem;
+}
+.deco-feature b:nth-child(2) {
+  left: -8rem;
+  top: 30rem;
+}
+.deco-feature b:nth-child(2) i {
+  border-radius: 0 100% 0 0;
+}
+.deco-feature b:nth-child(3) {
+  right: -7rem;
+  top: 24rem;
+}
+.deco-feature b:nth-child(3) i {
+  border-radius: 50%;
+}
+.deco-solution b:nth-child(1),
+.deco-index b:nth-child(1) {
+  left: calc(50% - 35rem);
+  top: -30rem;
+}
+.deco-solution b:nth-child(2) {
+  left: -6rem;
+  top: 6rem;
+}
+.deco-solution b:nth-child(2) i {
+  border-radius: 50%;
+}
+.deco-solution b:nth-child(3) {
+  right: -5rem;
+  top: 18rem;
+}
+.deco-solution b:nth-child(3) i {
+  border-radius: 2rem;
+  rotate: 18deg;
+}
+.deco-index b:nth-child(2) {
+  left: -10rem;
+  top: 10rem;
+}
+.deco-index b:nth-child(2) i {
+  border-radius: 100% 0;
+}
+.deco-index b:nth-child(3) {
+  right: -9rem;
+  top: 4rem;
+}
+.deco-index b:nth-child(3) i {
+  border-radius: 100% 0 0 100%;
+}
+@media (max-width: 1100px) {
+  .deco b:nth-child(n + 2) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deco i,
+  .stage-in,
+  .word > span,
+  .chip {
+    animation: none !important;
+  }
+}

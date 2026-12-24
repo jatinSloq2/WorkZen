@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Shell, Faq, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
-import { FeatureHero } from '@/components/sections/feature-hero';
+import { SolutionHero } from '@/components/sections/solution-hero';
 import { Story, Shift } from '@/components/sections/story';
 import { ToolTabs } from '@/components/sections/team-tools';
 import { features, solutions } from '@/content/routes';
@@ -36,7 +36,13 @@ export default async function Page({ params }: Props) {
       title={page.headline}
       intro={page.problem}
       hero={
-        <FeatureHero id={slug} title={page.headline} intro={info.intro[0]!} start={info.start} />
+        <SolutionHero
+          start={info.start}
+          name={name}
+          title={page.headline}
+          intro={info.intro[0]!}
+          steps={info.chapters.map((c) => c.title)}
+        />
       }
     >
       <div id="more" className="scroll-mt-24" />

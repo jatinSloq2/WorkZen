@@ -1,7 +1,7 @@
+import Link from 'next/link';
 import { Reveal } from '@/components/animations/reveal';
-import { HeroShell, type Chip } from '@/components/hero/hero-shell';
-import type { View } from '@/components/hero/preview';
-import { features, solutions } from '@/content/routes';
+import { Deco, Title } from '@/components/hero/motion';
+import { Preview, type View } from '@/components/hero/preview';
 
 const views: Record<string, View> = {
   'project-management': 'Projects',
@@ -11,61 +11,46 @@ const views: Record<string, View> = {
   analytics: 'Reports',
 };
 
-const chips: Partial<Record<View, Chip[]>> & { Overview: Chip[] } = {
-  Overview: [
-    ['New task', 'Write release notes'],
-    ['Moved', 'Launch email to review'],
-    ['Owner', 'Ravi takes the invite link'],
-    ['Done', 'Domain set up'],
-  ],
-  Projects: [
-    ['Milestone', 'Designs approved'],
-    ['Progress', 'Website launch'],
-    ['Due soon', 'Public launch'],
-    ['Template', 'Client onboarding'],
-  ],
-  'Daily updates': [
-    ['Comment', 'Shorter headline?'],
-    ['Mention', '@Asha check the copy'],
-    ['File added', 'layout-v3.png'],
-    ['Update', 'Layouts approved'],
-  ],
-  Workload: [
-    ['Heavy week', 'Ravi has 7 open'],
-    ['Has room', 'Meera has 2 open'],
-    ['On leave', 'Kabir on Friday'],
-    ['Reassigned', 'Two tasks to Meera'],
-  ],
-  Blockers: [
-    ['Blocker raised', 'Server access'],
-    ['Waiting on', 'Copy approval'],
-    ['Cleared', 'Design question'],
-    ['Due Friday', 'Release notes'],
-  ],
-  Reports: [
-    ['Completed', '24 tasks'],
-    ['Open', '11 tasks'],
-    ['Blocked', '2 tasks'],
-    ['Export', 'Ready to download'],
-  ],
-};
+type Props = { id: string; title: string; intro: string; chips: string[] };
 
-type Props = { id: string; title: string; intro: string; start?: View };
-
-export function FeatureHero({ id, title, intro, start }: Props) {
-  const view = start ?? views[id] ?? 'Overview';
-  const words = title.split(' ');
-
+/** Split headline, two chips pinned to a playing preview. */
+export function FeatureHero({ id, title, intro, chips }: Props) {
   return (
     <Reveal>
-      <HeroShell
-        eyebrow={features[id] ?? solutions[id] ?? 'The Workzen platform'}
-        lines={[words.slice(0, -2).join(' '), words.slice(-2).join(' ')]}
-        intro={intro}
-        action={{ label: 'See how it works', href: '#more' }}
-        chips={chips[view] ?? chips.Overview}
-        start={view}
-      />
+      <header className="hero">
+        <Deco kind="feature" />
+        <div className="wrap relative grid items-end gap-8 lg:grid-cols-[3fr_2fr]">
+          <h1 className="display text-[clamp(2.6rem,5.4vw,5.25rem)] leading-[0.98]">
+            <Title text={title} />
+          </h1>
+          <div className="rise [animation-delay:450ms]">
+            <p className="text-lg leading-8 opacity-80">{intro}</p>
+            <div className="mt-6 flex flex-wrap gap-4">
+              <Link href="/signup" className="btn btn-primary">
+                Get started
+              </Link>
+              <a href="#more" className="btn">
+                See how it works
+              </a>
+            </div>
+          </div>
+        </div>
+        <div className="stage-in">
+          {chips.slice(0, 2).map((chip, i) => (
+            <p
+              key={chip}
+              aria-hidden
+              className={`chip hidden lg:block ${i ? 'right-[3%] bottom-10' : 'top-8 left-[2%]'}`}
+              style={{ animationDelay: `${1 + i * 0.3}s, ${-i * 1.5}s` }}
+            >
+              <b>{chip}</b>
+            </p>
+          ))}
+          <div data-hero-stage>
+            <Preview start={views[id]} />
+          </div>
+        </div>
+      </header>
     </Reveal>
   );
 }

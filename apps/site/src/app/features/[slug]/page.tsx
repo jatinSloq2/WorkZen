@@ -41,7 +41,14 @@ export default async function Page({ params }: Props) {
   return (
     <Detail
       faq={info.faq}
-      hero={<FeatureHero id={slug} title={page.headline} intro={page.intro} />}
+      hero={
+        <FeatureHero
+          chips={info.chapters.map((c) => c.title)}
+          id={slug}
+          title={page.headline}
+          intro={page.intro}
+        />
+      }
       eyebrow="FEATURE"
       name={features[slug]!}
       page={page}

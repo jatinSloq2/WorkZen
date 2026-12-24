@@ -1,3 +1,4 @@
+import { Words } from './motion';
 import { Preview, type View } from './preview';
 
 export type Chip = [tag: string, text: string];
@@ -8,17 +9,6 @@ const places = [
   'left-[7%] top-[24rem]',
   'right-[8%] top-[26rem]',
 ];
-
-/** Headline words rise one after another. */
-function Words({ text, from }: { text: string; from: number }) {
-  return text.split(' ').map((word, i) => (
-    <span key={word + i}>
-      <span className="word">
-        <span style={{ animationDelay: `${(from + i) * 70}ms` }}>{word}</span>
-      </span>{' '}
-    </span>
-  ));
-}
 
 type Props = {
   eyebrow: string;

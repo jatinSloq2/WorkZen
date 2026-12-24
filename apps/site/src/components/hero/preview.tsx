@@ -51,7 +51,13 @@ function Bar({ label, value, note }: { label: string; value: number; note: strin
   );
 }
 
-export function Preview({ start = 'Overview' }: { start?: View }) {
+export function Preview({
+  start = 'Overview',
+  autoplay = true,
+}: {
+  start?: View;
+  autoplay?: boolean;
+}) {
   const [view, setView] = useState<View>(start);
   const [tasks, setTasks] = useState(seed);
   const [log, setLog] = useState<string[]>(
@@ -70,7 +76,7 @@ export function Preview({ start = 'Overview' }: { start?: View }) {
   const visible = useRef(true);
 
   useEffect(() => {
-    setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    setPlaying(autoplay && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const watch = new IntersectionObserver(
       ([entry]) => {
         visible.current = entry!.isIntersecting;
@@ -79,7 +85,7 @@ export function Preview({ start = 'Overview' }: { start?: View }) {
     );
     watch.observe(root.current!);
     return () => watch.disconnect();
-  }, []);
+  }, [autoplay]);
 
   useEffect(() => {
     if (!playing) return;

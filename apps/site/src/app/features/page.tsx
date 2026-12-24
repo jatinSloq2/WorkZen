@@ -1,4 +1,3 @@
-import { FeatureHero } from '@/components/sections/feature-hero';
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Finder } from '@/components/sections/interactive';
@@ -15,13 +14,6 @@ export const metadata = seo(
 export default function Page() {
   return (
     <Shell
-      hero={
-        <FeatureHero
-          id="all"
-          title="Everything that moves work forward."
-          intro="Plan projects, give work an owner, spot blockers and read progress in one workspace."
-        />
-      }
       eyebrow="FEATURES"
       title="Everything that moves work forward."
       intro="Pick a page to see the problem it addresses and where it helps."
