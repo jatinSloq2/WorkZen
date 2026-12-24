@@ -2,7 +2,7 @@
 
 ## Design plan
 - Colour: the app's tokens (`src/styles/tokens.css`). Lime means action, violet means context. Paper sections break up the dark.
-- Type: Inter for display and body, JetBrains Mono only inside product previews.
+- Type and layout as built: see docs/DESIGN.md.
 - Layout: left-aligned, 12 columns, 1200px max. Hard shadows only on CTAs and one emphasised panel per screen.
 - Signature: one task card that moves through Plan, Assign, Execute and Review as you scroll. Everything else stays quiet.
 - 3D: the floating workspace in the hero only. HTML preview first, WebGL loaded later; static on mobile, reduced motion or no WebGL.
