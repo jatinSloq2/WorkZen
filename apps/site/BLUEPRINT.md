@@ -11,15 +11,21 @@
 | Section | Folder |
 |---|---|
 | Announcement, navigation | navigation |
-| Hero | hero, 3d |
-| Credibility, problem, solution | sections |
-| Feature bento (8 cards) | bento, product-preview |
+| Hero with self-playing preview | hero |
+| Feature ribbon, statement, problem | sections |
+| Feature bento (8 cards) | bento |
+| Backlog-to-done walkthrough (screenshots) | sections |
 | Interactive demo | product-preview |
-| Workflow, accountability and workload | animations, sections |
-| Use cases, integrations, proof | sections |
-| Pricing preview | pricing |
-| FAQ, final CTA | sections |
+| Screen gallery, stacked tour (screenshots) | sections |
+| Workflow, day, workload | sections |
+| Access and security, comparison, getting started | sections |
+| Use cases, pricing, FAQ, final CTA | sections |
 | Footer | footer |
+
+## Motion and screenshots
+- Scroll motion is set with data attributes, listed in `components/animations/reveal.tsx`. All of it is off with reduced motion.
+- Screenshots are listed in `content/shots.ts`; files go in `public/shots/`.
+- Integrations and testimonials are left out until there are real ones.
 
 ## Navigation and footer
 Product (features), Solutions, Resources, Pricing, Company (about, contact); Sign in and Get started. Footer: Product, Solutions, Resources, Company, Legal. Only link to routes that exist.

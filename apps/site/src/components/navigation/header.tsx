@@ -57,7 +57,7 @@ export function Header() {
         <div className="flex items-center gap-2 text-sm">
           <ThemeToggle />
           <a href="/login" className="hidden px-3 py-2 sm:block">Sign in</a>
-          <a href="/signup" className="btn btn-primary">Get started</a>
+          <a href="/signup" className="btn btn-primary max-sm:px-3!">Get started</a>
           <button type="button" className="min-h-11 px-2 font-bold lg:hidden" aria-expanded={mobile} aria-controls="mobile-menu" onClick={() => setMobile(!mobile)}>
             {mobile ? 'Close' : 'Menu'}
           </button>

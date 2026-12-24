@@ -10,6 +10,10 @@ import { Features } from '@/components/bento/features';
 import { Workflow } from '@/components/sections/workflow';
 import { Workload } from '@/components/sections/workload';
 import { Closing } from '@/components/sections/closing';
+import { Ribbon, Statement } from '@/components/sections/statement';
+import { Walkthrough } from '@/components/sections/walkthrough';
+import { Gallery } from '@/components/sections/gallery';
+import { Control, Start } from '@/components/sections/start';
 
 export const metadata: Metadata = {
   title: { absolute: 'Workzen | Turn work into progress' },
@@ -19,19 +23,26 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <main id="main">
+      <div aria-hidden className="progress" />
       <Rails />
-      <Hero />
       <Reveal>
+        <Hero />
+        <Ribbon />
+        <Statement />
         <Problem />
         <Features />
+        <Walkthrough />
         <Section id="platform" eyebrow="TRY IT" title="Tick a task. Watch progress move.">
           <Dashboard />
         </Section>
+        <Gallery />
         <div id="tour" className="scroll-mt-24"><Tour /></div>
         <Workflow />
         <Day />
         <div id="workload" className="scroll-mt-24"><Workload /></div>
+        <Control />
         <Connected />
+        <Start />
         <Closing />
       </Reveal>
     </main>

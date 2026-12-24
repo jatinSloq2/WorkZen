@@ -1,10 +1,13 @@
+import type { CSSProperties } from 'react';
+import { Shot } from '@/components/ui/shot';
+import type { ShotId } from '@/content/shots';
 import { Section } from './section';
 
-const tour: [string, string, string, [string, string][]][] = [
-  ['Blockers', 'Stuck work speaks up.', 'Record what is holding a task and who can clear it.', [['Invite email link', 'Waiting on Ravi'], ['Schedule posts', 'Needs approval']]],
-  ['Daily updates', 'Stand-up without the meeting.', 'Each person notes progress and next steps in one place.', [['Asha', 'Release notes drafted'], ['Meera', 'Layouts approved']]],
-  ['Time off and holidays', 'Plan around who is away.', 'Keep leave and holidays beside the work, so dates stay realistic.', [['Kabir', 'On leave Friday'], ['25 December', 'Holiday']]],
-  ['Reports', 'Answers before the status meeting.', 'See what is finished, what is open and where attention is needed.', [['Website launch', '50% done'], ['Mobile app', '25% done']]],
+const tour: [string, string, string, [string, string][], ShotId][] = [
+  ['Blockers', 'Stuck work speaks up.', 'Record what is holding a task and who can clear it.', [['Invite email link', 'Waiting on Ravi'], ['Schedule posts', 'Needs approval']], 'blockers'],
+  ['Daily updates', 'Stand-up without the meeting.', 'Each person notes progress and next steps in one place.', [['Asha', 'Release notes drafted'], ['Meera', 'Layouts approved']], 'daily-updates'],
+  ['Time off and holidays', 'Plan around who is away.', 'Keep leave and holidays beside the work, so dates stay realistic.', [['Kabir', 'On leave Friday'], ['25 December', 'Holiday']], 'time-off'],
+  ['Reports', 'Answers before the status meeting.', 'See what is finished, what is open and where attention is needed.', [['Website launch', '50% done'], ['Mobile app', '25% done']], 'reports'],
 ];
 const day = [['09:00', 'Check My issues', 'Everyone starts with their own list.'], ['11:00', 'Raise a blocker', 'The problem is visible while there is time to fix it.'], ['14:00', 'Rebalance work', 'A lead moves a task from a full plate to a lighter one.'], ['17:00', 'Post an update', 'Tomorrow starts with context.']];
 const roles = [['Team members', 'Know what is yours, what is due and what comes next.'], ['Team leads', 'See blockers and workload early enough to act.'], ['Managers', 'Follow project progress without chasing people for it.']];
@@ -15,16 +18,19 @@ export function Tour() {
   return (
     <Section eyebrow="INSIDE THE WORKSPACE" title="More than a task list.">
       <div className="space-y-6">
-        {tour.map(([tag, title, text, items], i) => (
-          <article key={tag} data-reveal className="panel grid items-center gap-8 p-6! md:grid-cols-2 md:p-12!">
-            <div className={i % 2 ? 'md:order-2' : ''}>
-              <p className="font-mono text-sm text-(--accent)">{tag}</p>
-              <h3 className="display mt-3 text-4xl">{title}</h3>
-              <p className="mt-3 text-lg opacity-80">{text}</p>
+        {tour.map(([tag, title, text, items, shot], i) => (
+          <article key={tag} data-stack className="stack" style={{ '--i': i } as CSSProperties}>
+            <div className="panel grid items-center gap-8 p-6! md:grid-cols-[2fr_3fr] md:p-10!">
+              <div>
+                <p className="font-mono text-sm text-(--accent)">{tag}</p>
+                <h3 className="display mt-3 text-4xl">{title}</h3>
+                <p className="mt-3 text-lg opacity-80">{text}</p>
+                <ul className="mt-6 space-y-2">
+                  {items.map(([a, b]) => <li key={a} className="flex flex-wrap justify-between gap-2 rounded-lg border border-(--line) bg-(--background) p-3"><b>{a}</b><span className="opacity-70">{b}</span></li>)}
+                </ul>
+              </div>
+              <Shot id={shot} />
             </div>
-            <ul className="space-y-3 rounded-(--radius-panel) bg-(--background) p-5">
-              {items.map(([a, b]) => <li key={a} className="flex flex-wrap justify-between gap-2 rounded-lg border border-(--line) p-4"><b>{a}</b><span className="opacity-70">{b}</span></li>)}
-            </ul>
           </article>
         ))}
       </div>
@@ -36,6 +42,7 @@ export function Day() {
   return (
     <>
       <Section eyebrow="A WORKING DAY" title="From first check-in to hand-off.">
+        <div aria-hidden data-draw className="mb-4 h-1.5 rounded bg-(--primary)" />
         <ol className="grid gap-px overflow-hidden rounded-(--radius-panel) bg-(--line) md:grid-cols-4">
           {day.map(([time, title, text]) => <li key={time} data-reveal className="bg-(--surface) p-6"><span className="display text-4xl text-(--primary-text)">{time}</span><h3 className="mt-8 text-lg font-bold">{title}</h3><p className="mt-2 opacity-75">{text}</p></li>)}
         </ol>
