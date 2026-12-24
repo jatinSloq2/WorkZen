@@ -37,10 +37,14 @@ export default function Page() {
           <Dashboard />
         </Section>
         <Gallery />
-        <div id="tour" className="scroll-mt-24"><Tour /></div>
+        <div id="tour" className="scroll-mt-24">
+          <Tour />
+        </div>
         <Workflow />
         <Day />
-        <div id="workload" className="scroll-mt-24"><Workload /></div>
+        <div id="workload" className="scroll-mt-24">
+          <Workload />
+        </div>
         <Control />
         <Connected />
         <Start />

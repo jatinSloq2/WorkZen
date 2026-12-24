@@ -1,6 +1,18 @@
 import type { ReactNode } from 'react';
 
-export function Section({ eyebrow, title, intro, children, id }: { eyebrow: string; title: string; intro?: string; children: ReactNode; id?: string }) {
+export function Section({
+  eyebrow,
+  title,
+  intro,
+  children,
+  id,
+}: {
+  eyebrow: string;
+  title: string;
+  intro?: string;
+  children: ReactNode;
+  id?: string;
+}) {
   return (
     <section id={id} className="wrap scroll-mt-24 pt-(--space-section)">
       <div data-reveal className="mb-10 max-w-2xl">

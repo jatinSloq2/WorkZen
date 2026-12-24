@@ -7,9 +7,18 @@ export const metadata = seo('Comparisons', 'Workzen: compare.', '/compare');
 
 export default function Page() {
   return (
-    <Shell eyebrow="COMPARE" title="Choose the tool that fits your team." intro="Use the same questions for every tool you try.">
+    <Shell
+      eyebrow="COMPARE"
+      title="Choose the tool that fits your team."
+      intro="Use the same questions for every tool you try."
+    >
       <Section eyebrow="COMPARISONS" title="Pick one.">
-        <Cards items={Object.entries(compare).map(([slug, title]) => ({ title, href: `/compare/${slug}` }))} />
+        <Cards
+          items={Object.entries(compare).map(([slug, title]) => ({
+            title,
+            href: `/compare/${slug}`,
+          }))}
+        />
       </Section>
     </Shell>
   );

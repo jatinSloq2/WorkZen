@@ -4,7 +4,10 @@ import { Section } from './section';
 const steps = [
   ['Create a workspace', 'Name it after your company or team.'],
   ['Invite your people', 'Send invitations and give each person a role.'],
-  ['Add or import work', 'Start a project, or bring issues in from a CSV file, including a Jira export.'],
+  [
+    'Add or import work',
+    'Start a project, or bring issues in from a CSV file, including a Jira export.',
+  ],
   ['Give it an owner', 'Assign the first tasks and set due dates.'],
 ];
 
@@ -21,7 +24,9 @@ export function Start() {
           </li>
         ))}
       </ol>
-      <Link href="/signup" className="btn btn-primary mt-8">Create a workspace</Link>
+      <Link href="/signup" className="btn btn-primary mt-8">
+        Create a workspace
+      </Link>
     </Section>
   );
 }

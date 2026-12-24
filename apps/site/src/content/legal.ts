@@ -1,14 +1,23 @@
 /** Each "## " starts a section; every other line is a paragraph. */
 const doc = (title: string, intro: string, body: string) => ({
-  title, intro: `${intro} Last updated 24 December 2026.`, draft: false,
-  sections: body.trim().split('## ').filter(Boolean).map((s) => {
-    const [h, ...p] = s.trim().split('\n');
-    return [h!, p.filter(Boolean).join('\n')] as [string, string];
-  }),
+  title,
+  intro: `${intro} Last updated 24 December 2026.`,
+  draft: false,
+  sections: body
+    .trim()
+    .split('## ')
+    .filter(Boolean)
+    .map((s) => {
+      const [h, ...p] = s.trim().split('\n');
+      return [h!, p.filter(Boolean).join('\n')] as [string, string];
+    }),
 });
 
 export const legal = {
-  privacy: doc('Privacy policy', 'What information Workzen handles, why we handle it, who can see it, how long it is kept and what control you have.', `
+  privacy: doc(
+    'Privacy policy',
+    'What information Workzen handles, why we handle it, who can see it, how long it is kept and what control you have.',
+    `
 ## What this policy covers
 This policy applies to the Workzen website and the Workzen app. The website describes the product. The app is where teams create workspaces, plan projects and record their work.
 It explains our handling of personal information, which means information that relates to a person who can be identified. A name on a task, a comment you wrote and a record of your leave are all examples.
@@ -58,8 +67,12 @@ To make a request, use the Contact page and tell us which account and workspace 
 Workzen is designed for workplaces and is not directed at children. If you believe a child has created an account, contact us so that we can look into it.
 ## Changes to this policy
 We may update this policy when the product or the law changes. The new version and date will appear here. For significant changes we will take reasonable steps to tell account holders.
-`),
-  terms: doc('Terms of service', 'The agreement that applies when you use Workzen, explained section by section.', `
+`,
+  ),
+  terms: doc(
+    'Terms of service',
+    'The agreement that applies when you use Workzen, explained section by section.',
+    `
 ## Accepting these terms
 These terms form an agreement between you and Workzen. By creating an account, accepting an invitation or using the service, you agree to them. If you do not agree, please do not use Workzen.
 If you use Workzen for a company or other organization, you confirm that you have authority to act for it, and these terms apply to that organization too.
@@ -99,8 +112,12 @@ Nothing in these terms removes consumer rights or liability that cannot lawfully
 ## Changes, disputes and contact
 We may update these terms and will publish the new version with its date. Continuing to use Workzen after it takes effect means you accept it.
 If you have a concern, please contact us first so that we can try to resolve it. This does not remove your right to go to a court or authority that has jurisdiction.
-`),
-  cookies: doc('Cookie policy', 'What Workzen stores in your browser, what each item does and how to control it.', `
+`,
+  ),
+  cookies: doc(
+    'Cookie policy',
+    'What Workzen stores in your browser, what each item does and how to control it.',
+    `
 ## What cookies and local storage are
 A cookie is a small piece of text that a website asks your browser to keep and send back with later requests. It lets a service recognise a signed-in browser.
 Local storage is another space in your browser. A page can read what it saved there, but it is not automatically sent with every request.
@@ -115,8 +132,12 @@ This website currently loads no analytics or advertising scripts, so it sets no 
 ## Controlling storage
 Your browser settings let you view, delete and block cookies and site data. You can also use a private window, which normally discards them when closed.
 Clearing data signs you out and returns the theme to its default. On a shared computer, sign out when you finish.
-`),
-  security: doc('Security', 'The safeguards built into Workzen, what you should do yourself and how to report a weakness.', `
+`,
+  ),
+  security: doc(
+    'Security',
+    'The safeguards built into Workzen, what you should do yourself and how to report a weakness.',
+    `
 ## A shared responsibility
 No online service can promise perfect security. We build safeguards into Workzen, and each workspace controls who is let in and what is stored. Both matter.
 ## Password protection
@@ -137,5 +158,6 @@ Use the Contact page. Describe where the problem is, the steps to reproduce it a
 Test only with accounts and workspaces you own. Do not access, change or delete other people’s data, disrupt the service or publish details before we have had a reasonable chance to fix the problem.
 ## If something goes wrong
 If you think your account is compromised, change your password, review two-factor settings and contact your workspace owner and us. Where the law requires us to notify people or authorities about an incident, we will.
-`),
+`,
+  ),
 };

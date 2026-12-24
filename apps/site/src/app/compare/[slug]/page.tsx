@@ -25,8 +25,14 @@ export default async function Page({ params }: Props) {
   const title = compare[(await params).slug as keyof typeof compare];
   if (!title) notFound();
   return (
-    <Shell eyebrow="COMPARE" title={title} intro="We don’t publish claims about other products that we haven’t verified. Test both with one real project.">
-      <Section eyebrow="CHECKLIST" title="What to compare."><Cards items={checks} /></Section>
+    <Shell
+      eyebrow="COMPARE"
+      title={title}
+      intro="We don’t publish claims about other products that we haven’t verified. Test both with one real project."
+    >
+      <Section eyebrow="CHECKLIST" title="What to compare.">
+        <Cards items={checks} />
+      </Section>
     </Shell>
   );
 }

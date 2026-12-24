@@ -12,7 +12,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001'),
   openGraph: { siteName: 'Workzen', type: 'website' },
   // Set NEXT_PUBLIC_ALLOW_INDEXING=true at launch.
-  robots: process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true' ? { index: true, follow: true } : { index: false, follow: false },
+  robots:
+    process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true'
+      ? { index: true, follow: true }
+      : { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -20,10 +23,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Applies the saved theme before first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}" }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}",
+          }}
+        />
       </head>
       <body>
-        <a href="#main" className="sr-only focus:not-sr-only">Skip to content</a>
+        <a href="#main" className="sr-only focus:not-sr-only">
+          Skip to content
+        </a>
         <Header />
         {children}
         <Footer />

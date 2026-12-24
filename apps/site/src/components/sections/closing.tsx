@@ -14,8 +14,14 @@ const cases: [keyof typeof solutions, string][] = [
   ['small-businesses', 'Replace scattered spreadsheets with one shared list.'],
 ];
 const faq = [
-  ['What is Workzen?', 'A workspace to organize projects, coordinate teams and keep responsibilities clear.'],
-  ['Who is it for?', 'Teams that need to see who owns what, such as software, product, marketing and operations teams.'],
+  [
+    'What is Workzen?',
+    'A workspace to organize projects, coordinate teams and keep responsibilities clear.',
+  ],
+  [
+    'Who is it for?',
+    'Teams that need to see who owns what, such as software, product, marketing and operations teams.',
+  ],
   ['How much does it cost?', 'Pricing has not been published yet.'],
 ];
 faq.push(
@@ -32,7 +38,10 @@ export function Closing() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {loop.map(([, [slug, text]]) => (
             <li key={slug} data-reveal className="min-w-0">
-              <Link href={`/solutions/${slug}`} className="panel block h-full transition-transform hover:-translate-y-2 hover:shadow-(--shadow-neo)">
+              <Link
+                href={`/solutions/${slug}`}
+                className="panel block h-full transition-transform hover:-translate-y-2 hover:shadow-(--shadow-neo)"
+              >
                 <h3 className="text-lg font-bold">{solutions[slug]}</h3>
                 <p className="mt-2 opacity-75">{text}</p>
               </Link>
@@ -42,9 +51,16 @@ export function Closing() {
       </Section>
 
       <Section eyebrow="PRICING" title="Plans are on the way.">
-        <div data-reveal className="panel flex flex-wrap items-center justify-between gap-4 border-2! p-8! shadow-(--shadow-neo)">
-          <p className="max-w-xl text-lg">Prices are not published yet. Ask us what your team needs.</p>
-          <Link href="/contact" className="btn">Contact us</Link>
+        <div
+          data-reveal
+          className="panel flex flex-wrap items-center justify-between gap-4 border-2! p-8! shadow-(--shadow-neo)"
+        >
+          <p className="max-w-xl text-lg">
+            Prices are not published yet. Ask us what your team needs.
+          </p>
+          <Link href="/contact" className="btn">
+            Contact us
+          </Link>
         </div>
       </Section>
 
@@ -60,13 +76,24 @@ export function Closing() {
       </Section>
 
       <section className="wrap pt-(--space-section)">
-        <div data-reveal className="grid items-center gap-10 overflow-hidden rounded-(--radius-panel) border-2 border-(--primary) bg-(--surface) p-8 md:grid-cols-[1fr_16rem] md:p-14">
+        <div
+          data-reveal
+          className="grid items-center gap-10 overflow-hidden rounded-(--radius-panel) border-2 border-(--primary) bg-(--surface) p-8 md:grid-cols-[1fr_16rem] md:p-14"
+        >
           <div>
-            <h2 className="text-(length:--text-display) leading-none font-extrabold text-balance">Bring your team’s work into focus.</h2>
-            <p className="mt-4 text-lg opacity-80">One connected workspace to plan, collaborate and deliver with clarity.</p>
+            <h2 className="text-(length:--text-display) leading-none font-extrabold text-balance">
+              Bring your team’s work into focus.
+            </h2>
+            <p className="mt-4 text-lg opacity-80">
+              One connected workspace to plan, collaborate and deliver with clarity.
+            </p>
             <div className="mt-8 flex flex-wrap gap-4">
-              <Link href="/signup" className="btn btn-primary">Get started</Link>
-              <Link href="/features" className="btn">Explore features</Link>
+              <Link href="/signup" className="btn btn-primary">
+                Get started
+              </Link>
+              <Link href="/features" className="btn">
+                Explore features
+              </Link>
             </div>
           </div>
           <div className="mx-auto grid w-full h-56 place-items-center [perspective:700px]">

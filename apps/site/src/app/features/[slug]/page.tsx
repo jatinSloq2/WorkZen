@@ -1,8 +1,10 @@
+import { FeatureHero } from '@/components/sections/feature-hero';
 import { notFound } from 'next/navigation';
 import { Detail } from '@/components/sections/page-kit';
 import { Demo } from '@/components/sections/demos';
 import { Section } from '@/components/sections/section';
-import { details } from '@/content/details';
+import { detail } from '@/content/details';
+import { Story, Shift } from '@/components/sections/story';
 import { seo, jsonLd, site } from '@/lib/seo/meta';
 import { features } from '@/content/routes';
 import { featurePages } from '@/content/features';
@@ -21,10 +23,61 @@ export default async function Page({ params }: Props) {
   const slug = (await params).slug as keyof typeof features;
   const page = featurePages[slug];
   if (!page) notFound();
-  const crumbs = [['Home', '/'], ['Features', '/features'], [features[slug]!, `/features/${slug}`]];
-  const ld = { '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: new URL(path!, site).href })) };
-  return <Detail eyebrow="FEATURE" name={features[slug]!} page={page}><div className="wrap pt-16"><Demo id={slug} /></div>
-    <Section eyebrow="HOW IT WORKS" title={`${features[slug]!}, step by step.`}>
-      <ol className="space-y-4">{details[slug]!.map(([h, t], i) => <li key={h} className="panel lift grid gap-3 p-6! md:grid-cols-[4rem_14rem_1fr]"><span className="display text-3xl text-(--primary-text)">0{i + 1}</span><h3 className="text-xl font-bold">{h}</h3><p className="leading-relaxed opacity-80">{t}</p></li>)}</ol>
-    </Section><script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} /></Detail>;
+  const crumbs = [
+    ['Home', '/'],
+    ['Features', '/features'],
+    [features[slug]!, `/features/${slug}`],
+  ];
+  const ld = {
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map(([name, path], i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name,
+      item: new URL(path!, site).href,
+    })),
+  };
+  const info = detail(slug);
+  return (
+    <Detail
+      faq={info.faq}
+      hero={<FeatureHero id={slug} title={page.headline} intro={page.intro} />}
+      eyebrow="FEATURE"
+      name={features[slug]!}
+      page={page}
+    >
+      <div id="more" className="wrap scroll-mt-24 pt-20">
+        <div className="panel p-6! md:p-10!">
+          <Demo id={slug} />
+        </div>
+      </div>
+      <Section eyebrow="OVERVIEW" title={`What ${features[slug]!.toLowerCase()} means here.`}>
+        <div className="grid gap-8 md:grid-cols-2">
+          {info.intro.map((t) => (
+            <p key={t} className="text-xl leading-9 opacity-85">
+              {t}
+            </p>
+          ))}
+        </div>
+      </Section>
+      <Section eyebrow="WALKTHROUGH" title="Scroll through it, step by step.">
+        <Story chapters={info.chapters} />
+      </Section>
+      <Section eyebrow="THE DIFFERENCE" title="Flip the switch.">
+        <Shift items={info.shifts} />
+      </Section>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          '@type': 'FAQPage',
+          mainEntity: info.faq.map(([name, text]) => ({
+            '@type': 'Question',
+            name,
+            acceptedAnswer: { '@type': 'Answer', text },
+          })),
+        })}
+      />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
+    </Detail>
+  );
 }

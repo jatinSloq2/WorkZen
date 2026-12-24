@@ -1,23 +1,78 @@
-import { seo } from '@/lib/seo/meta';
 import { notFound } from 'next/navigation';
-import { Detail } from '@/components/sections/page-kit';
-
-import { solutions } from '@/content/routes';
+import { Shell, Faq, Cards } from '@/components/sections/page-kit';
+import { Section } from '@/components/sections/section';
+import { FeatureHero } from '@/components/sections/feature-hero';
+import { Story, Shift } from '@/components/sections/story';
+import { ToolTabs } from '@/components/sections/team-tools';
+import { features, solutions } from '@/content/routes';
 import { solutionPages } from '@/content/solutions';
+import { solutionDetail } from '@/content/solution-details';
+import { seo, jsonLd } from '@/lib/seo/meta';
 
 export const dynamicParams = false;
 export const generateStaticParams = () => Object.keys(solutions).map((slug) => ({ slug }));
 
 type Props = { params: Promise<{ slug: string }> };
+type Slug = keyof typeof solutions;
 
 export async function generateMetadata({ params }: Props) {
-  const slug = (await params).slug as keyof typeof solutions;
-  return seo(solutions[slug]!, solutionPages[slug]?.intro ?? '', `/solutions/${slug}`);
+  const slug = (await params).slug as Slug;
+  return seo(
+    solutions[slug]!,
+    `${solutionPages[slug]!.headline} ${solutionPages[slug]!.problem}`,
+    `/solutions/${slug}`,
+  );
 }
 
 export default async function Page({ params }: Props) {
-  const slug = (await params).slug as keyof typeof solutions;
+  const slug = (await params).slug as Slug;
   const page = solutionPages[slug];
   if (!page) notFound();
-  return <Detail eyebrow="SOLUTION" name={solutions[slug]!} page={page}></Detail>;
+  const info = solutionDetail(slug);
+  const name = solutions[slug]!;
+  return (
+    <Shell
+      eyebrow="SOLUTION"
+      title={page.headline}
+      intro={page.problem}
+      hero={
+        <FeatureHero id={slug} title={page.headline} intro={info.intro[0]!} start={info.start} />
+      }
+    >
+      <div id="more" className="scroll-mt-24" />
+      <Section eyebrow="THE CHALLENGE" title={page.problem}>
+        <div className="grid gap-8 md:grid-cols-2">
+          {info.intro.map((t) => (
+            <p key={t} className="text-xl leading-9 opacity-85">
+              {t}
+            </p>
+          ))}
+        </div>
+      </Section>
+      <Section eyebrow="HOW IT WORKS" title={`A working flow for ${name.toLowerCase()}.`}>
+        <Story chapters={info.chapters} />
+      </Section>
+      <Section eyebrow="TRY IT" title="The tools you would use.">
+        <ToolTabs items={page.related.map((id) => [id, features[id]!])} />
+      </Section>
+      <Section eyebrow="THE DIFFERENCE" title="Flip the switch.">
+        <Shift items={info.shifts} />
+      </Section>
+      <Section eyebrow="USE CASES" title="Where to start.">
+        <Cards items={page.uses.map((title) => ({ title }))} />
+      </Section>
+      <Faq items={info.faq} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          '@type': 'FAQPage',
+          mainEntity: info.faq.map(([q, a]) => ({
+            '@type': 'Question',
+            name: q,
+            acceptedAnswer: { '@type': 'Answer', text: a },
+          })),
+        })}
+      />
+    </Shell>
+  );
 }
