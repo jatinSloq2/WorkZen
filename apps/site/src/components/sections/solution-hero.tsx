@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Reveal } from '@/components/animations/reveal';
-import { Deco, Title } from '@/components/hero/motion';
+import { Title } from '@/components/hero/motion';
+import { Deco, FloatingChips } from '@/components/hero/random';
 import { Preview, type View } from '@/components/hero/preview';
 
 type Props = { name: string; title: string; intro: string; steps: string[]; start: View };
@@ -10,7 +11,7 @@ export function SolutionHero({ name, title, intro, steps, start }: Props) {
   return (
     <Reveal>
       <header className="hero">
-        <Deco kind="solution" />
+        <Deco />
         <div className="wrap relative text-center">
           <p className="rise font-mono text-sm text-(--accent)">{name}</p>
           <h1 className="display mx-auto mt-4 max-w-5xl text-[clamp(2.6rem,5.4vw,5.25rem)] leading-[0.98]">
@@ -39,6 +40,7 @@ export function SolutionHero({ name, title, intro, steps, start }: Props) {
           </ol>
         </div>
         <div className="stage-in">
+          <FloatingChips items={steps} />
           <div data-hero-stage>
             <Preview start={start} />
           </div>

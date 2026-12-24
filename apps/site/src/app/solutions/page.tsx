@@ -1,3 +1,4 @@
+import { Cta } from '@/components/sections/endmatter';
 import { TeamPicker } from '@/components/sections/team-tools';
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
@@ -27,6 +28,7 @@ export default function Page() {
           }))}
         />
       </Section>
+      <Cta title="Start with the way your team works." />
     </Shell>
   );
 }

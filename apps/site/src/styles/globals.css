@@ -507,58 +507,6 @@ body {
   height: 14rem;
   background: var(--primary);
 }
-.deco-feature b:nth-child(1) {
-  right: -30rem;
-  top: -10rem;
-}
-.deco-feature b:nth-child(2) {
-  left: -8rem;
-  top: 30rem;
-}
-.deco-feature b:nth-child(2) i {
-  border-radius: 0 100% 0 0;
-}
-.deco-feature b:nth-child(3) {
-  right: -7rem;
-  top: 24rem;
-}
-.deco-feature b:nth-child(3) i {
-  border-radius: 50%;
-}
-.deco-solution b:nth-child(1),
-.deco-index b:nth-child(1) {
-  left: calc(50% - 35rem);
-  top: -30rem;
-}
-.deco-solution b:nth-child(2) {
-  left: -6rem;
-  top: 6rem;
-}
-.deco-solution b:nth-child(2) i {
-  border-radius: 50%;
-}
-.deco-solution b:nth-child(3) {
-  right: -5rem;
-  top: 18rem;
-}
-.deco-solution b:nth-child(3) i {
-  border-radius: 2rem;
-  rotate: 18deg;
-}
-.deco-index b:nth-child(2) {
-  left: -10rem;
-  top: 10rem;
-}
-.deco-index b:nth-child(2) i {
-  border-radius: 100% 0;
-}
-.deco-index b:nth-child(3) {
-  right: -9rem;
-  top: 4rem;
-}
-.deco-index b:nth-child(3) i {
-  border-radius: 100% 0 0 100%;
-}
 @media (max-width: 1100px) {
   .deco b:nth-child(n + 2) {
     display: none;
@@ -613,6 +561,116 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .hero-geo b:nth-child(1) i,
   .deco b:nth-child(1) i {
+    animation: none;
+  }
+}
+
+/* Randomly placed items stay hidden until they have a position. */
+.deco:not([data-ready]) i,
+.floating:not([data-ready]) .chip {
+  display: none;
+}
+
+/* Closing sections: use-case rows, related tiles, FAQ and call to action. */
+.row {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  align-items: center;
+  padding: 1.75rem 1rem;
+  background: linear-gradient(var(--primary), var(--primary)) left / 0 100% no-repeat;
+  transition:
+    background-size 0.4s var(--ease-out),
+    color 0.3s;
+}
+.row:hover {
+  background-size: 100% 100%;
+  color: var(--on-primary);
+}
+.tile {
+  position: relative;
+  overflow: hidden;
+}
+.tile-shape {
+  position: absolute;
+  top: -2rem;
+  right: -2rem;
+  width: 8rem;
+  height: 8rem;
+  background: var(--primary);
+  transition:
+    rotate 0.5s var(--ease-out),
+    scale 0.5s var(--ease-out);
+}
+.tile-shape-0 {
+  border-radius: 50%;
+}
+.tile-shape-1 {
+  border-radius: 0 0 0 100%;
+  background: var(--accent);
+}
+.tile-shape-2 {
+  border-radius: 2rem;
+  rotate: 20deg;
+}
+.tile:hover .tile-shape {
+  rotate: 90deg;
+  scale: 1.25;
+}
+.faq summary {
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq-mark {
+  font-size: 2rem;
+  color: var(--primary-text);
+  transition: rotate 0.25s;
+}
+.faq[open] .faq-mark {
+  rotate: 45deg;
+}
+.cta {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: clamp(3rem, 8vw, 6rem) 1.5rem;
+  text-align: center;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.cta > i {
+  position: absolute;
+  width: 22rem;
+  height: 22rem;
+  border-radius: 50%;
+  border: 3rem solid var(--accent);
+  left: -9rem;
+  bottom: -11rem;
+  animation: drift 5s ease-in-out infinite alternate;
+}
+.cta > i + i {
+  left: auto;
+  bottom: auto;
+  right: -9rem;
+  top: -11rem;
+  border-color: var(--on-primary);
+}
+.cta .btn {
+  border-color: var(--on-primary);
+  color: var(--on-primary);
+}
+.cta .btn-primary {
+  background: var(--on-primary);
+  color: var(--primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .tile-shape,
+  .faq-mark {
+    transition: none;
+  }
+  .cta > i {
     animation: none;
   }
 }

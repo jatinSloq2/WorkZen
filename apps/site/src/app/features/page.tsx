@@ -1,3 +1,4 @@
+import { Cta } from '@/components/sections/endmatter';
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Finder } from '@/components/sections/interactive';
@@ -29,6 +30,7 @@ export default function Page() {
           />
         </div>
       </Section>
+      <Cta title="See your team’s work in one place." />
     </Shell>
   );
 }

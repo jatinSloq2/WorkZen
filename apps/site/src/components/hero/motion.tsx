@@ -22,20 +22,3 @@ export function Title({ text }: { text: string }) {
     </>
   );
 }
-
-/** Background shapes. Each page type arranges the same three differently. */
-export function Deco({ kind }: { kind: 'feature' | 'solution' | 'index' }) {
-  return (
-    <div aria-hidden className={`deco deco-${kind}`}>
-      <b data-parallax="140">
-        <i />
-      </b>
-      <b data-parallax="-120">
-        <i />
-      </b>
-      <b data-parallax="180">
-        <i />
-      </b>
-    </div>
-  );
-}

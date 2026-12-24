@@ -3,7 +3,8 @@ import { Workflow } from '@/components/sections/workflow';
 import { statements } from '@/content/statements';
 import { Start } from '@/components/sections/start';
 import { notFound } from 'next/navigation';
-import { Shell, Faq, Cards } from '@/components/sections/page-kit';
+import { Shell } from '@/components/sections/page-kit';
+import { UseCases, Related, Faq, Cta } from '@/components/sections/endmatter';
 import { Section } from '@/components/sections/section';
 import { SolutionHero } from '@/components/sections/solution-hero';
 import { Story, Shift } from '@/components/sections/story';
@@ -71,11 +72,22 @@ export default async function Page({ params }: Props) {
       <Section eyebrow="THE DIFFERENCE" title="Flip the switch.">
         <Shift items={info.shifts} />
       </Section>
-      <Section eyebrow="USE CASES" title="Where to start.">
-        <Cards items={page.uses.map((title) => ({ title }))} />
-      </Section>
-      <Faq items={info.faq} />
+      <UseCases title="Where to start." items={page.uses} />
+      <Related
+        title="Other teams."
+        items={Object.keys(solutions)
+          .filter((other) => other !== slug)
+          .sort((a, b) => Number(b > slug) - Number(a > slug))
+          .slice(0, 3)
+          .map((other) => ({
+            title: solutions[other as Slug]!,
+            text: solutionPages[other as Slug]!.problem,
+            href: `/solutions/${other}`,
+          }))}
+      />
       <Start />
+      <Faq items={info.faq} />
+      <Cta title={page.headline} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({
