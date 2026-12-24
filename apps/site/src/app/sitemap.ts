@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { posts } from '@/content/library';
 import { features, solutions, compare } from '@/content/routes';
 
 const base = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001';
@@ -13,9 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     'contact',
     'resources',
     'blog',
-    'blog/ownership-without-micromanaging',
-    'blog/a-weekly-review-that-works',
-    'blog/seeing-overload-early',
+    ...Object.keys(posts).map((slug) => `blog/${slug}`),
     'changelog',
     'status',
     'careers',

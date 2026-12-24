@@ -9,10 +9,10 @@ import { Section } from '@/components/sections/section';
 import { SolutionHero } from '@/components/sections/solution-hero';
 import { Story, Shift } from '@/components/sections/story';
 import { ToolTabs } from '@/components/sections/team-tools';
-import { features, solutions } from '@/content/routes';
+import { features, solutions, searchTitles } from '@/content/routes';
 import { solutionPages } from '@/content/solutions';
 import { solutionDetail } from '@/content/solution-details';
-import { seo, jsonLd } from '@/lib/seo/meta';
+import { seo, jsonLd, site } from '@/lib/seo/meta';
 
 export const dynamicParams = false;
 export const generateStaticParams = () => Object.keys(solutions).map((slug) => ({ slug }));
@@ -23,7 +23,7 @@ type Slug = keyof typeof solutions;
 export async function generateMetadata({ params }: Props) {
   const slug = (await params).slug as Slug;
   return seo(
-    solutions[slug]!,
+    searchTitles[slug]!,
     `${solutionPages[slug]!.headline} ${solutionPages[slug]!.problem}`,
     `/solutions/${slug}`,
   );
@@ -96,6 +96,22 @@ export default async function Page({ params }: Props) {
             '@type': 'Question',
             name: q,
             acceptedAnswer: { '@type': 'Answer', text: a },
+          })),
+        })}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            ['Home', '/'],
+            ['Solutions', '/solutions'],
+            [name, `/solutions/${slug}`],
+          ].map(([crumb, path], i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            name: crumb,
+            item: new URL(path!, site).href,
           })),
         })}
       />

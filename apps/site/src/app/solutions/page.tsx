@@ -7,8 +7,8 @@ import { solutions } from '@/content/routes';
 import { solutionPages } from '@/content/solutions';
 
 export const metadata = seo(
-  'Solutions',
-  'How different teams use Workzen to keep ownership clear.',
+  'Work management solutions by team',
+  'See how software, marketing, product, operations, remote and agency teams use Workzen to keep ownership clear.',
   '/solutions',
 );
 

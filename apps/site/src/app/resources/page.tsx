@@ -7,7 +7,7 @@ import { glossary, playbooks } from '@/content/support';
 
 export const metadata = seo(
   'Resources',
-  'Playbooks, checklists, guides and answers for teams.',
+  'Playbooks, checklists, guides, templates and answers to help teams plan work and keep ownership clear.',
   '/resources',
 );
 

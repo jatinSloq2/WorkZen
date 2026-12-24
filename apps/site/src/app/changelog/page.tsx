@@ -2,7 +2,11 @@ import { seo } from '@/lib/seo/meta';
 import { Article } from '@/components/sections/article';
 import { docs } from '@/content/pages';
 
-export const metadata = seo(docs.changelog.title, docs.changelog.intro, '/changelog');
+export const metadata = seo(
+  docs.changelog.title,
+  'Workzen release notes and the features available in the app today, from projects and issues to reports.',
+  '/changelog',
+);
 
 export default function Page() {
   return <Article id="changelog" />;

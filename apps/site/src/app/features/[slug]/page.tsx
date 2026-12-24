@@ -10,7 +10,7 @@ import { Section } from '@/components/sections/section';
 import { detail } from '@/content/details';
 import { Story, Shift } from '@/components/sections/story';
 import { seo, jsonLd, site } from '@/lib/seo/meta';
-import { features } from '@/content/routes';
+import { features, searchTitles } from '@/content/routes';
 import { featurePages } from '@/content/features';
 
 export const dynamicParams = false;
@@ -20,7 +20,8 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const slug = (await params).slug as keyof typeof features;
-  return seo(features[slug]!, featurePages[slug]!.intro, `/features/${slug}`);
+  const { headline, intro } = featurePages[slug]!;
+  return seo(searchTitles[slug]!, `${headline} ${intro}`, `/features/${slug}`);
 }
 
 export default async function Page({ params }: Props) {

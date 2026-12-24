@@ -1,4 +1,5 @@
-import { seo } from '@/lib/seo/meta';
+import Link from 'next/link';
+import { seo, jsonLd, site } from '@/lib/seo/meta';
 import { notFound } from 'next/navigation';
 import { Article } from '@/components/sections/article';
 import { posts } from '@/content/library';
@@ -12,11 +13,49 @@ export const generateStaticParams = () => Object.keys(posts).map((slug) => ({ sl
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const post = find(slug);
-  return post ? seo(post.title, post.intro, `/blog/${slug}`) : {};
+  if (!post) return {};
+  const meta = seo(post.title, post.intro, `/blog/${slug}`);
+  return { ...meta, openGraph: { ...meta.openGraph, type: 'article' as const } };
 }
 
 export default async function Page({ params }: Props) {
-  const post = find((await params).slug);
+  const { slug } = await params;
+  const post = find(slug);
   if (!post) notFound();
-  return <Article content={post} />;
+  return (
+    <>
+      <Article content={post} />
+      <nav aria-label="Related reading" className="wrap py-12">
+        <h2 className="display text-2xl">Related reading</h2>
+        <ul className="mt-4 space-y-2">
+          {[
+            ...Object.entries(posts)
+              .filter(([other]) => other !== slug)
+              .slice(0, 3)
+              .map(([other, p]) => [p.title, `/blog/${other}`]),
+            ['Copy a task or project template', '/templates'],
+            ['Task management in Workzen', '/features/task-management'],
+          ].map(([label, href]) => (
+            <li key={href}>
+              <Link href={href!} className="underline">
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd({
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description: post.intro,
+          mainEntityOfPage: new URL(`/blog/${slug}`, site).href,
+          image: new URL('/opengraph-image', site).href,
+          author: { '@type': 'Organization', name: 'Workzen' },
+          publisher: { '@type': 'Organization', name: 'Workzen' },
+        })}
+      />
+    </>
+  );
 }

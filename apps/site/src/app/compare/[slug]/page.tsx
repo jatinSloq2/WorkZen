@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Shell, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { compare } from '@/content/routes';
+import { seo } from '@/lib/seo/meta';
 
 export const dynamicParams = false;
 export const generateStaticParams = () => Object.keys(compare).map((slug) => ({ slug }));
@@ -9,7 +10,14 @@ export const generateStaticParams = () => Object.keys(compare).map((slug) => ({ 
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
-  return { title: compare[(await params).slug as keyof typeof compare] };
+  const { slug } = await params;
+  const title = compare[slug as keyof typeof compare];
+  const other = title?.replace('Workzen vs ', '');
+  return seo(
+    title!,
+    `Comparing Workzen and ${other}? Use this checklist: setup, ownership, workflow, workload, reporting and cost.`,
+    `/compare/${slug}`,
+  );
 }
 
 const checks = [

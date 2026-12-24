@@ -3,7 +3,11 @@ import { Shell, Cards } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { compare } from '@/content/routes';
 
-export const metadata = seo('Comparisons', 'Workzen: compare.', '/compare');
+export const metadata = seo(
+  'Comparisons',
+  'Compare Workzen with Jira, Linear, Asana and Trello using the same checklist for setup, ownership, workflow and cost.',
+  '/compare',
+);
 
 export default function Page() {
   return (

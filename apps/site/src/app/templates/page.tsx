@@ -6,8 +6,8 @@ import { CopyCards } from '@/components/sections/library-tools';
 import { templates } from '@/content/library';
 
 export const metadata = seo(
-  'Templates',
-  'Copy a template into a task, project or message.',
+  'Free task and project templates',
+  'Free outlines from Workzen that you can copy into a task, project or message for your team.',
   '/templates',
 );
 

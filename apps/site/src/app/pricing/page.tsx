@@ -2,7 +2,11 @@ import { seo } from '@/lib/seo/meta';
 import { Shell, Cards, Faq } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 
-export const metadata = seo('Pricing', 'Workzen pricing and plan information.', '/pricing');
+export const metadata = seo(
+  'Pricing',
+  'Workzen pricing is not published yet. Tell us your team size, type of work and current tools, and ask what you need.',
+  '/pricing',
+);
 
 export default function Page() {
   return (

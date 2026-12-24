@@ -135,19 +135,31 @@ export const posts = {
     'Ownership without micromanaging',
     'How to give people clear responsibility and then let them work.',
     `
+## What does task ownership mean?
+Task ownership means one named person is answerable for the outcome. Others can help, but nobody has to guess who will follow it through.
 ## Agree the outcome
 Describe the result and how it will be checked. Leave the method to the person doing it.
+A useful test is whether a reviewer could say yes or no without asking what you meant. “Improve onboarding” fails it. “A new hire can set up their account from the checklist alone” passes.
 ## Choose check-in points
 Agree when you will look, instead of asking whenever you feel unsure. Written updates make this calm.
+For a two week task, a short note twice a week is often enough. Change the rhythm when the risk changes, and say why.
 ## Treat blockers as requests
-When someone reports a blocker, respond with help. If raising one feels risky, people will stay quiet.`,
+When someone reports a blocker, respond with help. If raising one feels risky, people will stay quiet.
+## Signs you are micromanaging
+You ask for updates that are already written down, you change the method after work has started, or decisions wait for you even when the owner could make them.`,
   ),
   'a-weekly-review-that-works': page(
     'A weekly review that works',
     'A thirty minute routine that keeps plans honest.',
     `
+## What is a weekly review?
+A weekly review is a short, regular meeting where a team checks what finished, what slipped and what is blocked, then decides what happens next.
 ## Prepare in writing
 Each person updates their tasks before the meeting, so no time goes on reporting.
+## A thirty minute agenda
+Five minutes: confirm what finished.
+Fifteen minutes: discuss late, blocked and unowned work.
+Ten minutes: agree next week’s priorities and owners.
 ## Look at exceptions
 Discuss late, blocked and unowned work. Items on track need no discussion.
 ## Finish with decisions
@@ -157,12 +169,48 @@ Write who does what by when. Drop anything the team no longer intends to do.`,
     'Seeing overload early',
     'Signs that someone has too much, and what to do about it.',
     `
+## What is workload management?
+Workload management means comparing the work assigned to each person with the time they actually have, then adjusting before deadlines slip.
 ## Watch the signals
 Many open tasks, repeatedly moved dates and late replies often appear before a missed deadline.
+## Count the time people do not have
+Leave, holidays, meetings and support duty all reduce capacity. Check them before assigning new work.
 ## Ask before moving work
 Counts do not show difficulty. Ask what is taking the time.
 ## Change something
 Move a task, move a date or cut scope. Noticing without acting only adds pressure.`,
+  ),
+  'how-to-write-a-task-brief': page(
+    'How to write a clear task brief',
+    'Five lines that stop a task coming back with questions.',
+    `
+## What is a task brief?
+A task brief is a short description of the goal, the owner, the due date, what done means and what the task depends on.
+## The five lines
+Goal: why the work matters and what should change.
+Owner: one person.
+Due date: when it is needed, and what happens if it is late.
+Done when: one or two checks a reviewer can verify.
+Depends on: the people or work you are waiting for.
+## An example
+Goal: stop customers asking where their invoice is. Owner: Sana. Due: Friday. Done when: the invoice link appears in the confirmation email. Depends on: final wording from finance.
+## Common mistakes
+Describing the method instead of the result, naming a whole team as owner and leaving the due date blank.`,
+  ),
+  'bug-triage-process': page(
+    'A simple bug triage process',
+    'How to sort incoming bugs so the important ones get fixed first.',
+    `
+## What is bug triage?
+Bug triage is the routine of reviewing new reports, deciding how serious each one is and giving it an owner or closing it.
+## Collect the same details every time
+What happened, what was expected, steps to reproduce, device and browser, and severity.
+## Separate severity from priority
+Severity is how much harm the bug does. Priority is when you will fix it. A cosmetic fault on the sign-up page can be low severity and high priority.
+## Decide in one pass
+Each report is fixed now, scheduled, sent back for detail or closed with a reason.
+## Keep the queue honest
+Review old reports monthly. A long list nobody intends to fix hides the ones that matter.`,
   ),
 };
 

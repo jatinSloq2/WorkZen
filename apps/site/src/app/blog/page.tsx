@@ -5,7 +5,11 @@ import { Cta } from '@/components/sections/endmatter';
 import { Finder } from '@/components/sections/interactive';
 import { posts } from '@/content/library';
 
-export const metadata = seo('Blog', 'Short reads on ownership, planning and teamwork.', '/blog');
+export const metadata = seo(
+  'Blog on task and team management',
+  'Short reads from Workzen on task ownership, planning, weekly reviews, workload and teamwork.',
+  '/blog',
+);
 
 export default function Page() {
   return (
