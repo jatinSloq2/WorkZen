@@ -14,8 +14,24 @@ export default function Page() {
       <div>
         <h1 className="display rise text-(length:--text-display) leading-none">Talk to us.</h1>
         <p className="mt-6 text-lg opacity-80">
-          Questions about your team’s setup or plans? Send us a message.
+          Sales, support, security or feedback. Pick a topic so it reaches the right person.
         </p>
+        <ol className="mt-8 space-y-3">
+          {[
+            'Send your message with a topic.',
+            'We read it and match it to the right person.',
+            'The reply comes to the email you give us.',
+          ].map((step, i) => (
+            <li
+              key={step}
+              className="panel rise flex gap-4"
+              style={{ animationDelay: `${i * 120}ms` }}
+            >
+              <span className="display text-2xl text-(--accent)">{i + 1}</span>
+              {step}
+            </li>
+          ))}
+        </ol>
       </div>
       <ContactForm />
       <ul className="grid gap-4 md:grid-cols-3 lg:col-span-2">

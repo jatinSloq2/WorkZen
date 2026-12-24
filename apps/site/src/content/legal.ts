@@ -39,7 +39,7 @@ Please record only what your team needs. Avoid putting health details, governmen
 To keep you signed in we keep a session record on our side and a cookie in your browser. Important changes in a workspace are written to an activity log, so teams can see who did what and when.
 Servers that deliver a website normally receive technical details with each request, such as a network address and browser type. These can be used to limit abusive traffic and to investigate faults.
 ## Messages you send us
-The contact form on this website opens your own email application. The website does not collect or store what you type there. If you send the email, we receive it with your address and anything you include, and use it to reply and follow up.
+The contact form on this website saves your name, email, optional company, topic and message in our database. Your network address is held briefly in memory to limit spam. We read it with your address and anything you include, and use it to reply and follow up.
 ## Why we use information
 We use account and workspace information to provide the features you and your team ask for: showing tasks to the right members, calculating progress and workload, producing reports and creating exports.
 We use contact details to send messages that the service depends on, including verification, password reset, invitations and security notices. We also send work notifications and digests according to your settings.

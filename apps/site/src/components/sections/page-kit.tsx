@@ -5,6 +5,7 @@ import { Deco } from '@/components/hero/random';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Reveal } from '@/components/animations/reveal';
+import { Actions } from './cta';
 import { Explorer } from './interactive';
 import { Section } from './section';
 import { features } from '@/content/routes';
@@ -34,14 +35,7 @@ export function Shell({
               <Title text={title} />
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg opacity-80">{intro}</p>
-            <div className="mt-8 flex flex-wrap justify-center gap-4">
-              <Link href="/signup" className="btn btn-primary">
-                Get started
-              </Link>
-              <Link href="/contact" className="btn">
-                Contact us
-              </Link>
-            </div>
+            <Actions />
           </div>
         </header>
       )}

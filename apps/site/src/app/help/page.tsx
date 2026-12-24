@@ -1,9 +1,30 @@
 import { seo } from '@/lib/seo/meta';
-import { Article } from '@/components/sections/article';
-import { docs } from '@/content/pages';
+import { Cards, Shell } from '@/components/sections/page-kit';
+import { Section } from '@/components/sections/section';
+import { Cta } from '@/components/sections/cta';
+import { HelpCenter } from '@/components/sections/extras';
+import { glossary } from '@/content/support';
 
-export const metadata = seo(docs.help.title, docs.help.intro, '/help');
+export const metadata = seo(
+  'Help center',
+  'Set up your workspace, run projects and fix common problems.',
+  '/help',
+);
 
 export default function Page() {
-  return <Article id="help" />;
+  return (
+    <Shell
+      eyebrow="HELP CENTER"
+      title="How can we help?"
+      intro="Set up your workspace, run projects and fix common problems."
+    >
+      <Section eyebrow="TOPICS" title="Search or browse.">
+        <HelpCenter />
+      </Section>
+      <Section eyebrow="GLOSSARY" title="Words we use.">
+        <Cards items={glossary.map(([title, text]) => ({ title, text }))} />
+      </Section>
+      <Cta title="We are here for the hard ones." />
+    </Shell>
+  );
 }

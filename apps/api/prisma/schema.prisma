@@ -2145,3 +2145,17 @@ model RecurringRun {
   @@index([organizationId, ruleId, startedAt])
   @@map("recurring_runs")
 }
+
+// Marketing site contact form. Public input, not tied to an organization.
+model ContactMessage {
+  id        String   @id @default(uuid()) @db.Char(36)
+  name      String   @db.VarChar(100)
+  email     String   @db.VarChar(200)
+  company   String?  @db.VarChar(100)
+  topic     String   @db.VarChar(20)
+  message   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("contact_messages")
+}

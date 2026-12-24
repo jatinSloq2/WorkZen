@@ -66,27 +66,4 @@ export function Faq({ items }: { items: [string, string][] }) {
   );
 }
 
-export function Cta({ title }: { title: string }) {
-  return (
-    <section className="wrap py-(--space-section)">
-      <div data-reveal className="cta">
-        <i aria-hidden />
-        <i aria-hidden />
-        <h2 className="display relative mx-auto max-w-3xl text-[clamp(2.2rem,5vw,4.5rem)] leading-none text-balance">
-          {title}
-        </h2>
-        <p className="relative mx-auto mt-5 max-w-xl text-lg">
-          Create a workspace, invite your team and give the first task an owner.
-        </p>
-        <div className="relative mt-8 flex flex-wrap justify-center gap-4">
-          <Link href="/signup" className="btn btn-primary">
-            Get started
-          </Link>
-          <Link href="/contact" className="btn">
-            Contact us
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
+export { Cta } from './cta';
