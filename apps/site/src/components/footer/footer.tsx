@@ -8,12 +8,33 @@ const columns: { label: string; links: [string, string][] }[] = [
     links: [
       ['Features', '/features'],
       ['Pricing', '/pricing'],
+      ['Integrations', '/integrations'],
       ['Changelog', '/changelog'],
+      ['Roadmap', '/roadmap'],
       ['Comparisons', '/compare'],
+    ],
+  },
+  menus[1]!,
+  {
+    label: 'Resources',
+    links: [
+      ['All resources', '/resources'],
+      ['Blog', '/blog'],
+      ['Guides', '/guides'],
+      ['Templates', '/templates'],
+      ['Help center', '/help'],
+      ['FAQ', '/faq'],
       ['Status', '/status'],
     ],
   },
-  ...menus.slice(1),
+  {
+    label: 'Company',
+    links: [
+      ['About', '/about'],
+      ['Careers', '/careers'],
+      ['Contact', '/contact'],
+    ],
+  },
   {
     label: 'Legal',
     links: [
@@ -36,7 +57,10 @@ export function Footer() {
             <ul className="space-y-2 text-sm opacity-80">
               {c.links.map(([label, href]) => (
                 <li key={href}>
-                  <Link href={href} className="hover:text-(--primary-text)">
+                  <Link
+                    href={href}
+                    className="inline-block transition-all hover:translate-x-1 hover:text-(--primary-text)"
+                  >
                     {label}
                   </Link>
                 </li>
@@ -47,6 +71,9 @@ export function Footer() {
       </div>
       <div className="wrap mt-12 flex flex-wrap items-center justify-between gap-3">
         <Logo />
+        <a href="#main" className="btn">
+          Back to top ↑
+        </a>
         <p className="text-sm opacity-70">© {new Date().getFullYear()} Workzen</p>
       </div>
     </footer>

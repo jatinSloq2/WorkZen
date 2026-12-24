@@ -29,7 +29,13 @@ export function Explorer({ items }: { items: [string, string][] }) {
   );
 }
 
-export function Finder({ items }: { items: { title: string; text: string; href: string }[] }) {
+export function Finder({
+  items,
+  noun = 'features',
+}: {
+  items: { title: string; text: string; href: string }[];
+  noun?: string;
+}) {
   const [query, setQuery] = useState('');
   const found = items.filter((x) =>
     `${x.title} ${x.text}`.toLowerCase().includes(query.trim().toLowerCase()),
@@ -37,17 +43,17 @@ export function Finder({ items }: { items: { title: string; text: string; href: 
   return (
     <>
       <label className="block max-w-md font-bold">
-        Find a feature
+        Find in {noun}
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Try “task”"
+          placeholder="Type to filter"
           className="mt-2 min-h-12 w-full rounded-lg border-2 border-(--line) bg-(--surface) px-4 font-normal"
         />
       </label>
       <p role="status" className="mt-3 mb-6 text-sm opacity-70">
-        {found.length} of {items.length} features
+        {found.length} of {items.length} {noun}
       </p>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {found.map((x) => (

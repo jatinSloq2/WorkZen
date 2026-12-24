@@ -1,15 +1,30 @@
+import { Title } from '@/components/hero/motion';
+import { Deco } from '@/components/hero/random';
+import { Cta } from './endmatter';
 import { Reveal } from '@/components/animations/reveal';
 import { docs, type DocId } from '@/content/pages';
 
-export function Article({ id }: { id: DocId }) {
-  const doc = docs[id];
+type Doc = { title: string; intro: string; draft?: boolean; sections: [string, string][] };
+
+export function Article({ id, content }: { id?: DocId; content?: Doc }) {
+  const doc: Doc = content ?? docs[id!];
+  const words = doc.sections.flat().join(' ').split(/\s+/).length;
+  const legal = id === 'privacy' || id === 'terms' || id === 'cookies';
   return (
-    <main id="main" className="wrap pt-14 lg:pt-24">
+    <main id="main" className="wrap">
       <div aria-hidden className="progress" />
-      <h1 className="display rise max-w-3xl text-(length:--text-display) leading-[1.05] text-balance">
-        {doc.title}
-      </h1>
-      <p className="mt-6 max-w-2xl text-lg opacity-80">{doc.intro}</p>
+      <header className="hero text-center">
+        <Deco />
+        <div className="relative">
+          <h1 className="display mx-auto max-w-4xl text-(length:--text-display) leading-[1.05] text-balance">
+            <Title text={doc.title} />
+          </h1>
+          <p className="rise mx-auto mt-6 max-w-2xl text-lg opacity-80">{doc.intro}</p>
+          <p className="rise mt-3 font-mono text-sm text-(--accent)">
+            {Math.max(1, Math.round(words / 200))} min read
+          </p>
+        </div>
+      </header>
       {doc.draft && (
         <p className="panel mt-6 max-w-3xl border-(--accent)!">
           Draft for review. It is not yet a final legal statement.
@@ -50,6 +65,7 @@ export function Article({ id }: { id: DocId }) {
           </div>
         </Reveal>
       </div>
+      {!legal && <Cta title="Put the advice to work." />}
     </main>
   );
 }

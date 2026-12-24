@@ -674,3 +674,17 @@ body {
     animation: none;
   }
 }
+
+/* Text selection follows the brand, and inverts on lime surfaces. */
+::selection {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.cta ::selection,
+.row:hover ::selection,
+[class*='bg-(--primary)']::selection,
+[class*='bg-(--primary)'] ::selection,
+.btn-primary::selection {
+  background: var(--on-primary);
+  color: var(--primary);
+}

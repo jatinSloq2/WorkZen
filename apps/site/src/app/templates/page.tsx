@@ -1,9 +1,27 @@
 import { seo } from '@/lib/seo/meta';
-import { Article } from '@/components/sections/article';
-import { docs } from '@/content/pages';
+import { Shell } from '@/components/sections/page-kit';
+import { Section } from '@/components/sections/section';
+import { Cta } from '@/components/sections/endmatter';
+import { CopyCards } from '@/components/sections/library-tools';
+import { templates } from '@/content/library';
 
-export const metadata = seo(docs.templates.title, docs.templates.intro, '/templates');
+export const metadata = seo(
+  'Templates',
+  'Copy a template into a task, project or message.',
+  '/templates',
+);
 
 export default function Page() {
-  return <Article id="templates" />;
+  return (
+    <Shell
+      eyebrow="TEMPLATES"
+      title="Start from a good outline."
+      intro="Copy a template into a task, project or message."
+    >
+      <Section eyebrow="COPY AND USE" title="Six everyday templates.">
+        <CopyCards items={templates} />
+      </Section>
+      <Cta title="Put it into practice." />
+    </Shell>
+  );
 }

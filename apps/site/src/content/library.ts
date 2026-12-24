@@ -1,0 +1,192 @@
+/** "## " starts a section; every other line is a paragraph. */
+const page = (title: string, intro: string, body: string) => ({
+  title,
+  intro,
+  draft: false,
+  sections: body
+    .trim()
+    .split('## ')
+    .filter(Boolean)
+    .map((block) => {
+      const [heading, ...text] = block.trim().split('\n');
+      return [heading!, text.join('\n')] as [string, string];
+    }),
+});
+
+export const library = {
+  about: page(
+    'Turn work into progress.',
+    'Why Workzen exists and the ideas that shape it.',
+    `
+## The problem we care about
+Teams rarely fail for lack of effort. Work gets lost between chats, spreadsheets and memory, and nobody is sure who is doing what until a date has passed.
+## What we are building
+Workzen is one workspace for projects, tasks, workflows, blockers, workload and reports, so status comes from the work itself.
+## Clear ownership
+Every piece of work should have a name on it. Ownership tells people who to ask, who to help and who decides it is finished.
+## Support, not surveillance
+Visibility exists so that a team can notice overload and remove obstacles. It should never be used to watch people for its own sake.
+## Honest communication
+We describe what the product does, avoid invented numbers and say when something is not available yet.`,
+  ),
+  careers: page(
+    'Work with us.',
+    'How we think about hiring.',
+    `
+## Open roles
+There are no open positions listed at the moment. This page will show roles when we are hiring.
+## How we like to work
+Write decisions down, give each piece of work an owner, raise blockers early and leave things clearer than you found them.
+## What we look for
+Care for the people using the product, clear writing, steady follow-through and willingness to say what you do not know.
+## Introduce yourself
+You are welcome to send a short note through the Contact page about what you do and what you would like to build. We cannot promise a reply about a role that does not exist.`,
+  ),
+  integrations: page(
+    'Bring your work with you.',
+    'How information moves into and out of Workzen today.',
+    `
+## CSV import
+Import existing issues from a CSV file, including an export from Jira. Rows are checked before you confirm, so you can see problems first.
+## Data export
+Export issues or workspace data for your own analysis or archive. Export files are kept for 7 days.
+## Email
+Workzen sends invitations, account messages, notifications and digests by email. Each person controls notification preferences.
+## Other tools
+We do not list connections to other products until they are available. Tell us through the Contact page which one would matter most to your team.`,
+  ),
+  roadmap: page(
+    'Where we are heading.',
+    'How we decide what to work on. This page makes no delivery promises.',
+    `
+## Our priorities
+We favour work that makes ownership clearer, status easier to trust and daily use faster.
+## How ideas are judged
+We ask who has the problem, how often it happens, what they do today and whether a simpler change would solve it.
+## Why there are no dates
+Plans change as we learn. We would rather announce something when you can use it.
+## Shape what comes next
+Send us the task you find awkward, what you expected and how often it happens. Concrete examples help most.`,
+  ),
+  guides: page(
+    'Guides',
+    'Practical advice for running team work, from first task to weekly review.',
+    `
+## Give every task one owner
+Others can help, but one person should answer for the outcome. Name that person when the task is created.
+If nobody can take it, that is useful information: the team has more work than room, or the task is not ready.
+## Write what done means
+Add one or two checks a reviewer can verify, such as the link opening correctly on a phone.
+This prevents the slow loop of “almost finished” and gives the owner a clear place to stop.
+## Raise blockers early
+Record what is stuck, who can unblock it and when you will check again. A blocker raised on Monday is a small request; on Friday it is a missed date.
+## Limit work in progress
+Finish open tasks before starting more. Ten half-done items deliver nothing, while five finished ones do.
+## Run a weekly review
+Spend thirty minutes on what finished, what slipped and why, what is blocked and what matters next week. End with owners, not intentions.
+## Plan with capacity in mind
+Check leave, holidays and open work before agreeing a date. Leave room for the requests you cannot predict.`,
+  ),
+  help: page(
+    'Help center',
+    'Answers for getting started and solving common problems.',
+    `
+## Create your account
+Choose Get started and enter your details. Verify your email from the message we send.
+## Set up a workspace
+Create a workspace for your company or team, then invite people and choose their roles.
+## Add your first project
+Create a project, add members, then create tasks with an owner and a date.
+## Bring in existing work
+Use CSV import. Review the rows that need attention before you confirm.
+## Sign-in problems
+Use the password reset link on the sign-in screen. If you use two-factor authentication, keep your recovery codes to hand.
+## Missing notifications
+Check your notification preferences and your email spam folder.
+## Recover a deleted issue
+Open Trash and restore it within 30 days.
+## Still stuck
+Use the Contact page. Say what you tried, what happened and what you expected, without including passwords.`,
+  ),
+  changelog: page(
+    'Changelog',
+    'Release notes for Workzen.',
+    `
+## Release history
+No dated releases have been published yet. New entries will describe what changed, why and anything you need to do.
+## Available in the app today
+Projects and milestones, issues and workflows, blockers and daily updates, workload and time off, timesheets and reports, import and export.`,
+  ),
+  status: page(
+    'Status',
+    'Service availability.',
+    `
+## No live feed yet
+This page does not currently monitor the service, so it cannot confirm whether everything is running.
+## If something is not working
+Check your connection, reload the page and try signing in again. Then contact us with the time it happened and what you saw.
+## Security concerns
+For a suspected security problem, follow the steps on the Security page.`,
+  ),
+};
+
+export const posts = {
+  'ownership-without-micromanaging': page(
+    'Ownership without micromanaging',
+    'How to give people clear responsibility and then let them work.',
+    `
+## Agree the outcome
+Describe the result and how it will be checked. Leave the method to the person doing it.
+## Choose check-in points
+Agree when you will look, instead of asking whenever you feel unsure. Written updates make this calm.
+## Treat blockers as requests
+When someone reports a blocker, respond with help. If raising one feels risky, people will stay quiet.`,
+  ),
+  'a-weekly-review-that-works': page(
+    'A weekly review that works',
+    'A thirty minute routine that keeps plans honest.',
+    `
+## Prepare in writing
+Each person updates their tasks before the meeting, so no time goes on reporting.
+## Look at exceptions
+Discuss late, blocked and unowned work. Items on track need no discussion.
+## Finish with decisions
+Write who does what by when. Drop anything the team no longer intends to do.`,
+  ),
+  'seeing-overload-early': page(
+    'Seeing overload early',
+    'Signs that someone has too much, and what to do about it.',
+    `
+## Watch the signals
+Many open tasks, repeatedly moved dates and late replies often appear before a missed deadline.
+## Ask before moving work
+Counts do not show difficulty. Ask what is taking the time.
+## Change something
+Move a task, move a date or cut scope. Noticing without acting only adds pressure.`,
+  ),
+};
+
+export const templates: [string, string][] = [
+  ['Task brief', 'Goal:\nOwner:\nDue date:\nDone when:\nDepends on:'],
+  ['Weekly review', 'Finished:\nSlipped, and why:\nBlocked:\nPriorities for next week:'],
+  ['Bug report', 'What happened:\nExpected:\nSteps to reproduce:\nDevice and browser:\nSeverity:'],
+  ['Project kickoff', 'Problem:\nOutcome:\nIn scope:\nOut of scope:\nMilestones:\nOwner:'],
+  ['Daily update', 'Done:\nNext:\nBlocked by:'],
+  ['Decision record', 'Question:\nOptions:\nDecision:\nReason:\nReview date:'],
+];
+
+export const questions: [string, string][] = [
+  [
+    'What is Workzen?',
+    'A workspace to organize projects, coordinate teams and keep responsibilities clear.',
+  ],
+  ['Who is it for?', 'Teams that need to see who owns what and what is stuck.'],
+  ['Can I manage several projects?', 'Yes. Each has its own tasks, members and milestones.'],
+  ['Can I customize workflows?', 'Yes, with your own stages and allowed transitions.'],
+  ['Does it support roles?', 'Yes. Roles and permissions control what members can do.'],
+  ['Can I import existing tasks?', 'Yes, by CSV, including an export from Jira.'],
+  ['Can I export my data?', 'Yes, the app includes data export.'],
+  ['Is there two-factor authentication?', 'Yes, using an authenticator app with recovery codes.'],
+  ['What does it cost?', 'Pricing has not been published yet.'],
+  ['How long are deleted issues kept?', 'They stay in the trash for 30 days.'],
+];

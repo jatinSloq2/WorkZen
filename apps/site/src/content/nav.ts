@@ -24,6 +24,7 @@ export const menus: { label: string; links: [string, string][] }[] = [
     label: 'Company',
     links: [
       ['About', '/about'],
+      ['Careers', '/careers'],
       ['Contact', '/contact'],
     ],
   },
