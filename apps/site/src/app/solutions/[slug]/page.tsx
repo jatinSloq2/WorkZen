@@ -13,6 +13,7 @@ import { features, solutions, searchTitles } from '@/content/routes';
 import { solutionPages } from '@/content/solutions';
 import { solutionDetail } from '@/content/solution-details';
 import { seo, jsonLd, site } from '@/lib/seo/meta';
+import { descriptions } from '@/content/meta';
 
 export const dynamicParams = false;
 export const generateStaticParams = () => Object.keys(solutions).map((slug) => ({ slug }));
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props) {
   const slug = (await params).slug as Slug;
   return seo(
     searchTitles[slug]!,
-    `${solutionPages[slug]!.headline} ${solutionPages[slug]!.problem}`,
+    descriptions[slug]!,
     `/solutions/${slug}`,
   );
 }

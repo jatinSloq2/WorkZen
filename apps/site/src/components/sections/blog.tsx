@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { posts } from '@/content/library';
 import { postInfo } from '@/content/meta';
+import { postMeta } from '@/content/post-meta';
 import { Chips } from './studio';
 
 type Slug = keyof typeof posts;
@@ -67,6 +68,10 @@ export function BlogIndex() {
 export function BlogPost({ slug }: { slug: Slug }) {
   const post = posts[slug];
   const [copied, setCopied] = useState(false);
+  const extra = postMeta[slug];
+  const others = slugs.filter((s) => s !== slug);
+  const chosen = others.filter((s) => extra?.related?.includes(s));
+  const next = [...chosen, ...others.filter((s) => !chosen.includes(s))].slice(0, 3);
   return (
     <main id="main" className="wrap">
       <div aria-hidden className="progress" />
@@ -81,6 +86,18 @@ export function BlogPost({ slug }: { slug: Slug }) {
           {post.title}
         </h1>
         <p className="rise mt-5 text-xl leading-9 opacity-80">{post.intro}</p>
+        {extra?.published && (
+          <p className="mt-3 text-sm opacity-70">
+            {extra.author && `By ${extra.author}. `}
+            {extra.reviewer && `Reviewed by ${extra.reviewer}. `}
+            Published <time dateTime={extra.published}>{extra.published}</time>
+            {extra.updated && (
+              <>
+                , updated <time dateTime={extra.updated}>{extra.updated}</time>
+              </>
+            )}
+          </p>
+        )}
         <Cover slug={slug} className="mt-8 h-64 rounded-2xl md:h-80" />
         <div className="prose-blog mt-10">
           {post.sections.map(([heading, text]) => (
@@ -109,14 +126,11 @@ export function BlogPost({ slug }: { slug: Slug }) {
       </article>
       <h2 className="display mt-20 mb-6 text-3xl">Keep reading</h2>
       <ul className="grid gap-6 md:grid-cols-3">
-        {slugs
-          .filter((s) => s !== slug)
-          .slice(0, 3)
-          .map((s) => (
-            <li key={s}>
-              <Card slug={s} />
-            </li>
-          ))}
+        {next.map((s) => (
+          <li key={s}>
+            <Card slug={s} />
+          </li>
+        ))}
       </ul>
     </main>
   );

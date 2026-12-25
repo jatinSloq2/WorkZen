@@ -1,3 +1,4 @@
+import { postMeta } from './post-meta';
 /** "## " starts a section; every other line is a paragraph. */
 const page = (title: string, intro: string, body: string) => ({
   title,
@@ -111,7 +112,7 @@ For a suspected security problem, follow the steps on the Security page.`,
   ),
 };
 
-export const posts = {
+const allPosts = {
   'jira-alternatives-for-small-teams': page(
     'Jira alternatives for small teams: how to choose',
     'What to compare before moving a small team off Jira, and when to stay.',
@@ -262,6 +263,11 @@ Say what was decided, even if the answer is not now. People keep reporting probl
 A one line reply is enough.`,
   ),
 };
+
+/** Drafts are left out everywhere: pages, blog list, sitemap and feed. */
+export const posts = Object.fromEntries(
+  Object.entries(allPosts).filter(([slug]) => postMeta[slug]?.status !== 'draft'),
+) as typeof allPosts;
 
 export const templates: [string, string][] = [
   ['Meeting notes', 'Purpose:\nDecisions:\nActions and owners:\nOpen questions:'],

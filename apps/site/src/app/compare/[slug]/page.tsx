@@ -3,6 +3,7 @@ import { Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { Faq, Cta } from '@/components/sections/endmatter';
 import { compare } from '@/content/routes';
+import { ReadNext } from '@/components/sections/read-next';
 import { rivals } from '@/content/competitors';
 import { seo, jsonLd, site } from '@/lib/seo/meta';
 
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: Props) {
   const rival = rivals[slug];
   if (!rival) return {};
   return seo(
-    `${rival.name} alternative: Workhuddle vs ${rival.name}`,
+    `Workhuddle vs ${rival.name}: a ${rival.name} alternative`,
     `Workhuddle vs ${rival.name}: features side by side, where ${rival.name} is stronger and which teams each one suits.`,
     `/compare/${slug}`,
   );
@@ -100,6 +101,14 @@ export default async function Page({ params }: Props) {
         </p>
       </Section>
       <Faq items={rival.faq} />
+      <ReadNext
+        title="Look closer at Workhuddle"
+        links={[
+          ['All features', '/features'],
+          ['Task management', '/features/task-management'],
+          ['Pricing', '/pricing'],
+        ]}
+      />
       <Cta title="Try both with one real project." />
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(data)} />
     </Shell>

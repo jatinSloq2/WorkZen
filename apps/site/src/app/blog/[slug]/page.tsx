@@ -1,8 +1,11 @@
-import Link from 'next/link';
-import { seo, jsonLd, site } from '@/lib/seo/meta';
+import { seo, jsonLd, site, siteName, breadcrumbs } from '@/lib/seo/meta';
 import { notFound } from 'next/navigation';
 import { BlogPost } from '@/components/sections/blog';
+import { ReadNext } from '@/components/sections/read-next';
 import { posts } from '@/content/library';
+import { postMeta } from '@/content/post-meta';
+import { postFeatures } from '@/content/links';
+import { features } from '@/content/routes';
 
 type Props = { params: Promise<{ slug: string }> };
 const find = (slug: string) => posts[slug as keyof typeof posts];
@@ -14,46 +17,73 @@ export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const post = find(slug);
   if (!post) return {};
-  const meta = seo(post.title, post.intro, `/blog/${slug}`);
-  return { ...meta, openGraph: { ...meta.openGraph, type: 'article' as const } };
+  const extra = postMeta[slug] ?? {};
+  const meta = seo(
+    extra.seoTitle ?? post.title,
+    extra.description ?? post.intro,
+    extra.canonical ?? `/blog/${slug}`,
+  );
+  const images = extra.cover
+    ? [{ url: extra.cover.src, alt: extra.cover.alt }]
+    : meta.openGraph.images;
+  return {
+    ...meta,
+    openGraph: {
+      ...meta.openGraph,
+      type: 'article' as const,
+      images,
+      publishedTime: extra.published,
+      modifiedTime: extra.updated,
+      tags: extra.tags,
+    },
+    twitter: { ...meta.twitter, images },
+    ...(extra.noindex ? { robots: { index: false, follow: true } } : {}),
+  };
 }
 
 export default async function Page({ params }: Props) {
   const { slug } = await params;
   const post = find(slug);
   if (!post) notFound();
+  const extra = postMeta[slug] ?? {};
+  const organization = { '@type': 'Organization', name: siteName, url: site };
+  const keywords = [extra.primaryKeyword, ...(extra.secondaryKeywords ?? []), ...(extra.tags ?? [])]
+    .filter(Boolean)
+    .join(', ');
   return (
     <>
       <BlogPost slug={slug as keyof typeof posts} />
-      <nav aria-label="Related reading" className="wrap py-12">
-        <h2 className="display text-2xl">Related reading</h2>
-        <ul className="mt-4 space-y-2">
-          {[
-            ...Object.entries(posts)
-              .filter(([other]) => other !== slug)
-              .slice(0, 3)
-              .map(([other, p]) => [p.title, `/blog/${other}`]),
-            ['Copy a task or project template', '/templates'],
-            ['Task management in Workhuddle', '/features/task-management'],
-          ].map(([label, href]) => (
-            <li key={href}>
-              <Link href={href!} className="underline">
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <ReadNext
+        title="Use this in your work"
+        links={[
+          ...(postFeatures[slug] ?? []).map(
+            (id): [string, string] => [`${features[id]} in ${siteName}`, `/features/${id}`],
+          ),
+          ['Copy a task or project template', '/templates'],
+        ]}
+      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({
-          '@type': 'BlogPosting',
-          headline: post.title,
-          description: post.intro,
-          mainEntityOfPage: new URL(`/blog/${slug}`, site).href,
-          image: new URL('/opengraph-image', site).href,
-          author: { '@type': 'Organization', name: 'Workhuddle' },
-          publisher: { '@type': 'Organization', name: 'Workhuddle' },
+          '@graph': [
+            {
+              '@type': 'BlogPosting',
+              headline: post.title,
+              description: extra.description ?? post.intro,
+              mainEntityOfPage: new URL(`/blog/${slug}`, site).href,
+              image: new URL(extra.cover?.src ?? '/opengraph-image', site).href,
+              author: extra.author ? { '@type': 'Person', name: extra.author } : organization,
+              publisher: organization,
+              datePublished: extra.published,
+              dateModified: extra.updated ?? extra.published,
+              keywords: keywords || undefined,
+            },
+            breadcrumbs([
+              ['Home', '/'],
+              ['Blog', '/blog'],
+              [post.title, `/blog/${slug}`],
+            ]),
+          ],
         })}
       />
     </>
