@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: workhuddle-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @work/api build && pnpm --filter @work/api exec prisma migrate deploy
+    # API and background worker share the one free instance
+    startCommand: cd apps/api && (node dist/worker.js & exec node dist/server.js)
+    healthCheckPath: /api/v1/health
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: NODE_ENV, value: production }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DATABASE_SSL, value: "true" }
+      - { key: DATABASE_FULLTEXT, value: "false" }
+      - { key: REDIS_URL, fromService: { type: keyvalue, name: workhuddle-redis, property: connectionString } }
+      - { key: DATABASE_URL, sync: false }
+      - { key: WEB_ORIGIN, sync: false }
+      - { key: TWO_FACTOR_ENCRYPTION_KEY, sync: false }
+      - { key: GOOGLE_CLIENT_ID, sync: false }
+      - { key: GOOGLE_CLIENT_SECRET, sync: false }
+  - type: keyvalue
+    name: workhuddle-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
