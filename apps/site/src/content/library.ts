@@ -112,6 +112,44 @@ For a suspected security problem, follow the steps on the Security page.`,
 };
 
 export const posts = {
+  'jira-alternatives-for-small-teams': page(
+    'Jira alternatives for small teams: how to choose',
+    'What to compare before moving a small team off Jira, and when to stay.',
+    `
+## Start with the problem
+Name what hurts today. Setup effort, unclear ownership and hard-to-read status are different problems with different fixes.
+If Jira works and your team depends on sprints or integrations, switching may cost more than it saves.
+## What to compare
+Check how quickly a new person can find their tasks, whether stages match your process, how blockers appear and what you can export.
+Common options include Linear for software teams, Asana for cross-team work management and Trello for simple boards. Workhuddle suits teams that want ownership, workload and leave in one place.
+## Trial it safely
+Import a copy of one project, run it for two weeks and ask the team what they stopped needing to ask. Keep the old tool until you decide.`,
+  ),
+  'how-to-choose-project-management-software': page(
+    'How to choose project management software',
+    'A practical checklist for picking a tool your team will keep using.',
+    `
+## List real workflows
+Write down three things your team does every week. Test each candidate with those, not with a demo project.
+## Check the basics
+Can every task have one owner and a date? Can you see what is blocked? Can you see who is overloaded?
+## Count the full cost
+Include setup time, training, paid add-ons and the effort of leaving. Ask how you export your data.
+## Decide with the team
+The people who update tasks daily should have a say. A tool nobody updates gives false reports.`,
+  ),
+  'kanban-vs-scrum': page(
+    'Kanban vs Scrum: which suits your team?',
+    'The difference between continuous flow and fixed sprints, in plain language.',
+    `
+## Kanban in short
+Work moves across a board as capacity allows. You limit work in progress and pull the next item when one finishes.
+## Scrum in short
+The team plans a fixed period called a sprint, commits to a set of work and reviews it at the end.
+## How to choose
+Unplanned, steady requests usually suit Kanban. Work that benefits from a regular planning rhythm can suit Scrum.
+Many teams mix them: a board with limits and a weekly review.`,
+  ),
   'ownership-without-micromanaging': page(
     'Ownership without micromanaging',
     'How to give people clear responsibility and then let them work.',

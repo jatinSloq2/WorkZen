@@ -55,6 +55,9 @@ export const templateInfo: Record<string, [string, string, string]> = {
 };
 
 export const postInfo: Record<string, string> = {
+  'jira-alternatives-for-small-teams': 'Choosing',
+  'how-to-choose-project-management-software': 'Choosing',
+  'kanban-vs-scrum': 'Planning',
   'ownership-without-micromanaging': 'Leadership',
   'a-weekly-review-that-works': 'Routines',
   'seeing-overload-early': 'Workload',

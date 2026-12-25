@@ -40,8 +40,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     'terms',
     'cookies',
   ];
-  const nested = Object.entries({ features, solutions, compare }).flatMap(([dir, map]) =>
-    Object.keys(map).map((s) => `${dir}/${s}`),
+  const nested = Object.entries({ features, solutions, compare, blog: posts }).flatMap(
+    ([dir, map]) => Object.keys(map).map((s) => `${dir}/${s}`),
   );
   return [...fixed, ...nested].map((path) => ({ url: `${base}/${path}` }));
 }
