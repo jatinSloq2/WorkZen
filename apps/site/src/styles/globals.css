@@ -679,3 +679,88 @@ body {
   background: var(--on-primary);
   color: var(--primary);
 }
+
+.cta-orbit {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--accent);
+  border-radius: 24px;
+  padding: clamp(3rem, 8vw, 6rem) 1.5rem;
+  text-align: center;
+}
+.cta-orbit > i {
+  position: absolute;
+  left: calc(50% - 22rem);
+  top: calc(50% - 22rem);
+  width: 44rem;
+  height: 44rem;
+  border-radius: 50%;
+  border: 2px dashed var(--line);
+  animation: orbit 40s linear infinite;
+}
+.cta-orbit > i::before {
+  content: '';
+  position: absolute;
+  left: 14%;
+  top: 14%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta-orbit > i {
+    animation: none;
+  }
+}
+
+/* Blog cover art, drawn from the brand shapes. */
+.cover {
+  position: relative;
+  overflow: hidden;
+  background: var(--primary);
+}
+.cover i {
+  position: absolute;
+  width: 14rem;
+  height: 14rem;
+  border-radius: 50%;
+  border: 2.5rem solid var(--background);
+  left: -3rem;
+  bottom: -6rem;
+  transition:
+    translate 0.6s var(--ease-out),
+    rotate 0.6s var(--ease-out);
+}
+.cover i + i {
+  left: auto;
+  bottom: auto;
+  right: 12%;
+  top: 20%;
+  width: 7rem;
+  height: 7rem;
+  border: 0;
+  border-radius: 100% 0;
+  background: var(--background);
+}
+.cover-1 {
+  background: var(--accent);
+}
+.cover-2 {
+  background: var(--surface);
+}
+.cover-2 i {
+  border-color: var(--primary);
+}
+.cover-2 i + i {
+  background: var(--accent);
+}
+.tile:hover .cover i {
+  translate: 1.5rem -1rem;
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover i {
+    transition: none;
+  }
+}

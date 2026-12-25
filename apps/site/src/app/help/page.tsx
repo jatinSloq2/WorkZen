@@ -2,7 +2,7 @@ import { seo } from '@/lib/seo/meta';
 import { Cards, Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { Cta } from '@/components/sections/cta';
-import { HelpCenter } from '@/components/sections/extras';
+import { TopicBrowser } from '@/components/sections/studio';
 import { glossary } from '@/content/support';
 
 export const metadata = seo(
@@ -19,7 +19,7 @@ export default function Page() {
       intro="Set up your workspace, run projects and fix common problems."
     >
       <Section eyebrow="TOPICS" title="Search or browse.">
-        <HelpCenter />
+        <TopicBrowser />
       </Section>
       <Section eyebrow="GLOSSARY" title="Words we use.">
         <Cards items={glossary.map(([title, text]) => ({ title, text }))} />

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 const copy: Record<string, string[]> = {
   about: [
@@ -108,19 +109,57 @@ export function Actions() {
   );
 }
 
+const steps = ['Create a workspace', 'Invite your team', 'Assign the first task'];
+const heading = 'display text-[clamp(2.2rem,5vw,4.5rem)] leading-none text-balance';
+
+/** One of four closing designs, picked again on each visit and each page. */
 export function Cta({ title }: { title: string }) {
   const [text] = useCopy();
-  return (
-    <section className="wrap py-(--space-section)">
-      <div data-reveal className="cta">
-        <i aria-hidden />
-        <i aria-hidden />
-        <h2 className="display relative mx-auto max-w-3xl text-[clamp(2.2rem,5vw,4.5rem)] leading-none text-balance">
-          {title}
-        </h2>
-        <p className="relative mx-auto mt-5 max-w-xl text-lg">{text}</p>
+  const path = usePathname();
+  const [variant, setVariant] = useState(0);
+  useEffect(() => setVariant(Math.floor(Math.random() * 4)), [path]);
+
+  const body = [
+    <div key="band" className="cta">
+      <i aria-hidden />
+      <i aria-hidden />
+      <h2 className={`relative mx-auto max-w-3xl ${heading}`}>{title}</h2>
+      <p className="relative mx-auto mt-5 max-w-xl text-lg">{text}</p>
+      <Actions />
+    </div>,
+    <div
+      key="split"
+      className="panel grid items-center gap-8 p-8! shadow-(--shadow-neo) md:grid-cols-[3fr_2fr] md:p-14!"
+    >
+      <h2 className={heading}>{title}</h2>
+      <div className="text-center">
+        <p className="text-lg opacity-80">{text}</p>
         <Actions />
       </div>
+    </div>,
+    <div key="steps" className="border-y-2 border-(--line) py-14 text-center">
+      <h2 className={`mx-auto max-w-3xl ${heading}`}>{title}</h2>
+      <ol className="mt-10 grid gap-4 md:grid-cols-3">
+        {steps.map((step, i) => (
+          <li key={step} className="panel lift p-6!">
+            <span className="display block text-4xl text-(--primary-text)">{i + 1}</span>
+            {step}
+          </li>
+        ))}
+      </ol>
+      <Actions />
+    </div>,
+    <div key="orbit" className="cta-orbit">
+      <i aria-hidden />
+      <h2 className={`relative mx-auto max-w-3xl ${heading}`}>{title}</h2>
+      <p className="relative mx-auto mt-5 max-w-xl text-lg opacity-80">{text}</p>
+      <Actions />
+    </div>,
+  ];
+
+  return (
+    <section className="wrap pt-(--space-section)">
+      <div className="rise">{body[variant]}</div>
     </section>
   );
 }

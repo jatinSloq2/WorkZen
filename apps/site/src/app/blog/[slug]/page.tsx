@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { seo, jsonLd, site } from '@/lib/seo/meta';
 import { notFound } from 'next/navigation';
-import { Article } from '@/components/sections/article';
+import { BlogPost } from '@/components/sections/blog';
 import { posts } from '@/content/library';
 
 type Props = { params: Promise<{ slug: string }> };
@@ -24,7 +24,7 @@ export default async function Page({ params }: Props) {
   if (!post) notFound();
   return (
     <>
-      <Article content={post} />
+      <BlogPost slug={slug as keyof typeof posts} />
       <nav aria-label="Related reading" className="wrap py-12">
         <h2 className="display text-2xl">Related reading</h2>
         <ul className="mt-4 space-y-2">

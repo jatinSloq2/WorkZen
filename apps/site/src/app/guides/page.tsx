@@ -1,9 +1,17 @@
 import { seo } from '@/lib/seo/meta';
-import { Article } from '@/components/sections/article';
-import { docs } from '@/content/pages';
+import { Shell } from '@/components/sections/page-kit';
+import { Handbook } from '@/components/sections/handbook';
+import { Cta } from '@/components/sections/cta';
 
-export const metadata = seo('Team work management guides', docs.guides.intro, '/guides');
+const intro = 'Eight chapters on planning, ownership and review, with a checklist for each.';
+
+export const metadata = seo('Team work management guides', intro, '/guides');
 
 export default function Page() {
-  return <Article id="guides" />;
+  return (
+    <Shell eyebrow="GUIDES" title="The team work handbook." intro={intro}>
+      <Handbook />
+      <Cta title="Try these habits on real work." />
+    </Shell>
+  );
 }

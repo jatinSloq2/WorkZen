@@ -1,9 +1,7 @@
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
-import { Cta } from '@/components/sections/endmatter';
-import { CopyCards } from '@/components/sections/library-tools';
-import { templates } from '@/content/library';
+import { TemplateStudio } from '@/components/sections/studio';
 
 export const metadata = seo(
   'Free task and project templates',
@@ -18,10 +16,9 @@ export default function Page() {
       title="Start from a good outline."
       intro="Copy a template into a task, project or message."
     >
-      <Section eyebrow="COPY AND USE" title="Six everyday templates.">
-        <CopyCards items={templates} />
+      <Section eyebrow="COPY AND USE" title="Pick one, fill it in, copy it.">
+        <TemplateStudio />
       </Section>
-      <Cta title="Put it into practice." />
     </Shell>
   );
 }

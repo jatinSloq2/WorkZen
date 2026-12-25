@@ -1,9 +1,8 @@
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
-import { Cta } from '@/components/sections/cta';
 import { Stats } from '@/components/sections/extras';
-import { FaqSearch } from '@/components/sections/library-tools';
+import { TopicBrowser } from '@/components/sections/studio';
 import { questions } from '@/content/library';
 import { moreQuestions } from '@/content/support';
 
@@ -12,6 +11,13 @@ export const metadata = seo(
   'Search answers about setup, projects, people, data and accounts.',
   '/faq',
 );
+
+const topics: [string, RegExp][] = [
+  ['Accounts and data', /data|export|import|password|account|two-factor|delete|private|role/i],
+  ['Teams and people', /team|people|person|invite|workload|leave/i],
+  ['Projects and tasks', /project|task|work|milestone|blocker|issue/i],
+];
+const topic = (q: string) => topics.find(([, match]) => match.test(q))?.[0] ?? 'General';
 
 export default function Page() {
   return (
@@ -22,9 +28,8 @@ export default function Page() {
     >
       <Stats />
       <Section eyebrow="ANSWERS" title="Find yours.">
-        <FaqSearch items={[...questions, ...moreQuestions]} />
+        <TopicBrowser items={[...questions, ...moreQuestions].map(([q, a]) => [topic(q), q, a])} />
       </Section>
-      <Cta title="One more question?" />
     </Shell>
   );
 }

@@ -68,25 +68,6 @@ Plans change as we learn. We would rather announce something when you can use it
 ## Shape what comes next
 Send us the task you find awkward, what you expected and how often it happens. Concrete examples help most.`,
   ),
-  guides: page(
-    'Guides',
-    'Practical advice for running team work, from first task to weekly review.',
-    `
-## Give every task one owner
-Others can help, but one person should answer for the outcome. Name that person when the task is created.
-If nobody can take it, that is useful information: the team has more work than room, or the task is not ready.
-## Write what done means
-Add one or two checks a reviewer can verify, such as the link opening correctly on a phone.
-This prevents the slow loop of “almost finished” and gives the owner a clear place to stop.
-## Raise blockers early
-Record what is stuck, who can unblock it and when you will check again. A blocker raised on Monday is a small request; on Friday it is a missed date.
-## Limit work in progress
-Finish open tasks before starting more. Ten half-done items deliver nothing, while five finished ones do.
-## Run a weekly review
-Spend thirty minutes on what finished, what slipped and why, what is blocked and what matters next week. End with owners, not intentions.
-## Plan with capacity in mind
-Check leave, holidays and open work before agreeing a date. Leave room for the requests you cannot predict.`,
-  ),
   help: page(
     'Help center',
     'Answers for getting started and solving common problems.',
@@ -146,7 +127,13 @@ For a two week task, a short note twice a week is often enough. Change the rhyth
 ## Treat blockers as requests
 When someone reports a blocker, respond with help. If raising one feels risky, people will stay quiet.
 ## Signs you are micromanaging
-You ask for updates that are already written down, you change the method after work has started, or decisions wait for you even when the owner could make them.`,
+You ask for updates that are already written down, you change the method after work has started, or decisions wait for you even when the owner could make them.
+## A short example
+A lead asks Priya to own the new signup form. They agree it must work on a phone and send a welcome email, and that she will post an update on Wednesday.
+Between those points the lead does not ask how it is going. Priya raises a blocker on Tuesday, gets help that day and keeps the decision about how to build it.
+## When it goes wrong
+If work is often late despite check-ins, look first at clarity and capacity. An owner with three competing priorities cannot be rescued by more status requests.
+Fix the conditions, then look at the individual conversation.`,
   ),
   'a-weekly-review-that-works': page(
     'A weekly review that works',
@@ -163,7 +150,13 @@ Ten minutes: agree next week’s priorities and owners.
 ## Look at exceptions
 Discuss late, blocked and unowned work. Items on track need no discussion.
 ## Finish with decisions
-Write who does what by when. Drop anything the team no longer intends to do.`,
+Write who does what by when. Drop anything the team no longer intends to do.
+## Keep the record short
+One list of decisions is enough: what will happen, who will do it and by when. Long minutes are rarely read again.
+Open next week with that list. It shows the team that decisions lead to action.
+## If the review drags
+Meetings grow when people solve problems inside them. Note the problem, name who will discuss it and move on.
+If nothing is late or blocked, finish early.`,
   ),
   'seeing-overload-early': page(
     'Seeing overload early',
@@ -178,7 +171,13 @@ Leave, holidays, meetings and support duty all reduce capacity. Check them befor
 ## Ask before moving work
 Counts do not show difficulty. Ask what is taking the time.
 ## Change something
-Move a task, move a date or cut scope. Noticing without acting only adds pressure.`,
+Move a task, move a date or cut scope. Noticing without acting only adds pressure.
+## Make it safe to say
+People often hide overload because it feels like failure. Ask regularly and respond with a change, not a pep talk.
+A simple question works: what would you drop if you could?
+## Prevent the next one
+Look at where unplanned work comes from. Support requests, urgent fixes and reviews deserve planned time.
+Leaving room for them makes every other date more believable.`,
   ),
   'how-to-write-a-task-brief': page(
     'How to write a clear task brief',
@@ -195,7 +194,13 @@ Depends on: the people or work you are waiting for.
 ## An example
 Goal: stop customers asking where their invoice is. Owner: Sana. Due: Friday. Done when: the invoice link appears in the confirmation email. Depends on: final wording from finance.
 ## Common mistakes
-Describing the method instead of the result, naming a whole team as owner and leaving the due date blank.`,
+Describing the method instead of the result, naming a whole team as owner and leaving the due date blank.
+## How long should it be?
+Long enough that the owner can start without a meeting. For most tasks that is five or six lines.
+If it needs pages, split the work or write a project plan first.
+## Review it together
+Ask the owner to say back what they will deliver. Differences show up in a minute instead of after a week.
+Update the brief with what you agreed.`,
   ),
   'bug-triage-process': page(
     'A simple bug triage process',
@@ -210,11 +215,26 @@ Severity is how much harm the bug does. Priority is when you will fix it. A cosm
 ## Decide in one pass
 Each report is fixed now, scheduled, sent back for detail or closed with a reason.
 ## Keep the queue honest
-Review old reports monthly. A long list nobody intends to fix hides the ones that matter.`,
+Review old reports monthly. A long list nobody intends to fix hides the ones that matter.
+## Who should triage
+One person on rotation is usually enough. They do not have to fix anything, only make sure each report has an owner or a reason for closing.
+Write down the rules so the next person decides the same way.
+## Tell the reporter
+Say what was decided, even if the answer is not now. People keep reporting problems when they can see reports are read.
+A one line reply is enough.`,
   ),
 };
 
 export const templates: [string, string][] = [
+  ['Meeting notes', 'Purpose:\nDecisions:\nActions and owners:\nOpen questions:'],
+  ['Blocker report', 'What is stuck:\nImpact:\nWho can help:\nCheck again on:'],
+  ['Handover', 'Done so far:\nStill to do:\nRisks:\nWhere the files are:'],
+  [
+    'Release checklist',
+    'Scope confirmed:\nTested by:\nHelp pages updated:\nWho to tell:\nHow to undo:',
+  ],
+  ['Retrospective', 'What helped:\nWhat slowed us:\nOne change to try:\nOwner:'],
+  ['Feature request', 'Who needs it:\nProblem:\nWhat they do today:\nHow often:'],
   ['Task brief', 'Goal:\nOwner:\nDue date:\nDone when:\nDepends on:'],
   ['Weekly review', 'Finished:\nSlipped, and why:\nBlocked:\nPriorities for next week:'],
   ['Bug report', 'What happened:\nExpected:\nSteps to reproduce:\nDevice and browser:\nSeverity:'],

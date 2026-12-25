@@ -9,7 +9,6 @@ type Doc = { title: string; intro: string; draft?: boolean; sections: [string, s
 export function Article({ id, content }: { id?: DocId; content?: Doc }) {
   const doc: Doc = content ?? docs[id!];
   const words = doc.sections.flat().join(' ').split(/\s+/).length;
-  const legal = id === 'privacy' || id === 'terms' || id === 'cookies';
   return (
     <main id="main" className="wrap">
       <div aria-hidden className="progress" />
@@ -65,7 +64,7 @@ export function Article({ id, content }: { id?: DocId; content?: Doc }) {
           </div>
         </Reveal>
       </div>
-      {!legal && <Cta title="Put the advice to work." />}
+      {content && <Cta title="Put the advice to work." />}
     </main>
   );
 }

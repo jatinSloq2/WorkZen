@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { chapters } from '@/content/handbook';
 import { seo } from '@/lib/seo/meta';
 import { Cards, Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
@@ -33,6 +35,18 @@ export default function Page() {
             { title: 'Status', text: 'Service availability.', href: '/status' },
           ]}
         />
+      </Section>
+      <Section eyebrow="HANDBOOK" title="Read by chapter.">
+        <ol className="grid gap-x-10 md:grid-cols-2">
+          {chapters.map((c, i) => (
+            <li key={c.title} className="border-t border-(--line)">
+              <Link href={`/guides#chapter-${i + 1}`} className="row">
+                <span className="font-mono text-sm">{i + 1}</span>
+                <span className="display text-2xl">{c.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
       </Section>
       <Section eyebrow="PLAYBOOKS" title="Ready to use this week.">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
