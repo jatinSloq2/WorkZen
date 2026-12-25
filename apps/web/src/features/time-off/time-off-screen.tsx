@@ -42,9 +42,10 @@ function QueryError({ what, retry }: { what: string; retry: () => void }) {
   return (
     <Alert variant="error">
       Could not load {what}.{' '}
-      <button type="button" className="underline" onClick={retry}>
+      <Button variant="link"
+            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={retry}>
         Try again
-      </button>
+      </Button>
     </Alert>
   );
 }

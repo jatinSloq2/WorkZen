@@ -4,6 +4,7 @@ import { holidaySchema, type HolidayDto } from '@work/shared';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { TextField } from '@/components/text-field';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -108,11 +109,9 @@ export function HolidayFormDialog({
             error={errors.name}
           />
           <label className="flex items-center gap-2 text-[13px]">
-            <input
-              type="checkbox"
-              className="size-4 rounded border-border"
+            <Checkbox
               checked={halfDay}
-              onChange={(e) => setHalfDay(e.target.checked)}
+              onCheckedChange={(v) => setHalfDay(v === true)}
             />
             Half day (takes off half of that day&rsquo;s hours)
           </label>

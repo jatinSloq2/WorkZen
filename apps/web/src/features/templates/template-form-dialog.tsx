@@ -17,7 +17,11 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { ChevronRight } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { TextField, TextareaField } from '@/components/text-field';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -210,27 +214,21 @@ export function TemplateFormDialog({
           />
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Available in</legend>
-            <div className="flex flex-wrap gap-4 text-sm">
+            <RadioGroup
+              className="flex flex-wrap gap-4 text-sm"
+              value={scope}
+              onValueChange={(v) => setScope(v as typeof scope)}
+              aria-label="Available in"
+            >
               <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="template-scope"
-                  checked={scope === 'organization'}
-                  disabled={!orgWideAllowed}
-                  onChange={() => setScope('organization')}
-                />
+                <RadioGroupItem value="organization" disabled={!orgWideAllowed} />
                 Every project
               </label>
               <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="template-scope"
-                  checked={scope === 'projects'}
-                  onChange={() => setScope('projects')}
-                />
+                <RadioGroupItem value="projects" />
                 Chosen projects
               </label>
-            </div>
+            </RadioGroup>
             {!orgWideAllowed && (
               <p className="text-[13px] text-muted-foreground">
                 Managers make templates for the projects they belong to.
@@ -244,12 +242,11 @@ export function TemplateFormDialog({
                 )}
                 {(projects.data?.items ?? []).map((p) => (
                   <label key={p.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={projectIds.includes(p.id)}
-                      onChange={(e) =>
+                    <Checkbox
+                                            checked={projectIds.includes(p.id)}
+                      onCheckedChange={(v) =>
                         setProjectIds((ids) =>
-                          e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id),
+                          v === true ? [...ids, p.id] : ids.filter((id) => id !== p.id),
                         )
                       }
                     />
@@ -387,8 +384,12 @@ export function TemplateFormDialog({
             {errors.children && <p className="text-[13px] text-danger">{errors.children}</p>}
           </section>
 
-          <details className="text-[13px] text-muted-foreground">
-            <summary className="cursor-pointer">What the variables mean</summary>
+          <Collapsible className="text-[13px] text-muted-foreground">
+            <CollapsibleTrigger className="group flex items-center gap-1">
+              <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />
+              What the variables mean
+            </CollapsibleTrigger>
+            <CollapsibleContent>
             <ul className="mt-1 space-y-0.5">
               {TEMPLATE_VARIABLES.map((v) => (
                 <li key={v}>
@@ -396,7 +397,8 @@ export function TemplateFormDialog({
                 </li>
               ))}
             </ul>
-          </details>
+            </CollapsibleContent>
+          </Collapsible>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancel

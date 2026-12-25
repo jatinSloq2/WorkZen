@@ -3,6 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { UTILIZATION_TEXT, type FlowDto, type ReportMetaDto } from '@work/shared';
 import { BarChart3 } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { EmptyState } from '@/components/layout/states';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -303,8 +305,12 @@ export function TeamPanel({ params, subjectId }: PanelProps) {
             { name: 'Planned', values: c.days.map((d) => d.plannedHours), tone: 'primary' },
           ]}
         />
-        <details className="text-[13px]">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Show each day</summary>
+        <Collapsible className="text-[13px]">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-muted-foreground hover:text-foreground">
+        <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />
+        Show each day
+      </CollapsibleTrigger>
+      <CollapsibleContent>
           <Table>
             <caption className="sr-only">Capacity against planned work, per day</caption>
             <TableHeader><TableRow><TableHead>Day</TableHead><TableHead className="text-right">Available h</TableHead><TableHead className="text-right">Planned h</TableHead><TableHead className="text-right">Issues</TableHead><TableHead>Load</TableHead></TableRow></TableHeader>
@@ -319,7 +325,8 @@ export function TeamPanel({ params, subjectId }: PanelProps) {
               ))}
             </TableBody>
           </Table>
-        </details>
+        </CollapsibleContent>
+      </Collapsible>
       </Section>
       <FlowSections f={q.data.flow} />
     </div>

@@ -1,5 +1,13 @@
 'use client';
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Input } from '@/components/ui/input';
+
 import { useState } from 'react';
 
 export function FaqSearch({ items }: { items: [string, string][] }) {
@@ -7,28 +15,29 @@ export function FaqSearch({ items }: { items: [string, string][] }) {
   const found = items.filter((item) => item.join(' ').toLowerCase().includes(query.toLowerCase()));
   return (
     <div className="mx-auto max-w-3xl">
-      <input
+      <Input
         type="search"
         aria-label="Search questions"
         placeholder="Search questions"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="min-h-14 w-full rounded-xl border-2 border-(--line) bg-(--surface) px-5 text-lg"
+        className="min-h-14 rounded-xl bg-(--surface) px-5 text-lg"
       />
       <p role="status" className="my-4 text-sm opacity-70">
         {found.length} answers
       </p>
-      {found.map(([question, answer]) => (
-        <details key={question} className="faq border-t border-(--line)">
-          <summary className="flex cursor-pointer items-center justify-between gap-6 py-6">
-            <span className="display text-xl md:text-2xl">{question}</span>
-            <span aria-hidden className="faq-mark">
-              +
-            </span>
-          </summary>
-          <p className="rise pb-7 text-lg leading-8 opacity-80">{answer}</p>
-        </details>
-      ))}
+      <Accordion type="multiple">
+        {found.map(([question, answer]) => (
+          <AccordionItem key={question} value={question} className="border-t border-(--line)">
+            <AccordionTrigger className="py-6">
+              <span className="display text-xl md:text-2xl">{question}</span>
+            </AccordionTrigger>
+            <AccordionContent className="pb-7 text-lg leading-8 opacity-80">
+              {answer}
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
     </div>
   );
 }

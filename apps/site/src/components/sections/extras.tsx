@@ -1,5 +1,13 @@
 'use client';
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Input } from '@/components/ui/input';
+
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { features, solutions } from '@/content/routes';
@@ -55,13 +63,13 @@ export function HelpCenter() {
   const groups = [...new Set(found.map((t) => t[0]))];
   return (
     <div>
-      <input
+      <Input
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         aria-label="Search help"
         placeholder="Search help, for example password"
-        className="panel w-full max-w-xl"
+        className="max-w-xl rounded-(--radius-panel) border bg-(--surface) px-4"
       />
       <p role="status" className="mt-2 text-sm opacity-70">
         {found.length} answers
@@ -70,14 +78,21 @@ export function HelpCenter() {
         {groups.map((group) => (
           <section key={group} className="panel">
             <h3 className="display mb-2 text-2xl">{group}</h3>
-            {found
-              .filter((t) => t[0] === group)
-              .map(([, title, text]) => (
-                <details key={title} className="border-t border-(--line)">
-                  <summary className="cursor-pointer py-3 font-semibold">{title}</summary>
-                  <p className="rise pb-4 opacity-80">{text}</p>
-                </details>
-              ))}
+            <Accordion type="multiple">
+              {found
+                .filter((t) => t[0] === group)
+                .map(([, title, text]) => (
+                  <AccordionItem key={title} value={title!} className="border-t border-(--line)">
+                    <AccordionTrigger
+                      className="py-3 font-semibold"
+                      mark={<span aria-hidden>▾</span>}
+                    >
+                      {title}
+                    </AccordionTrigger>
+                    <AccordionContent className="pb-4 opacity-80">{text}</AccordionContent>
+                  </AccordionItem>
+                ))}
+            </Accordion>
           </section>
         ))}
       </div>

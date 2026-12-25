@@ -3,6 +3,7 @@
 import { MAX_PROJECT_TEMPLATE_ISSUE_TEMPLATES } from '@work/shared';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useOrg } from '@/features/organizations/org-context';
 import { templatesApi } from '@/features/templates/api';
 import { templatesKey } from '@/features/templates/hooks';
@@ -99,12 +100,10 @@ export function IssueTemplatePicker({
           {rest.map((t) => (
             <li key={t.id}>
               <label className="flex items-center gap-2 text-[13px]">
-                <input
-                  type="checkbox"
-                  className="size-4"
+                <Checkbox
                   checked={false}
                   disabled={full}
-                  onChange={() => onChange([...value, t.id])}
+                  onCheckedChange={() => onChange([...value, t.id])}
                 />
                 {t.name}{' '}
                 <span className="text-muted-foreground">

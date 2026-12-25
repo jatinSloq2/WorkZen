@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/layout/page';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -64,30 +65,30 @@ export function HealthScreen() {
                 <dd className="text-xl font-bold tabular-nums">{h.emailDeliveries.failed}</dd>
               </div>
             </dl>
-            <div className="overflow-x-auto rounded-card border border-border bg-surface">
-              <table className="w-full text-left text-[13px]">
-                <caption className="sr-only">Queues</caption>
-                <thead className="border-b border-border text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-4 py-2">Queue</th>
-                    <th scope="col" className="px-4 py-2 text-right">Waiting</th>
-                    <th scope="col" className="px-4 py-2 text-right">Active</th>
-                    <th scope="col" className="px-4 py-2 text-right">Delayed</th>
-                    <th scope="col" className="px-4 py-2 text-right">Failed</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <div className="overflow-hidden rounded-card border border-border bg-surface">
+              <Table>
+                <TableCaption className="sr-only">Queues</TableCaption>
+                <TableHeader className="border-b border-border text-muted-foreground">
+                  <TableRow>
+                    <TableHead scope="col" className="px-4 py-2">Queue</TableHead>
+                    <TableHead scope="col" className="px-4 py-2 text-right">Waiting</TableHead>
+                    <TableHead scope="col" className="px-4 py-2 text-right">Active</TableHead>
+                    <TableHead scope="col" className="px-4 py-2 text-right">Delayed</TableHead>
+                    <TableHead scope="col" className="px-4 py-2 text-right">Failed</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {h.queues.map((q) => (
-                    <tr key={q.name} className="border-b border-divider last:border-0">
-                      <th scope="row" className="px-4 py-2 font-mono text-[12px] font-normal">{q.name}</th>
-                      <td className="px-4 py-2 text-right tabular-nums">{q.counts.waiting}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{q.counts.active}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{q.counts.delayed}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{q.counts.failed}</td>
-                    </tr>
+                    <TableRow key={q.name} className="border-b border-divider last:border-0">
+                      <TableHead scope="row" className="px-4 py-2 font-mono text-[12px] font-normal">{q.name}</TableHead>
+                      <TableCell className="px-4 py-2 text-right tabular-nums">{q.counts.waiting}</TableCell>
+                      <TableCell className="px-4 py-2 text-right tabular-nums">{q.counts.active}</TableCell>
+                      <TableCell className="px-4 py-2 text-right tabular-nums">{q.counts.delayed}</TableCell>
+                      <TableCell className="px-4 py-2 text-right tabular-nums">{q.counts.failed}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
             <section aria-labelledby="platform-failed" className="space-y-2">
               <h2 id="platform-failed" className="text-lg font-semibold">Latest failed jobs</h2>
@@ -97,28 +98,28 @@ export function HealthScreen() {
                 h.queues
                   .filter((q) => q.failed.length > 0)
                   .map((q) => (
-                    <div key={q.name} className="overflow-x-auto rounded-card border border-border bg-surface">
-                      <table className="w-full text-left text-[13px]">
-                        <caption className="px-4 py-2 text-left font-mono text-[12px]">{q.name}</caption>
-                        <thead className="border-b border-border text-muted-foreground">
-                          <tr>
-                            <th scope="col" className="px-4 py-2">Job</th>
-                            <th scope="col" className="px-4 py-2">When</th>
-                            <th scope="col" className="px-4 py-2 text-right">Attempts</th>
-                            <th scope="col" className="px-4 py-2">Error</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                    <div key={q.name} className="overflow-hidden rounded-card border border-border bg-surface">
+                      <Table>
+                        <TableCaption className="not-sr-only px-4 py-2 text-left font-mono text-[12px]">{q.name}</TableCaption>
+                        <TableHeader className="border-b border-border text-muted-foreground">
+                          <TableRow>
+                            <TableHead scope="col" className="px-4 py-2">Job</TableHead>
+                            <TableHead scope="col" className="px-4 py-2">When</TableHead>
+                            <TableHead scope="col" className="px-4 py-2 text-right">Attempts</TableHead>
+                            <TableHead scope="col" className="px-4 py-2">Error</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {q.failed.map((job, i) => (
-                            <tr key={`${q.name}-${i}`} className="border-b border-divider align-top last:border-0">
-                              <td className="px-4 py-2 font-mono text-[12px]">{job.name}</td>
-                              <td className="whitespace-nowrap px-4 py-2">{job.at ? formatDateTime(job.at) : 'unknown'}</td>
-                              <td className="px-4 py-2 text-right tabular-nums">{job.attempts}</td>
-                              <td className="max-w-lg whitespace-pre-wrap break-words px-4 py-2">{job.error}</td>
-                            </tr>
+                            <TableRow key={`${q.name}-${i}`} className="border-b border-divider align-top last:border-0">
+                              <TableCell className="px-4 py-2 font-mono text-[12px]">{job.name}</TableCell>
+                              <TableCell className="whitespace-nowrap px-4 py-2">{job.at ? formatDateTime(job.at) : 'unknown'}</TableCell>
+                              <TableCell className="px-4 py-2 text-right tabular-nums">{job.attempts}</TableCell>
+                              <TableCell className="max-w-lg whitespace-pre-wrap break-words px-4 py-2">{job.error}</TableCell>
+                            </TableRow>
                           ))}
-                        </tbody>
-                      </table>
+                        </TableBody>
+                      </Table>
                     </div>
                   ))
               )}

@@ -1,3 +1,9 @@
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { LogoPlay } from './logo-play';
 import Link from 'next/link';
 import { solutions } from '@/content/routes';
@@ -65,14 +71,16 @@ export function Closing() {
       </Section>
 
       <Section id="faq" eyebrow="FAQ" title="Questions, answered.">
-        <div className="max-w-3xl space-y-3">
+        <Accordion type="multiple" className="max-w-3xl space-y-3">
           {faq.map(([q, a]) => (
-            <details key={q} data-reveal className="panel">
-              <summary className="min-h-11 cursor-pointer content-center font-bold">{q}</summary>
-              <p className="pt-2 opacity-80">{a}</p>
-            </details>
+            <AccordionItem key={q} value={q!} data-reveal className="panel">
+              <AccordionTrigger className="min-h-11 font-bold" mark={<span aria-hidden>▾</span>}>
+                {q}
+              </AccordionTrigger>
+              <AccordionContent className="pt-2 opacity-80">{a}</AccordionContent>
+            </AccordionItem>
           ))}
-        </div>
+        </Accordion>
       </Section>
 
       <section className="wrap pt-(--space-section)">

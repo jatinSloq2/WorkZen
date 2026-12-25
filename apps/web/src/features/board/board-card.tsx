@@ -3,6 +3,7 @@
 import type { IssueStatusDto } from '@work/shared';
 import { CalendarClock, MoreHorizontal } from 'lucide-react';
 import Link from 'next/link';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -76,14 +77,12 @@ export function BoardCard({
     >
       <div className="flex items-center gap-2">
         {canSelect && (
-          <input
-            type="checkbox"
-            tabIndex={-1}
+          <Checkbox
+                        tabIndex={-1}
             aria-label={`Select ${card.key}`}
             checked={selected}
-            onChange={onToggleSelect}
+            onCheckedChange={onToggleSelect}
             className={cn(
-              'size-4 shrink-0 accent-[var(--primary)]',
               !selected && !selectionActive && 'opacity-0 focus:opacity-100 group-hover:opacity-100',
             )}
           />

@@ -616,19 +616,10 @@ body {
   rotate: 90deg;
   scale: 1.25;
 }
-.faq summary {
-  list-style: none;
-}
-.faq summary::-webkit-details-marker {
-  display: none;
-}
 .faq-mark {
   font-size: 2rem;
   color: var(--primary-text);
   transition: rotate 0.25s;
-}
-.faq[open] .faq-mark {
-  rotate: 45deg;
 }
 .cta {
   position: relative;

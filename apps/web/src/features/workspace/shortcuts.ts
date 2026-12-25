@@ -44,6 +44,8 @@ export function isTypingTarget(el: EventTarget | null) {
     el.tagName === 'TEXTAREA' ||
     el.tagName === 'SELECT' ||
     el.getAttribute('role') === 'combobox' ||
+    el.getAttribute('role') === 'checkbox' ||
+    el.getAttribute('role') === 'radio' ||
     el.getAttribute('role') === 'textbox'
   );
 }

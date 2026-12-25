@@ -13,6 +13,7 @@ import {
   type FilterFieldSpec,
   type FilterValueKind,
 } from '@work/shared';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
@@ -91,11 +92,9 @@ function MultiChoice({
             {shown.map((o) => (
               <li key={o.value}>
                 <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-[13px] hover:bg-hover">
-                  <input
-                    type="checkbox"
-                    className="size-4 rounded border-border"
+                  <Checkbox
                     checked={value.includes(o.value)}
-                    onChange={() => toggle(o.value)}
+                    onCheckedChange={() => toggle(o.value)}
                   />
                   {o.label}
                 </label>

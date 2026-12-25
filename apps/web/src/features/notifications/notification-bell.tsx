@@ -61,9 +61,10 @@ export function NotificationBell() {
         ) : latest.isError ? (
           <p role="alert" className="px-4 py-6 text-center text-[13px]">
             Could not load notifications.{' '}
-            <button type="button" className="underline" onClick={() => void latest.refetch()}>
+            <Button variant="link"
+            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void latest.refetch()}>
               Try again
-            </button>
+            </Button>
           </p>
         ) : latest.data.items.length === 0 ? (
           <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">

@@ -17,6 +17,7 @@ import {
 } from '@work/shared';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { EmptyState } from '@/components/layout/states';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -295,11 +296,9 @@ export function SearchScreen() {
         />
         <IssueFilterControl state={filter} onChange={() => update({ page: undefined })} />
         <label className="flex items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            className="size-4 rounded border-border"
+          <Checkbox
             checked={archived}
-            onChange={(e) => update({ archived: e.target.checked ? '1' : undefined, page: undefined })}
+            onCheckedChange={(v) => update({ archived: v === true ? '1' : undefined, page: undefined })}
           />
           Include archived projects
         </label>

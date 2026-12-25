@@ -1,5 +1,8 @@
 'use client';
 
+import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
+
 import { useState, type ReactNode } from 'react';
 
 const Chip = ({
@@ -52,12 +55,12 @@ function Tasks() {
   const [list, set] = useState(['Write release notes · Asha']);
   return (
     <>
-      <input
+      <Input
         aria-label="Task name"
         placeholder="Type a task"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        className="min-h-11 rounded-lg border border-(--line) bg-(--background) px-3"
+        className="min-h-11 rounded-lg border"
       />
       <div className="flex flex-wrap gap-2">
         {['Asha', 'Ravi', 'Meera'].map((p) => (
@@ -99,12 +102,12 @@ function Thread() {
       ))}
       <div className="flex flex-wrap gap-2">
         <Chip onClick={() => setLikes(likes + 1)}>👍 {likes}</Chip>
-        <input
+        <Input
           aria-label="Reply"
           placeholder="Write a reply"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-(--line) bg-(--background) px-3"
+          className="min-h-11 w-auto min-w-0 flex-1 rounded-lg border"
         />
         <Chip
           onClick={() => {
@@ -151,22 +154,21 @@ function Capacity() {
   return (
     <>
       {['Asha', 'Ravi', 'Meera'].map((p, i) => (
-        <label key={p} className="block">
+        <div key={p}>
           <span className="flex justify-between">
             <b>{p}</b>
             <span>
               {load[i]}%{load[i]! > 100 ? ' · over capacity' : ''}
             </span>
           </span>
-          <input
-            type="range"
+          <Slider
+            aria-label={`${p} workload`}
             max={140}
             step={10}
-            value={load[i]}
-            onChange={(e) => set(load.map((n, j) => (j === i ? Number(e.target.value) : n)))}
-            className="w-full accent-(--primary)"
+            value={[load[i]!]}
+            onValueChange={([v]) => set(load.map((n, j) => (j === i ? v! : n)))}
           />
-        </label>
+        </div>
       ))}
     </>
   );

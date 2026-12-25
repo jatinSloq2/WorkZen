@@ -13,6 +13,7 @@ import {
 import { ChevronLeft, ChevronRight, Gauge } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { EmptyState } from '@/components/layout/states';
 import { Alert } from '@/components/ui/alert';
@@ -125,8 +126,8 @@ function PersonCard({
   const off = person.holidayHours + person.leaveHours;
   return (
     <Card className="p-0">
-      <details className="group">
-        <summary className="grid cursor-pointer list-none gap-3 p-4 focus-visible:outline focus-visible:outline-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center">
+      <Collapsible>
+        <CollapsibleTrigger className="grid w-full cursor-pointer gap-3 p-4 text-left focus-visible:outline focus-visible:outline-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center">
           <span>
             <span className="block font-semibold">{person.member.name}</span>
             <span className="text-[13px] text-muted-foreground">
@@ -155,8 +156,8 @@ function PersonCard({
             <Status label={person.label} value={person.utilization} />
             <Meter label={person.label} value={person.utilization} />
           </span>
-        </summary>
-        <div className="space-y-4 border-t border-divider p-4">
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 border-t border-divider p-4">
           {person.label === 'no_capacity' && (
             <Alert variant="info">
               No weekly capacity is set for {person.member.name}, so there is nothing to compare
@@ -203,8 +204,8 @@ function PersonCard({
             issues={person.noDueDate}
             onReassign={onReassign}
           />
-        </div>
-      </details>
+        </CollapsibleContent>
+      </Collapsible>
     </Card>
   );
 }
@@ -323,9 +324,10 @@ export function WorkloadScreen() {
       {workload.isError && (
         <Alert variant="error">
           Could not load the workload.{' '}
-          <button type="button" className="underline" onClick={() => void workload.refetch()}>
+          <Button variant="link"
+            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void workload.refetch()}>
             Try again
-          </button>
+          </Button>
         </Alert>
       )}
 

@@ -2,6 +2,7 @@
 
 import { createIssueSchema } from '@work/shared';
 import * as React from 'react';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { issuesApi } from '@/features/issues/api';
 import { useIssueCache } from '@/features/issues/hooks';
@@ -58,7 +59,7 @@ export function QuickCreate({
 
   return (
     <div className="space-y-2 rounded-card border border-border-strong bg-surface p-2">
-      <input
+      <Input
         ref={ref}
         autoFocus
         value={title}
@@ -79,7 +80,7 @@ export function QuickCreate({
             onClose();
           }
         }}
-        className="h-9 w-full rounded-input border border-border bg-background px-2.5 text-[13px] text-foreground outline-none placeholder:text-subtle focus-visible:border-primary"
+        className="h-9 bg-background px-2.5 text-[13px]"
       />
       {error && (
         <p id="quick-create-error" role="alert" className="text-xs text-danger">

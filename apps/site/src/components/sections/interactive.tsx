@@ -1,5 +1,7 @@
 'use client';
 
+import { Input } from '@/components/ui/input';
+
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -44,12 +46,12 @@ export function Finder({
     <>
       <label className="block max-w-md font-bold">
         Find in {noun}
-        <input
+        <Input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Type to filter"
-          className="mt-2 min-h-12 w-full rounded-lg border-2 border-(--line) bg-(--surface) px-4 font-normal"
+          className="mt-2 rounded-lg bg-(--surface) px-4 font-normal"
         />
       </label>
       <p role="status" className="mt-3 mb-6 text-sm opacity-70">

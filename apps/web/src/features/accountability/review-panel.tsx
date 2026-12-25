@@ -100,9 +100,10 @@ export function ReviewPanel({ issue }: { issue: IssueDetailDto }) {
       {panel.isError ? (
         <Alert variant="error">
           Could not load the review.{' '}
-          <button type="button" className="font-semibold underline" onClick={() => panel.refetch()}>
+          <Button variant="link"
+            className="h-auto p-0 align-baseline text-[length:inherit] underline font-semibold" onClick={() => panel.refetch()}>
             Try again
-          </button>
+          </Button>
         </Alert>
       ) : panel.isPending || !data ? (
         <LoadingState label="Loading review" />

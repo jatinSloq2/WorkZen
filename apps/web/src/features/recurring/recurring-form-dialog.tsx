@@ -17,7 +17,9 @@ import {
 } from '@work/shared';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { DatePicker } from '@/components/ui/date-picker';
 import { TextField } from '@/components/text-field';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -186,11 +188,10 @@ export function RecurringFormDialog({
               <div className="flex flex-wrap gap-3 text-sm">
                 {WEEKDAY_NAMES.map((day, i) => (
                   <label key={day} className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={weekdays.includes(i + 1)}
-                      onChange={(e) =>
-                        setWeekdays((w) => (e.target.checked ? [...w, i + 1] : w.filter((d) => d !== i + 1)))
+                    <Checkbox
+                                            checked={weekdays.includes(i + 1)}
+                      onCheckedChange={(v) =>
+                        setWeekdays((w) => (v === true ? [...w, i + 1] : w.filter((d) => d !== i + 1)))
                       }
                     />
                     {day.slice(0, 3)}
@@ -232,20 +233,37 @@ export function RecurringFormDialog({
               onChange={(e) => setTimeOfDay(e.target.value)}
               error={errors.timeOfDay}
             />
-            <TextField
-              label="Starts"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              error={errors.startDate}
-            />
-            <TextField
-              label="Ends (optional)"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              error={errors.endDate}
-            />
+            <div className="space-y-1.5">
+              <Label htmlFor="recurring-startDate">Starts</Label>
+              <DatePicker
+                id="recurring-startDate"
+                value={startDate}
+                onChange={setStartDate}
+                invalid={Boolean(errors.startDate)}
+                aria-describedby={errors.startDate ? 'recurring-startDate-error' : undefined}
+              />
+              {errors.startDate && (
+                <p id="recurring-startDate-error" className="text-[13px] text-danger">
+                  {errors.startDate}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="recurring-endDate">Ends (optional)</Label>
+              <DatePicker
+                id="recurring-endDate"
+                value={endDate}
+                onChange={setEndDate}
+                invalid={Boolean(errors.endDate)}
+                aria-describedby={errors.endDate ? 'recurring-endDate-error' : undefined}
+                clearable
+              />
+              {errors.endDate && (
+                <p id="recurring-endDate-error" className="text-[13px] text-danger">
+                  {errors.endDate}
+                </p>
+              )}
+            </div>
           </div>
 
           <div aria-live="polite" className="rounded-card border border-border p-3 text-sm">

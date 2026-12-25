@@ -1,6 +1,9 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/layout/page';
 import { platformApi, platformKeys } from './api';
 import { formatBytes } from './format';
@@ -25,26 +28,31 @@ function Bars({ label, rows }: { label: string; rows: { key: string; count: numb
           />
         ))}
       </div>
-      <details className="text-[13px]">
-        <summary className="cursor-pointer text-link">Show the numbers</summary>
-        <table className="mt-2 w-full max-w-sm text-left">
-          <caption className="sr-only">{label}</caption>
-          <thead className="text-muted-foreground">
-            <tr>
-              <th scope="col" className="py-1">Period</th>
-              <th scope="col" className="py-1 text-right">Sign-ups</th>
-            </tr>
-          </thead>
-          <tbody>
+      <Collapsible className="text-[13px]">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-link">
+        <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />
+        Show the numbers
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <Table className="mt-2 w-full min-w-0 max-w-sm text-left">
+          <TableCaption className="sr-only">{label}</TableCaption>
+          <TableHeader className="text-muted-foreground">
+            <TableRow>
+              <TableHead scope="col" className="px-0 py-1">Period</TableHead>
+              <TableHead scope="col" className="px-0 py-1 text-right">Sign-ups</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {[...rows].reverse().map((r) => (
-              <tr key={r.key}>
-                <td className="py-0.5">{r.key}</td>
-                <td className="py-0.5 text-right tabular-nums">{r.count}</td>
-              </tr>
+              <TableRow key={r.key}>
+                <TableCell className="px-0 py-0.5">{r.key}</TableCell>
+                <TableCell className="px-0 py-0.5 text-right tabular-nums">{r.count}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </details>
+          </TableBody>
+        </Table>
+      </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }

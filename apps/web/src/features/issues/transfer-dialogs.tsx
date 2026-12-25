@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { TextField } from '@/components/text-field';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -87,12 +88,7 @@ export function CloneDialog({ issue, open, onOpenChange }: Props) {
           <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
           {issue.subtaskCount > 0 && (
             <label className="flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                className="size-4 rounded border-border"
-                checked={children}
-                onChange={(e) => setChildren(e.target.checked)}
-              />
+              <Checkbox checked={children} onCheckedChange={(v) => setChildren(v === true)} />
               Also clone the issues below it (up to {MAX_CLONE_SUBTREE})
             </label>
           )}

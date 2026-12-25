@@ -8,6 +8,7 @@ import {
 } from '@work/shared';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -119,11 +120,9 @@ export function RequestTimeOffDialog({
             )}
           </div>
           <label className="flex items-center gap-2 text-[13px]">
-            <input
-              type="checkbox"
-              className="size-4 rounded border-border"
+            <Checkbox
               checked={halfDay}
-              onChange={(e) => setHalfDay(e.target.checked)}
+              onCheckedChange={(v) => setHalfDay(v === true)}
             />
             Half day
           </label>

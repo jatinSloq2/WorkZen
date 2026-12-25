@@ -1,3 +1,9 @@
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import Link from 'next/link';
 import { Section } from './section';
 
@@ -49,19 +55,22 @@ export function Faq({ items }: { items: [string, string][] }) {
           Ask us
         </Link>
       </div>
-      <div className="border-b border-(--line)">
-        {items.map(([question, answer], i) => (
-          <details key={question} open={i === 0} className="faq border-t border-(--line)">
-            <summary className="flex cursor-pointer items-center justify-between gap-6 py-6">
+      <Accordion
+        type="multiple"
+        defaultValue={items[0] ? [items[0][0]] : []}
+        className="border-b border-(--line)"
+      >
+        {items.map(([question, answer]) => (
+          <AccordionItem key={question} value={question} className="border-t border-(--line)">
+            <AccordionTrigger className="py-6">
               <span className="display text-xl md:text-2xl">{question}</span>
-              <span aria-hidden className="faq-mark">
-                +
-              </span>
-            </summary>
-            <p className="rise max-w-2xl pb-7 text-lg leading-8 opacity-80">{answer}</p>
-          </details>
+            </AccordionTrigger>
+            <AccordionContent className="max-w-2xl pb-7 text-lg leading-8 opacity-80">
+              {answer}
+            </AccordionContent>
+          </AccordionItem>
         ))}
-      </div>
+      </Accordion>
     </section>
   );
 }

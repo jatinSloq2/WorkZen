@@ -2,11 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { REPORT_MAX_DAYS } from '@work/shared';
+import { DatePicker } from '@/components/ui/date-picker';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SelectField } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Input } from '@/components/ui/input';
 import { IssueFilterControl, useIssueFilterParam } from '@/features/filters/issue-filter-control';
 import { useUrlParams } from '@/features/filters/use-url-params';
 import { useOrg } from '@/features/organizations/org-context';
@@ -62,14 +62,28 @@ export function ReportsScreen() {
         description="How work flows and where it gets stuck. Reports are about work, never a scoreboard for people: nothing here ranks or compares anyone."
       />
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()} aria-label="Report controls">
-        <label className="space-y-1 text-[13px] font-semibold">
-          From
-          <Input type="date" value={from ?? ''} onChange={(e) => update({ from: e.target.value || undefined })} aria-invalid={!!rangeError} />
-        </label>
-        <label className="space-y-1 text-[13px] font-semibold">
-          To
-          <Input type="date" value={to ?? ''} onChange={(e) => update({ to: e.target.value || undefined })} aria-invalid={!!rangeError} />
-        </label>
+        <div className="space-y-1 text-[13px] font-semibold">
+          <label htmlFor="report-from">From</label>
+          <DatePicker
+            id="report-from"
+            value={from ?? ''}
+            onChange={(v) => update({ from: v || undefined })}
+            invalid={!!rangeError}
+            className="w-44"
+            clearable
+          />
+        </div>
+        <div className="space-y-1 text-[13px] font-semibold">
+          <label htmlFor="report-to">To</label>
+          <DatePicker
+            id="report-to"
+            value={to ?? ''}
+            onChange={(v) => update({ to: v || undefined })}
+            invalid={!!rangeError}
+            className="w-44"
+            clearable
+          />
+        </div>
         <div className="space-y-1 text-[13px] font-semibold">
           <span id="group-label">Group by</span>
           <SelectField

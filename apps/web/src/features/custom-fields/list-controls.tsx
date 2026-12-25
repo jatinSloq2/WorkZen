@@ -8,6 +8,7 @@ import {
 } from '@work/shared';
 import { Columns3, Filter, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
@@ -153,9 +154,13 @@ function FilterValue({
       return (
         <p className="text-[13px] text-muted-foreground">
           Filtering by person is limited to “no one” in the list.{' '}
-          <button type="button" className="underline" onClick={() => setValue('none')}>
+          <Button
+            variant="link"
+            className="h-auto p-0 align-baseline text-[length:inherit] underline"
+            onClick={() => setValue('none')}
+          >
             Use “no one”
-          </button>
+          </Button>
         </p>
       );
     case 'number':
@@ -236,12 +241,10 @@ export function ColumnsPicker({
         <p className="text-[13px] font-semibold">Show as columns</p>
         {fields.map((f) => (
           <label key={f.id} className="flex items-center gap-2 text-[13px]">
-            <input
-              type="checkbox"
-              className="size-4 rounded border-border"
+            <Checkbox
               checked={value.includes(f.id)}
-              onChange={(e) =>
-                onChange(e.target.checked ? [...value, f.id] : value.filter((x) => x !== f.id))
+              onCheckedChange={(v) =>
+                onChange(v === true ? [...value, f.id] : value.filter((x) => x !== f.id))
               }
             />
             {f.name}

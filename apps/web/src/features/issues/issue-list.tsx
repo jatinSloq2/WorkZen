@@ -10,6 +10,7 @@ import { ListChecks, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/layout/states';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type Column, type SortState } from '@/components/ui/data-table';
@@ -146,14 +147,12 @@ export function IssueList({
           {
             key: 'select',
             header: (
-              <input
-                type="checkbox"
-                aria-label="Select all issues on this page"
-                className="size-4 rounded border-border"
+              <Checkbox
+                                aria-label="Select all issues on this page"
                 checked={allOnPage}
-                onChange={(e) =>
+                onCheckedChange={(v) =>
                   setSelected((cur) =>
-                    e.target.checked
+                    v === true
                       ? [...new Set([...cur, ...pageRows.map((i) => i.id)])]
                       : cur.filter((id) => !pageRows.some((i) => i.id === id)),
                   )
@@ -161,12 +160,10 @@ export function IssueList({
               />
             ),
             cell: (i: IssueSummaryDto) => (
-              <input
-                type="checkbox"
-                aria-label={`Select ${i.key}`}
-                className="size-4 rounded border-border"
+              <Checkbox
+                                aria-label={`Select ${i.key}`}
                 checked={selected.includes(i.id)}
-                onChange={() => toggle(i.id)}
+                onCheckedChange={() => toggle(i.id)}
               />
             ),
           } satisfies Column<IssueSummaryDto>,

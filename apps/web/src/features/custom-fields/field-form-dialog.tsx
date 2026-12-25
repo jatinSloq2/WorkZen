@@ -16,7 +16,9 @@ import {
 import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Input } from '@/components/ui/input';
 import { TextField } from '@/components/text-field';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -176,13 +178,11 @@ export function FieldFormDialog({
               <div className="max-h-40 space-y-1 overflow-y-auto rounded-input border border-border p-2">
                 {(projects.data?.items ?? []).map((p) => (
                   <label key={p.id} className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-border"
+                    <Checkbox
                       checked={projectIds.includes(p.id)}
-                      onChange={(e) =>
+                      onCheckedChange={(v) =>
                         setProjectIds((cur) =>
-                          e.target.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id),
+                          v === true ? [...cur, p.id] : cur.filter((x) => x !== p.id),
                         )
                       }
                     />
@@ -198,9 +198,9 @@ export function FieldFormDialog({
               <Label>Options</Label>
               {options.map((o, i) => (
                 <div key={o.id ?? `new-${i}`} className="flex items-center gap-2">
-                  <input
+                  <Input
                     aria-label={`Option ${i + 1}`}
-                    className="h-9 min-w-0 flex-1 rounded-input border border-border bg-background px-3 text-[13px]"
+                    className="h-9 min-w-0 flex-1 bg-background text-[13px]"
                     value={o.label}
                     onChange={(e) =>
                       setOptions((cur) =>
@@ -236,12 +236,7 @@ export function FieldFormDialog({
           )}
           {effectiveType !== 'checkbox' && (
             <label className="flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                className="size-4 rounded border-border"
-                checked={required}
-                onChange={(e) => setRequired(e.target.checked)}
-              />
+              <Checkbox checked={required} onCheckedChange={(v) => setRequired(v === true)} />
               Required: needed when creating an issue and when moving it to another status
             </label>
           )}

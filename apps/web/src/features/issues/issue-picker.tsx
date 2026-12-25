@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOrg } from '@/features/organizations/org-context';
@@ -198,9 +199,10 @@ export function IssuePicker({
         {search.isError && (
           <>
             {' '}
-            <button type="button" className="font-semibold underline" onClick={() => void search.refetch()}>
+            <Button variant="link"
+            className="h-auto p-0 align-baseline text-[length:inherit] underline font-semibold" onClick={() => void search.refetch()}>
               Try again
-            </button>
+            </Button>
           </>
         )}
       </p>

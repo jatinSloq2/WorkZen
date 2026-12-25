@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TwoFactorEnrollmentDto } from '@work/shared';
 import { useEffect, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -181,11 +182,10 @@ export function EnrollDialog({
           <div className="space-y-4">
             <RecoveryCodesPanel codes={codes} />
             <label className="flex items-start gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={saved}
-                onChange={(e) => setSaved(e.target.checked)}
-                className="mt-0.5 size-4"
+              <Checkbox
+                                checked={saved}
+                onCheckedChange={(v) => setSaved(v === true)}
+                className="mt-0.5"
               />
               I have saved my recovery codes somewhere safe.
             </label>
