@@ -18,9 +18,9 @@ import { Control } from '@/components/sections/control';
 import { Start } from '@/components/sections/start';
 
 const description =
-  'Everything your team needs to move forward. Projects, people and progress in one workspace.';
+  'Workhuddle is a project and task management workspace: give every task an owner, see blockers and workload, and follow progress in one place.';
 const meta = seo('Team project and task management workspace', description, '/');
-const title = 'Workhuddle | Everything your team needs to move forward';
+const title = 'Workhuddle | Team project and task management software';
 
 export const metadata: Metadata = {
   ...meta,

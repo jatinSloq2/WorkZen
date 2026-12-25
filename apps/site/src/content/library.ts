@@ -123,6 +123,8 @@ If Jira works and your team depends on sprints or integrations, switching may co
 ## What to compare
 Check how quickly a new person can find their tasks, whether stages match your process, how blockers appear and what you can export.
 Common options include Linear for software teams, Asana for cross-team work management and Trello for simple boards. Workhuddle suits teams that want ownership, workload and leave in one place.
+## A comparison you can run
+Pick five real tasks, including one that is blocked and one that is overdue. In each tool, ask a teammate who has not seen it to find who owns each task and what is stopping it. Note where they need help. That tells you more than a feature list.
 ## Trial it safely
 Import a copy of one project, run it for two weeks and ask the team what they stopped needing to ask. Keep the old tool until you decide.`,
   ),
@@ -136,6 +138,8 @@ Write down three things your team does every week. Test each candidate with thos
 Can every task have one owner and a date? Can you see what is blocked? Can you see who is overloaded?
 ## Count the full cost
 Include setup time, training, paid add-ons and the effort of leaving. Ask how you export your data.
+## A worked example
+A six person agency tests two tools with one client launch. It adds the same ten tasks to each, then asks three questions on Friday: what is late, what is blocked and who has room next week. The tool that answers without a meeting is the stronger candidate.
 ## Decide with the team
 The people who update tasks daily should have a say. A tool nobody updates gives false reports.`,
   ),
@@ -149,7 +153,14 @@ Work moves across a board as capacity allows. You limit work in progress and pul
 The team plans a fixed period called a sprint, commits to a set of work and reviews it at the end.
 ## How to choose
 Unplanned, steady requests usually suit Kanban. Work that benefits from a regular planning rhythm can suit Scrum.
-Many teams mix them: a board with limits and a weekly review.`,
+Many teams mix them: a board with limits and a weekly review.
+## An example of each
+A support team takes requests every day. It limits work in progress to two items per person and pulls the next request when one closes.
+A product team building a signup flow plans two weeks at a time, agrees the screens it will finish and reviews them together at the end.
+## What to measure
+With Kanban, watch how long an item takes from start to finish. With Scrum, compare what was committed with what was finished, and use the gap to plan the next sprint.
+## Switching between them
+Change one habit at a time. Keep your board, add a limit or a fixed planning day, and review after a month.`,
   ),
   'ownership-without-micromanaging': page(
     'Ownership without micromanaging',

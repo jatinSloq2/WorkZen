@@ -39,7 +39,7 @@ const groups: [string, string[]][] = [
 
 export const metadata = seo(
   'Site map',
-  'Every main page on this website in one place.',
+  'Every page on the Workhuddle website in one list: features, solutions, comparisons, guides, articles, company and legal pages.',
   '/site-map',
 );
 

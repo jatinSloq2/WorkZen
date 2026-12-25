@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import { shots, type ShotId } from '@/content/shots';
 
-/** A framed screenshot, or a labelled placeholder until its `src` is set in content/shots.ts. */
+/** A framed screenshot, or a titled frame until its `src` is set in content/shots.ts. */
 export function Shot({ id, className = '' }: { id: ShotId; className?: string }) {
   const { title, src } = shots[id];
   return (
@@ -23,8 +23,6 @@ export function Shot({ id, className = '' }: { id: ShotId; className?: string })
         ) : (
           <div className="shot-empty">
             <b className="display text-2xl">{title}</b>
-            <span className="text-sm opacity-70">Screenshot coming soon</span>
-            <code className="font-mono text-xs opacity-50">shots/{id}.png</code>
           </div>
         )}
       </div>

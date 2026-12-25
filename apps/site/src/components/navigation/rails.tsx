@@ -1,3 +1,4 @@
+import { site } from '@/lib/seo/meta';
 const sections = [
   ['Features', '#features'],
   ['Screens', '#screens'],
@@ -6,7 +7,7 @@ const sections = [
   ['Workload', '#workload'],
   ['FAQ', '#faq'],
 ];
-const url = encodeURIComponent(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001');
+const url = encodeURIComponent(site);
 const share = [
   ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${url}`],
   ['X', `https://x.com/intent/post?url=${url}`],

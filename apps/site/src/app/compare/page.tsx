@@ -24,6 +24,16 @@ export default function Page() {
           }))}
         />
       </Section>
+      <Section eyebrow="CHECKLIST" title="What to test in every tool.">
+        <Cards
+          items={[
+            { title: 'Setup', text: 'Import one real project and time how long until the team can use it.' },
+            { title: 'Ownership', text: 'Check that each task shows one named owner and a due date.' },
+            { title: 'Workflow', text: 'Recreate your own stages rather than adopting the defaults.' },
+            { title: 'Cost and exit', text: 'Read the current price on the vendor’s site and try the export.' },
+          ]}
+        />
+      </Section>
     </Shell>
   );
 }
