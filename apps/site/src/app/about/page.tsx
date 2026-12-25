@@ -2,58 +2,72 @@ import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { Cta } from '@/components/sections/cta';
-import { Stats } from '@/components/sections/extras';
-import { Ribbon, Statement } from '@/components/sections/statement';
-import { Story, Shift } from '@/components/sections/story';
-import { Explorer } from '@/components/sections/interactive';
-import { aboutShifts, aboutStory, beliefs } from '@/content/company-pages';
-import { team } from '@/content/team';
+import { ProductTour, Roster } from '@/components/sections/about-board';
+import { beliefs } from '@/content/company-pages';
 
 export const metadata = seo(
   'About',
-  'Why Workzen exists, how it works and what we believe about team work.',
+  'What Workzen is, what is in the product, who looks after it and what we believe.',
   '/about',
+);
+
+const facts = [
+  ['What it is', 'A workspace for planning and following team work'],
+  ['Who it is for', 'Teams that need to see who owns what'],
+  ['What is inside', 'Projects, tasks, workflows, blockers, workload and reports'],
+  ['Pricing', 'Not published yet'],
+];
+
+const hero = (
+  <header className="wrap pt-14 lg:pt-24">
+    <p className="font-mono text-sm text-(--accent)">About Workzen</p>
+    <h1 className="display rise mt-4 max-w-5xl text-[clamp(2.8rem,7.5vw,7rem)] leading-[0.95]">
+      We make team work <span className="mark">easy to see.</span>
+    </h1>
+    <div className="mt-12 grid gap-10 lg:grid-cols-2">
+      <p className="text-2xl leading-10">
+        Work gets lost between chats, spreadsheets and memory. Workzen keeps the task, its owner and
+        its progress in one place, so a team can answer “where are we?” without a meeting.
+      </p>
+      <dl className="border-b-2 border-(--line)">
+        {facts.map(([term, value]) => (
+          <div
+            key={term}
+            className="grid grid-cols-[9rem_1fr] gap-4 border-t-2 border-(--line) py-4"
+          >
+            <dt className="font-mono text-sm text-(--accent)">{term}</dt>
+            <dd className="font-bold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </header>
 );
 
 export default function Page() {
   return (
-    <Shell
-      eyebrow="ABOUT"
-      title="Work should be easy to see."
-      intro="Workzen is one workspace for planning work, naming owners and seeing progress."
-    >
-      <Ribbon
-        items={[
-          'Clear ownership',
-          'Honest progress',
-          'Early blockers',
-          'Balanced workload',
-          'Plain screens',
-        ]}
-      />
-      <Statement text="Most teams do not lack effort. They lack one honest place to see what is happening." />
-      <Section eyebrow="OUR IDEA" title="Follow one request.">
-        <Story chapters={aboutStory} />
+    <Shell hero={hero} eyebrow="ABOUT" title="About" intro="About Workzen.">
+      <Section eyebrow="THE PRODUCT" title="Four things it helps you do.">
+        <p className="max-w-2xl text-lg opacity-80">Pick one and try the screen.</p>
       </Section>
-      <Section eyebrow="WHAT CHANGES" title="Flip the switch.">
-        <Shift items={aboutShifts} />
+      <ProductTour />
+      <Section eyebrow="THE PEOPLE" title="Who looks after what.">
+        <Roster />
       </Section>
-      <Section eyebrow="BELIEFS" title="How we decide.">
-        <Explorer items={beliefs} />
-      </Section>
-      <Stats />
-      <Section eyebrow="PEOPLE" title="Who looks after what.">
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {team.map((person, i) => (
-            <li key={person.role} data-reveal className="tile panel lift p-6!">
-              <i aria-hidden className={`tile-shape tile-shape-${i % 3}`} />
-              <h3 className="display mt-20 text-2xl">{person.name || person.role}</h3>
-              {person.name && <p className="font-mono text-sm text-(--accent)">{person.role}</p>}
-              {person.bio && <p className="mt-2">{person.bio}</p>}
-              <p className="mt-2 opacity-75">{person.owns}</p>
+      <Section eyebrow="WHAT WE BELIEVE" title="Five rules we build by.">
+        <ol>
+          {beliefs.map(([title, text], i) => (
+            <li
+              key={title}
+              data-reveal
+              className="grid gap-3 py-8 md:grid-cols-[6rem_1fr_1fr] md:items-baseline"
+            >
+              <span className="display text-6xl text-(--primary-text)">{i + 1}</span>
+              <h3 className="display text-4xl">{title}</h3>
+              <p className="text-lg leading-8 opacity-80">{text}</p>
             </li>
           ))}
-        </ul>
+        </ol>
       </Section>
       <Cta title="Help shape what comes next." />
     </Shell>
