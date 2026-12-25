@@ -117,14 +117,14 @@ export const policySections: [string, string[]][] = [
   [
     'Who this applies to',
     [
-      'These rules apply to everyone who uses Workzen, including workspace owners, members and invited guests. They sit alongside the Terms of service.',
+      'These rules apply to everyone who uses Workhuddle, including workspace owners, members and invited guests. They sit alongside the Terms of service.',
       'Workspace owners should make sure the people they invite know them.',
     ],
   ],
   [
     'Lawful use',
     [
-      'Use Workzen only for lawful purposes. Follow the laws that apply to you, your organisation and the people whose information you record.',
+      'Use Workhuddle only for lawful purposes. Follow the laws that apply to you, your organisation and the people whose information you record.',
       'Do not use it to plan or support fraud, intimidation or any other unlawful activity.',
     ],
   ],

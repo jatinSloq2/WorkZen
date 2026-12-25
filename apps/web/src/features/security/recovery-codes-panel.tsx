@@ -20,8 +20,8 @@ export function RecoveryCodesPanel({ codes }: { codes: string[] }) {
   }
 
   function download() {
-    const file = `Workzen recovery codes\n\nEach code works once. Keep this file somewhere safe.\n\n${text}\n`;
-    saveBlob(new Blob([file], { type: 'text/plain' }), 'workzen-recovery-codes.txt');
+    const file = `Workhuddle recovery codes\n\nEach code works once. Keep this file somewhere safe.\n\n${text}\n`;
+    saveBlob(new Blob([file], { type: 'text/plain' }), 'workhuddle-recovery-codes.txt');
   }
 
   return (

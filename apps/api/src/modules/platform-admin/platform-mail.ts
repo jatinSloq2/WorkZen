@@ -115,7 +115,7 @@ export const disconnect = async (req: Request, res: Response) => {
 /** Sends one message to the signed-in staff member, so the setup can be checked. */
 export const test = async (req: Request, res: Response) => {
   try {
-    await sendMail({ to: staffOf(req).user.email, subject: 'Workzen test email', text: 'Platform email is working.' });
+    await sendMail({ to: staffOf(req).user.email, subject: 'Workhuddle test email', text: 'Platform email is working.' });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, 'Test email failed');
     throw new AppError(502, 'MAIL_FAILED', (err as Error).message);

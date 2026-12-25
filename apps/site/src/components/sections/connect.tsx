@@ -85,7 +85,7 @@ export function Connect() {
             <MessageForm kind="Meeting" />
           ) : load ? (
             <iframe
-              title="Book a meeting with Workzen"
+              title="Book a meeting with Workhuddle"
               src={`https://cal.com/${calLink}?embed=true`}
               className="h-[42rem] w-full rounded-2xl border-2 border-(--line) bg-white"
             />

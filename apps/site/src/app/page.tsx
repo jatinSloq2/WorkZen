@@ -18,9 +18,9 @@ import { Control } from '@/components/sections/control';
 import { Start } from '@/components/sections/start';
 
 const description =
-  'One workspace to organize projects, coordinate teams and manage responsibilities.';
-const meta = seo('Task and project management for teams', description, '/');
-const title = 'Workzen | Task and project management for teams';
+  'Everything your team needs to move forward. Projects, people and progress in one workspace.';
+const meta = seo('Team project and task management workspace', description, '/');
+const title = 'Workhuddle | Everything your team needs to move forward';
 
 export const metadata: Metadata = {
   ...meta,
@@ -33,7 +33,7 @@ const ld = {
   '@graph': [
     {
       '@type': 'SoftwareApplication',
-      name: 'Workzen',
+      name: 'Workhuddle',
       description,
       url: new URL('/', site).href,
       applicationCategory: 'BusinessApplication',
@@ -42,13 +42,13 @@ const ld = {
     {
       '@type': 'Organization',
       '@id': new URL('/#organization', site).href,
-      name: 'Workzen',
+      name: 'Workhuddle',
       url: new URL('/', site).href,
       logo: new URL('/icon.svg', site).href,
     },
     {
       '@type': 'WebSite',
-      name: 'Workzen',
+      name: 'Workhuddle',
       url: new URL('/', site).href,
       publisher: { '@id': new URL('/#organization', site).href },
     },

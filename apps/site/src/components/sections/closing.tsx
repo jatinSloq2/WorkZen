@@ -21,7 +21,7 @@ const cases: [keyof typeof solutions, string][] = [
 ];
 const faq = [
   [
-    'What is Workzen?',
+    'What is Workhuddle?',
     'A workspace to organize projects, coordinate teams and keep responsibilities clear.',
   ],
   [

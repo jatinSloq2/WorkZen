@@ -7,7 +7,7 @@ const raw: Record<keyof typeof solutions, [View, string]> = {
     'Overview',
     `
 Software teams juggle new features, bugs, reviews and releases at once. When each lives in a different tool, nobody can say with confidence what will ship.
-Workzen keeps that work in one place, with a named owner and a visible stage for every item.
+Workhuddle keeps that work in one place, with a named owner and a visible stage for every item.
 ## Collect bugs and requests
 Use issue templates so reports arrive with steps to reproduce, expected behaviour and severity.
 > Bug: login loop | Request: dark mode
@@ -22,7 +22,7 @@ Read what finished, what slipped and what blocked you before planning again.
 > 11 done | 3 carried over
 ~ The bug list and the plan are separate.|Both are visible together.
 ~ Release readiness is a guess.|Open items are listed.
-? Does Workzen connect to our code host?|Do not assume an integration that is not listed in the app. You can link to pull requests in comments.
+? Does Workhuddle connect to our code host?|Do not assume an integration that is not listed in the app. You can link to pull requests in comments.
 ? Can we import existing issues?|Yes, by CSV, with a check before you confirm.`,
   ],
   startups: [
@@ -51,7 +51,7 @@ Each week, close what is done and drop what no longer matters.
     'Daily updates',
     `
 A campaign passes through writers, designers and approvers, usually against a fixed date.
-Workzen shows where each piece is, what it is waiting for and who acts next.
+Workhuddle shows where each piece is, what it is waiting for and who acts next.
 ## Plan the campaign
 Create a project with a milestone for each launch moment.
 > Teaser | Announcement | Follow-up
@@ -154,7 +154,7 @@ Compare estimates with logged time and improve the next quote.
 > Estimate 10h | Logged 13h
 ~ The loudest client wins.|Capacity is visible.
 ~ Hours are reconstructed on Friday.|They are logged with the work.
-? Can Workzen send invoices?|No. Use logged time as an input to your billing tool.
+? Can Workhuddle send invoices?|No. Use logged time as an input to your billing tool.
 ? Should clients get access?|Only if you are comfortable with what their role can see. Check permissions first.`,
   ],
   'small-businesses': [

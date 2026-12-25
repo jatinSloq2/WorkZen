@@ -15,13 +15,13 @@ const page = (title: string, intro: string, body: string) => ({
 
 export const library = {
   about: page(
-    'Turn work into progress.',
-    'Why Workzen exists and the ideas that shape it.',
+    'Everything your team needs to move forward.',
+    'Why Workhuddle exists and the ideas that shape it.',
     `
 ## The problem we care about
 Teams rarely fail for lack of effort. Work gets lost between chats, spreadsheets and memory, and nobody is sure who is doing what until a date has passed.
 ## What we are building
-Workzen is one workspace for projects, tasks, workflows, blockers, workload and reports, so status comes from the work itself.
+Workhuddle is one workspace for projects, tasks, workflows, blockers, workload and reports, so status comes from the work itself.
 ## Clear ownership
 Every piece of work should have a name on it. Ownership tells people who to ask, who to help and who decides it is finished.
 ## Support, not surveillance
@@ -44,14 +44,14 @@ You are welcome to send a short note through the Contact page about what you do 
   ),
   integrations: page(
     'Bring your work with you.',
-    'How information moves into and out of Workzen today.',
+    'How information moves into and out of Workhuddle today.',
     `
 ## CSV import
 Import existing issues from a CSV file, including an export from Jira. Rows are checked before you confirm, so you can see problems first.
 ## Data export
 Export issues or workspace data for your own analysis or archive. Export files are kept for 7 days.
 ## Email
-Workzen sends invitations, account messages, notifications and digests by email. Each person controls notification preferences.
+Workhuddle sends invitations, account messages, notifications and digests by email. Each person controls notification preferences.
 ## Other tools
 We do not list connections to other products until they are available. Tell us through the Contact page which one would matter most to your team.`,
   ),
@@ -91,7 +91,7 @@ Use the Contact page. Say what you tried, what happened and what you expected, w
   ),
   changelog: page(
     'Changelog',
-    'Release notes for Workzen.',
+    'Release notes for Workhuddle.',
     `
 ## Release history
 No dated releases have been published yet. New entries will describe what changed, why and anything you need to do.
@@ -245,7 +245,7 @@ export const templates: [string, string][] = [
 
 export const questions: [string, string][] = [
   [
-    'What is Workzen?',
+    'What is Workhuddle?',
     'A workspace to organize projects, coordinate teams and keep responsibilities clear.',
   ],
   ['Who is it for?', 'Teams that need to see who owns what and what is stuck.'],

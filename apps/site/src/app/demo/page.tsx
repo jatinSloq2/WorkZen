@@ -5,7 +5,7 @@ import { Faq } from '@/components/sections/endmatter';
 
 export const metadata = seo(
   'Book a demo',
-  'See Workzen with your own workflow in mind. Ask for a time that suits you.',
+  'See Workhuddle with your own workflow in mind. Ask for a time that suits you.',
   '/demo',
 );
 
@@ -49,7 +49,7 @@ export default function Page() {
       hero={hero}
       eyebrow="Book a demo"
       title="Book a demo"
-      intro="See Workzen with your own workflow in mind. Ask for a time that suits you."
+      intro="See Workhuddle with your own workflow in mind. Ask for a time that suits you."
     >
       <Faq
         items={[

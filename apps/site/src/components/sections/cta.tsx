@@ -63,7 +63,7 @@ const copy: Record<string, string[]> = {
   ],
   compare: [
     'The fairest comparison is a week of your own work.',
-    'Try Workzen',
+    'Try Workhuddle',
     '/signup',
     'See features',
     '/features',
@@ -77,7 +77,7 @@ const copy: Record<string, string[]> = {
   ],
   templates: [
     'Put an outline to work with your team.',
-    'Use it in Workzen',
+    'Use it in Workhuddle',
     '/signup',
     'Read guides',
     '/guides',

@@ -4,7 +4,7 @@ import { Shell } from '@/components/sections/page-kit';
 
 export const metadata = seo(
   'Blog on task and team management',
-  'Short reads from Workzen on task ownership, planning, weekly reviews, workload and teamwork.',
+  'Short reads from Workhuddle on task ownership, planning, weekly reviews, workload and teamwork.',
   '/blog',
 );
 

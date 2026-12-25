@@ -15,7 +15,7 @@ export function resetRequestedEmail(input: {
   const url = `${env.WEB_ORIGIN}/two-factor-reset/cancel?token=${encodeURIComponent(input.token)}`;
   return {
     to: input.to,
-    subject: 'Two-factor reset requested for your Workzen account',
+    subject: 'Two-factor reset requested for your Workhuddle account',
     ...layout(
       'Two-factor reset requested',
       `${input.requestedBy} from ${input.organizationName} asked to reset two-factor authentication on your account. It takes effect on ${when(input.effectiveAt)}. Until then nothing changes and you can sign in as usual.`,
@@ -28,7 +28,7 @@ export function resetRequestedEmail(input: {
 export function resetAppliedEmail(input: { to: string }): EmailJob {
   return {
     to: input.to,
-    subject: 'Two-factor authentication was reset on your Workzen account',
+    subject: 'Two-factor authentication was reset on your Workhuddle account',
     ...layout(
       'Two-factor authentication was reset',
       'The reset an owner or admin asked for has taken effect. You were signed out everywhere. Sign in with your password and turn two-factor on again in your profile.',

@@ -83,7 +83,7 @@ export function Footer() {
         <a href="#main" className="btn">
           Back to top ↑
         </a>
-        <p className="text-sm opacity-70">© {new Date().getFullYear()} Workzen</p>
+        <p className="text-sm opacity-70">© {new Date().getFullYear()} Workhuddle</p>
       </div>
     </footer>
   );

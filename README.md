@@ -1,4 +1,4 @@
-# Workzen
+# Workhuddle
 
 Multi-tenant work management: projects, issues, review, workload. See `project.md` (the plan) for scope and phases and `DESIGN.md` for the look.
 

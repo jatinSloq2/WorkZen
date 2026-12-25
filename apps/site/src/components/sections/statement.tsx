@@ -12,7 +12,7 @@ const rows = [
   ],
 ];
 const line =
-  'A task with no owner is a wish. Workzen gives every piece of work a name, a date and a place where its progress can be seen.';
+  'A task with no owner is a wish. Workhuddle gives every piece of work a name, a date and a place where its progress can be seen.';
 
 /** Two rows of feature names that slide in opposite directions as you scroll. */
 export function Ribbon({ items }: { items?: string[] }) {

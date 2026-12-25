@@ -10,7 +10,7 @@ export function Logo() {
         <path d="M0 0h4v16H0zM16 0h4v16h-4zM4 12h4v4H4zM12 12h4v4h-4z" />
         <path d="M8 4h4v12H8z" fill="var(--primary)" />
       </svg>
-      Workzen
+      Workhuddle
     </Link>
   );
 }

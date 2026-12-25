@@ -47,7 +47,7 @@ describe('enrolment', () => {
     const { secret, otpauthUri, issuer } = start.body.data.enrollment;
     expect(secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(otpauthUri).toContain(`secret=${secret}`);
-    expect(issuer).toBe('Workzen');
+    expect(issuer).toBe('Workhuddle');
     expect((await c.get('/auth/2fa')).body.data.twoFactor).toMatchObject({
       enabled: false,
       pending: true,

@@ -6,7 +6,7 @@ import { Tabs } from '@/components/sections/unique';
 
 export const metadata = seo(
   'Partners',
-  'For consultants, agencies and tool makers who want to work with Workzen.',
+  'For consultants, agencies and tool makers who want to work with Workhuddle.',
   '/partners',
 );
 
@@ -16,7 +16,7 @@ const hero = (
       Grow this <span className="mark">with us.</span>
     </h1>
     <p className="mt-5 max-w-2xl text-xl leading-9 opacity-80">
-      For consultants, agencies and tool makers who want to work with Workzen.
+      For consultants, agencies and tool makers who want to work with Workhuddle.
     </p>
   </header>
 );
@@ -27,7 +27,7 @@ export default function Page() {
       hero={hero}
       eyebrow="Partners"
       title="Partners"
-      intro="For consultants, agencies and tool makers who want to work with Workzen."
+      intro="For consultants, agencies and tool makers who want to work with Workhuddle."
     >
       <Section eyebrow="WHO" title="Three ways to work together.">
         <Tabs
@@ -52,7 +52,7 @@ export default function Page() {
             ],
             [
               'Tool makers',
-              'Your product is part of how teams work, and a connection with Workzen would save them effort.',
+              'Your product is part of how teams work, and a connection with Workhuddle would save them effort.',
               [
                 'Describe the job your shared users do',
                 'Say what information should move',

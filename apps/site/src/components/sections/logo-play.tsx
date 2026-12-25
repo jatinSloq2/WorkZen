@@ -10,7 +10,7 @@ export function LogoPlay() {
   return (
     <button
       type="button"
-      aria-label="Light up the next part of the Workzen logo"
+      aria-label="Light up the next part of the Workhuddle logo"
       className="w-48 cursor-pointer p-4 transition-transform duration-150 motion-reduce:transform-none!"
       style={{ transform: `perspective(600px) rotateX(${tilt[0]}deg) rotateY(${tilt[1]}deg)` }}
       onPointerMove={(e) => {

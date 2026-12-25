@@ -5,7 +5,7 @@ import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
 import { cn } from '@/lib/utils';
 
 /**
- * shadcn/ui ScrollArea with Workzen's scrollbar: a slim track, a strong-outlined thumb and the
+ * shadcn/ui ScrollArea with Workhuddle's scrollbar: a slim track, a strong-outlined thumb and the
  * lime accent while it is dragged. Use it for panels that scroll inside the page (lists, menus,
  * sidebars, wide tables). The page itself and plain overflow areas get the same look from globals.css.
  */

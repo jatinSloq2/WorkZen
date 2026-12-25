@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 export const metadata = seo(
   'Trust center',
-  'Short answers on how Workzen handles security, privacy and your data.',
+  'Short answers on how Workhuddle handles security, privacy and your data.',
   '/trust',
 );
 
@@ -15,7 +15,7 @@ const hero = (
       Trust, <span className="mark">in plain words.</span>
     </h1>
     <p className="mt-5 max-w-2xl text-xl leading-9 opacity-80">
-      Short answers on how Workzen handles security, privacy and your data.
+      Short answers on how Workhuddle handles security, privacy and your data.
     </p>
   </header>
 );
@@ -26,7 +26,7 @@ export default function Page() {
       hero={hero}
       eyebrow="Trust center"
       title="Trust center"
-      intro="Short answers on how Workzen handles security, privacy and your data."
+      intro="Short answers on how Workhuddle handles security, privacy and your data."
     >
       <Section eyebrow="ANSWERS" title="What people ask first.">
         <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">

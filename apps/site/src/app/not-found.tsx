@@ -4,7 +4,7 @@ import { LogoPlay } from '@/components/sections/logo-play';
 export const metadata = { title: 'Page not found' };
 
 const places = [
-  ['Features', '/features', 'What you can do in Workzen'],
+  ['Features', '/features', 'What you can do in Workhuddle'],
   ['Solutions', '/solutions', 'How different teams use it'],
   ['Help center', '/help', 'Common starting points'],
   ['Contact', '/contact', 'Tell us about a broken link'],

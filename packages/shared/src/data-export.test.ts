@@ -108,7 +108,7 @@ describe('expiry and links', () => {
   });
 
   it('names the file after the workspace and the day', () => {
-    expect(dataExportFilename('acme', at('2027-03-10T23:59:00Z'))).toBe('workzen-export-acme-2027-03-10.zip');
+    expect(dataExportFilename('acme', at('2027-03-10T23:59:00Z'))).toBe('workhuddle-export-acme-2027-03-10.zip');
   });
 });
 

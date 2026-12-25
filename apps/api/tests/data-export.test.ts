@@ -60,11 +60,11 @@ describe('personal data export', () => {
     });
     const res = await s.ann.client.post(EXPORT).expect(200);
     expect(res.headers['content-type']).toMatch(/^application\/json/);
-    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="workzen-my-data-\d{4}-\d{2}-\d{2}\.json"$/);
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="workhuddle-my-data-\d{4}-\d{2}-\d{2}\.json"$/);
     expect(res.headers['cache-control']).toBe('no-store');
 
     const data = res.body;
-    expect(data.format).toBe('workzen-personal-data/1');
+    expect(data.format).toBe('workhuddle-personal-data/1');
     expect(data.account).toMatchObject({ email: 'ann@example.com', name: 'Ann Employee', twoFactorEnabled: false });
     expect(data.sessions).toHaveLength(1);
     expect(data.sessions[0].current).toBe(true);

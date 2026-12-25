@@ -5,7 +5,7 @@ import { compare } from '@/content/routes';
 
 export const metadata = seo(
   'Comparisons',
-  'Compare Workzen with Jira, Linear, Asana and Trello using the same checklist for setup, ownership, workflow and cost.',
+  'Compare Workhuddle with Jira, Linear, Asana and Trello using the same checklist for setup, ownership, workflow and cost.',
   '/compare',
 );
 

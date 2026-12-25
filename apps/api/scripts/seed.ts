@@ -863,9 +863,9 @@ async function main(): Promise<void> {
   // Platform staff (Phase 13A/14)
   // ============================================================
   const staffAccounts = [
-    { email: 'platform@workzen.io', name: 'Platform Admin', role: 'operator' as PlatformStaffRole, note: 'Primary platform administrator' },
-    { email: 'auditor@workzen.io', name: 'Security Auditor', role: 'viewer' as PlatformStaffRole, note: 'Read-only access for audits' },
-    { email: 'support@workzen.io', name: 'Support Engineer', role: 'operator' as PlatformStaffRole, note: 'Customer support with org management' },
+    { email: 'platform@workhuddle.test', name: 'Platform Admin', role: 'operator' as PlatformStaffRole, note: 'Primary platform administrator' },
+    { email: 'auditor@workhuddle.test', name: 'Security Auditor', role: 'viewer' as PlatformStaffRole, note: 'Read-only access for audits' },
+    { email: 'support@workhuddle.test', name: 'Support Engineer', role: 'operator' as PlatformStaffRole, note: 'Customer support with org management' },
   ];
 
   for (const s of staffAccounts) {
@@ -876,7 +876,7 @@ async function main(): Promise<void> {
     // 2FA mandatory for operators
     if (ENABLE_2FA_FOR_STAFF && s.role === 'operator') {
       const secret = generateTotpSecret();
-      const otpauth = otpauthUri({ secret, issuer: 'Workzen', accountName: s.email });
+      const otpauth = otpauthUri({ secret, issuer: 'Workhuddle', accountName: s.email });
       const secretEncrypted = encryptSecret(secret, user.id);
       await prisma.twoFactorSecret.create({
         data: { userId: user.id, secretEncrypted, confirmedAt: new Date() },
@@ -895,7 +895,7 @@ async function main(): Promise<void> {
     });
   }
 
-  const adminStaff = await prisma.user.findUnique({ where: { email: 'platform@workzen.io' } });
+  const adminStaff = await prisma.user.findUnique({ where: { email: 'platform@workhuddle.test' } });
   const adminStaffId = must(adminStaff, 'admin staff').id;
 
   // ============================================================
@@ -905,7 +905,7 @@ async function main(): Promise<void> {
     console.log(`🏢 Seeding ${org.name}...`);
     const organizationId = await seedOrganization(org, passwordHash);
     await prisma.platformAuditLog.create({
-      data: { staffUserId: adminStaffId, staffEmail: 'platform@workzen.io', action: 'organization.created', organizationId, metadata: { slug: org.slug } },
+      data: { staffUserId: adminStaffId, staffEmail: 'platform@workhuddle.test', action: 'organization.created', organizationId, metadata: { slug: org.slug } },
     });
   }
 
@@ -915,14 +915,14 @@ async function main(): Promise<void> {
   const acmeOrg = await prisma.organization.findUnique({ where: { slug: 'acme' } });
   if (acmeOrg) {
     const auditActions = [
-      { action: 'organization.viewed', metadata: { slug: 'acme', by: 'support@workzen.io' } },
+      { action: 'organization.viewed', metadata: { slug: 'acme', by: 'support@workhuddle.test' } },
       { action: 'organization.suspended', metadata: { slug: 'nebula', reason: 'Payment overdue' } },
       { action: 'organization.reactivated', metadata: { slug: 'nebula', reason: 'Payment received' } },
       { action: 'platform_health.checked', metadata: { checks: ['db', 'redis', 'email'], status: 'healthy' } },
     ];
     for (const a of auditActions) {
       await prisma.platformAuditLog.create({
-        data: { staffUserId: adminStaffId, staffEmail: 'platform@workzen.io', action: a.action, organizationId: acmeOrg.id, metadata: a.metadata, ip: '10.0.0.1' },
+        data: { staffUserId: adminStaffId, staffEmail: 'platform@workhuddle.test', action: a.action, organizationId: acmeOrg.id, metadata: a.metadata, ip: '10.0.0.1' },
       });
     }
   }
@@ -1012,9 +1012,9 @@ async function main(): Promise<void> {
 
   console.log(`✨ Done. Sign in with owner@acme.com / ${PASSWORD}`);
   console.log(`   Platform staff:`);
-  console.log(`     platform@workzen.io / ${PASSWORD} (operator, 2FA enabled)`);
-  console.log(`     auditor@workzen.io / ${PASSWORD} (viewer)`);
-  console.log(`     support@workzen.io / ${PASSWORD} (operator, 2FA enabled)`);
+  console.log(`     platform@workhuddle.test / ${PASSWORD} (operator, 2FA enabled)`);
+  console.log(`     auditor@workhuddle.test / ${PASSWORD} (viewer)`);
+  console.log(`     support@workhuddle.test / ${PASSWORD} (operator, 2FA enabled)`);
 }
 
 main()

@@ -173,7 +173,7 @@ export function Preview({
   return (
     <figure
       ref={root}
-      aria-label="Interactive Workzen workspace preview"
+      aria-label="Interactive Workhuddle workspace preview"
       className="stage"
       data-paused={!playing || undefined}
     >
@@ -182,7 +182,7 @@ export function Preview({
           aria-label="Preview views"
           className="flex flex-wrap content-start gap-1 border-b border-(--line) p-3 md:flex-col md:flex-nowrap md:border-r md:border-b-0"
         >
-          <p className="display hidden px-3 pb-3 text-lg md:block">Workzen</p>
+          <p className="display hidden px-3 pb-3 text-lg md:block">Workhuddle</p>
           {nav.map((n) => (
             <button
               key={n}

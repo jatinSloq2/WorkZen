@@ -92,7 +92,7 @@ export function Dashboard() {
 
   return (
     <figure
-      aria-label="Interactive Workzen preview"
+      aria-label="Interactive Workhuddle preview"
       className="grid gap-3 text-sm lg:grid-cols-[11rem_1fr]"
     >
       <div

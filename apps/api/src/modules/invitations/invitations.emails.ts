@@ -14,7 +14,7 @@ export function invitationEmail(input: {
   const who = input.inviterName ?? 'Someone';
   return {
     to: input.to,
-    subject: `Join ${input.organizationName} on Workzen`,
+    subject: `Join ${input.organizationName} on Workhuddle`,
     ...layout(
       `Join ${input.organizationName}`,
       `${who} invited you to join ${input.organizationName} as ${ROLE_LABELS[input.role]}.`,

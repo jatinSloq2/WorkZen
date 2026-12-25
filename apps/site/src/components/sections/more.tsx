@@ -158,7 +158,7 @@ export function Connected() {
                   <span className="sr-only">Topic</span>
                 </th>
                 <th className="p-2 sm:p-4">Scattered tools</th>
-                <th className="p-2 sm:p-4 text-(--primary-text)">With Workzen</th>
+                <th className="p-2 sm:p-4 text-(--primary-text)">With Workhuddle</th>
               </tr>
             </thead>
             <tbody>

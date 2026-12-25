@@ -11,7 +11,7 @@ export async function create(req: Request, res: Response) {
     .status(200)
     .set({
       'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': `attachment; filename="workzen-my-data-${data.exportedAt.slice(0, 10)}.json"`,
+      'Content-Disposition': `attachment; filename="workhuddle-my-data-${data.exportedAt.slice(0, 10)}.json"`,
       'Cache-Control': 'no-store',
     })
     .send(JSON.stringify(data, null, 2));

@@ -34,7 +34,7 @@ export default async function Page({ params }: Props) {
               .slice(0, 3)
               .map(([other, p]) => [p.title, `/blog/${other}`]),
             ['Copy a task or project template', '/templates'],
-            ['Task management in Workzen', '/features/task-management'],
+            ['Task management in Workhuddle', '/features/task-management'],
           ].map(([label, href]) => (
             <li key={href}>
               <Link href={href!} className="underline">
@@ -52,8 +52,8 @@ export default async function Page({ params }: Props) {
           description: post.intro,
           mainEntityOfPage: new URL(`/blog/${slug}`, site).href,
           image: new URL('/opengraph-image', site).href,
-          author: { '@type': 'Organization', name: 'Workzen' },
-          publisher: { '@type': 'Organization', name: 'Workzen' },
+          author: { '@type': 'Organization', name: 'Workhuddle' },
+          publisher: { '@type': 'Organization', name: 'Workhuddle' },
         })}
       />
     </>

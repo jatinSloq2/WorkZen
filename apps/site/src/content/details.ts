@@ -58,7 +58,7 @@ Subscribe to work you care about and set notification preferences. Digests gathe
 ? How do we avoid noisy threads?|One topic per task. Create a linked task when a side discussion turns into separate work.
 ? Can people stop notifications?|They can adjust preferences; essential account messages may still be sent.`,
   'workflow-management': `
-A workflow is the path work takes from idea to finished. Workzen lets you name the stages and control the moves between them, so the board reflects how your team really works.
+A workflow is the path work takes from idea to finished. Workhuddle lets you name the stages and control the moves between them, so the board reflects how your team really works.
 Start simple. Add a stage only when it changes who acts next.
 ## Name the stages
 Use words everyone understands. A common start is to do, in progress, review and done.
@@ -97,7 +97,7 @@ Reassign with a note explaining the context, and check the dates that depend on 
 ? How often should we check?|A short weekly look suits most teams, plus whenever plans change.`,
   accountability: `
 Accountability means everyone can see what they have committed to, and problems are raised early without blame.
-Workzen connects ownership, due dates, blockers and daily updates, which replaces much of the chasing.
+Workhuddle connects ownership, due dates, blockers and daily updates, which replaces much of the chasing.
 ## Give every outcome an owner
 One name per task. The owner can ask for help, but stays the person who reports on it.
 > Release notes: Asha | Due Friday

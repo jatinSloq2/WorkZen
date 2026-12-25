@@ -6,7 +6,7 @@ import { Faq, Related } from '@/components/sections/endmatter';
 
 export const metadata = seo(
   'Contact',
-  'Message the Workzen team or book a meeting about sales, support or security.',
+  'Message the Workhuddle team or book a meeting about sales, support or security.',
   '/contact',
 );
 

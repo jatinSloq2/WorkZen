@@ -438,7 +438,7 @@ export function buildExportReadme(info: { workspaceName: string; exportedAt: str
 
 /** Name of the downloaded file. */
 export const dataExportFilename = (slug: string, date: Date) =>
-  `workzen-export-${slug}-${date.toISOString().slice(0, 10)}.zip`;
+  `workhuddle-export-${slug}-${date.toISOString().slice(0, 10)}.zip`;
 
 /**
  * True when a queued or running export has been waiting too long. Queued ones are judged from when

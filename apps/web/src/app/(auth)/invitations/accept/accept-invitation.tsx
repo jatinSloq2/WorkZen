@@ -46,7 +46,7 @@ export function AcceptInvitation() {
           </p>
         </div>
         <Button asChild variant="secondary">
-          <Link href="/">Go to Workzen</Link>
+          <Link href="/">Go to Workhuddle</Link>
         </Button>
       </div>
     );

@@ -4,7 +4,7 @@ import { docs } from '@/content/pages';
 
 export const metadata = seo(
   docs.status.title,
-  'Workzen service availability, what to do if something is not working and how to report a security concern.',
+  'Workhuddle service availability, what to do if something is not working and how to report a security concern.',
   '/status',
 );
 

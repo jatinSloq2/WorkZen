@@ -33,7 +33,7 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   SMTP_SECURE: bool.default('false'),
-  EMAIL_FROM: z.string().min(3).default('Workzen <no-reply@localhost>'),
+  EMAIL_FROM: z.string().min(3).default('Workhuddle <no-reply@localhost>'),
 
   // Private S3-compatible storage for attachments (Phase 8A). Without a bucket the API runs
   // normally and uploads answer 503. For local MinIO: S3_ENDPOINT=http://localhost:9000.

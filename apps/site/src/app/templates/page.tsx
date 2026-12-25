@@ -5,7 +5,7 @@ import { TemplateStudio } from '@/components/sections/studio';
 
 export const metadata = seo(
   'Free task and project templates',
-  'Free outlines from Workzen that you can copy into a task, project or message for your team.',
+  'Free outlines from Workhuddle that you can copy into a task, project or message for your team.',
   '/templates',
 );
 

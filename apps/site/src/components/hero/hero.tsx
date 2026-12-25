@@ -11,8 +11,8 @@ export function Hero() {
   return (
     <HeroShell
       eyebrow="The workspace for teams that deliver"
-      lines={['Great teams don’t stay busy.', 'They make progress.']}
-      intro="Plan projects, assign every task an owner and see what is stuck, all in one connected workspace."
+      lines={['Everything your team needs', 'to move forward.']}
+      intro="Projects. People. Progress. All in one workspace. Give every task an owner and see what is stuck."
       action={{ label: 'Explore the platform', href: '#platform' }}
       chips={chips}
     />

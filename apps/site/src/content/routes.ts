@@ -23,10 +23,10 @@ export const solutions: Record<string, string> = {
 };
 
 export const compare: Record<string, string> = {
-  'workzen-vs-jira': 'Workzen vs Jira',
-  'workzen-vs-linear': 'Workzen vs Linear',
-  'workzen-vs-asana': 'Workzen vs Asana',
-  'workzen-vs-trello': 'Workzen vs Trello',
+  'workhuddle-vs-jira': 'Workhuddle vs Jira',
+  'workhuddle-vs-linear': 'Workhuddle vs Linear',
+  'workhuddle-vs-asana': 'Workhuddle vs Asana',
+  'workhuddle-vs-trello': 'Workhuddle vs Trello',
 };
 
 /** Titles for search results and browser tabs. Navigation keeps the short names above. */

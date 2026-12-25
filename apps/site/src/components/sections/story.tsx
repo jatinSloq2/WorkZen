@@ -77,7 +77,7 @@ export function Shift({ items }: { items: [string, string][] }) {
         onClick={() => setOn(!on)}
         className="btn mb-6 cursor-pointer"
       >
-        {on ? 'With Workzen ✓' : 'Without Workzen: switch it on'}
+        {on ? 'With Workhuddle ✓' : 'Without Workhuddle: switch it on'}
       </button>
       <ul aria-live="polite" className="grid gap-4 md:grid-cols-2">
         {items.map(([before, after]) => (

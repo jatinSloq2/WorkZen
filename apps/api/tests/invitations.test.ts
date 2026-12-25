@@ -36,7 +36,7 @@ describe('invite', () => {
     });
 
     const email = lastEmailTo('new@example.com');
-    expect(email?.subject).toBe('Join Acme Studio on Workzen');
+    expect(email?.subject).toBe('Join Acme Studio on Workhuddle');
     expect(email?.text).toContain('Olive Owner');
     const stored = await prisma.invitation.findFirstOrThrow({ where: { organizationId: org.id } });
     expect(stored.tokenHash).toBe(hashToken(tokenFrom(email)));

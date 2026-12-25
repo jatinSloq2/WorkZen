@@ -92,10 +92,10 @@ describe('TOTP', () => {
   });
 
   it('builds an otpauth link for authenticator apps', () => {
-    const uri = new URL(otpauthUri({ secret: RFC_SECRET, issuer: 'Workzen', accountName: 'a@b.co' }));
+    const uri = new URL(otpauthUri({ secret: RFC_SECRET, issuer: 'Workhuddle', accountName: 'a@b.co' }));
     expect(uri.protocol).toBe('otpauth:');
     expect(uri.host).toBe('totp');
-    expect(decodeURIComponent(uri.pathname)).toBe('/Workzen:a@b.co');
+    expect(decodeURIComponent(uri.pathname)).toBe('/Workhuddle:a@b.co');
     expect(uri.searchParams.get('secret')).toBe(RFC_SECRET);
     expect(uri.searchParams.get('digits')).toBe('6');
     expect(uri.searchParams.get('period')).toBe('30');

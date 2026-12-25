@@ -12,10 +12,10 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const title = compare[slug as keyof typeof compare];
-  const other = title?.replace('Workzen vs ', '');
+  const other = title?.replace('Workhuddle vs ', '');
   return seo(
     title!,
-    `Comparing Workzen and ${other}? Use this checklist: setup, ownership, workflow, workload, reporting and cost.`,
+    `Comparing Workhuddle and ${other}? Use this checklist: setup, ownership, workflow, workload, reporting and cost.`,
     `/compare/${slug}`,
   );
 }

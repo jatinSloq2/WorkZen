@@ -8,9 +8,10 @@ import { Header } from '@/components/navigation/header';
 import { Footer } from '@/components/footer/footer';
 
 export const metadata: Metadata = {
-  title: { default: 'Workzen', template: '%s | Workzen' },
+  title: { default: 'Workhuddle', template: '%s | Workhuddle' },
+  description: 'Projects. People. Progress. All in one workspace.',
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001'),
-  openGraph: { siteName: 'Workzen', type: 'website' },
+  openGraph: { siteName: 'Workhuddle', type: 'website' },
   // Set NEXT_PUBLIC_ALLOW_INDEXING=true at launch.
   robots:
     process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true'

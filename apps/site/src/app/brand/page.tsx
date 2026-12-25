@@ -4,14 +4,14 @@ import { Section } from '@/components/sections/section';
 import Link from 'next/link';
 import { Swatches } from '@/components/sections/more-pages';
 const rules: [string, string][] = [
-  ['Name', 'Write Workzen with a capital W and no space.'],
+  ['Name', 'Write Workhuddle with a capital W and no space.'],
   ['Icon', 'Keep clear space around it. Do not stretch, rotate or recolour it.'],
   ['Endorsement', 'Do not suggest that we sponsor or approve your work without written agreement.'],
 ];
 
 export const metadata = seo(
   'Brand',
-  'The Workzen name, icon and colours, with simple rules for using them.',
+  'The Workhuddle name, icon and colours, with simple rules for using them.',
   '/brand',
 );
 
@@ -20,10 +20,10 @@ export default function Page() {
     <Shell
       eyebrow="BRAND"
       title="Use our brand well."
-      intro="The Workzen name, icon and colours, with simple rules for using them."
+      intro="The Workhuddle name, icon and colours, with simple rules for using them."
     >
       <Section eyebrow="ICON" title="Download.">
-        <a href="/brand/workzen-icon.svg" download className="btn btn-primary">
+        <a href="/brand/workhuddle-icon.svg" download className="btn btn-primary">
           Download the icon (SVG)
         </a>
       </Section>

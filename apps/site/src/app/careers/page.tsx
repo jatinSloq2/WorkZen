@@ -8,7 +8,7 @@ import { areas } from '@/content/company-pages';
 
 export const metadata = seo(
   'Careers',
-  'Open roles at Workzen, how we work, how hiring runs and how to apply.',
+  'Open roles at Workhuddle, how we work, how hiring runs and how to apply.',
   '/careers',
 );
 

@@ -33,7 +33,7 @@ export async function handlePlatformOutboxEvent(event: { id: string; organizatio
       ...layout(
         suspended ? 'Your workspace was suspended' : 'Your workspace was reactivated',
         body,
-        { label: 'Open Workzen', url: env.WEB_ORIGIN },
+        { label: 'Open Workhuddle', url: env.WEB_ORIGIN },
         'You get this because you own the workspace. The same entry is in its audit log.',
       ),
     });

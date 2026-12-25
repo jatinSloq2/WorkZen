@@ -240,7 +240,7 @@ describe('the download link', () => {
     const res = await w.owner.post(exportsUrl(w, `/${id}/download`)).expect(200);
     const { url, expiresAt, filename } = res.body.data;
     expect(url).toContain(`orgs/${w.org.id}/exports/${id}.zip`);
-    expect(filename).toMatch(new RegExp(`^workzen-export-${w.org.slug}-\\d{4}-\\d{2}-\\d{2}\\.zip$`));
+    expect(filename).toMatch(new RegExp(`^workhuddle-export-${w.org.slug}-\\d{4}-\\d{2}-\\d{2}\\.zip$`));
     const lifetime = linkExpiry(url) - before;
     expect(lifetime).toBeGreaterThan(DAY - 60_000);
     expect(lifetime).toBeLessThan(DAY + 60_000);

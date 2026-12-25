@@ -4,7 +4,7 @@ import { policySections } from '@/content/deep';
 
 export const metadata = seo(
   'Acceptable use',
-  'What is not allowed when using Workzen, and what happens if it occurs.',
+  'What is not allowed when using Workhuddle, and what happens if it occurs.',
   '/acceptable-use',
 );
 
@@ -14,7 +14,7 @@ const hero = (
       Use it <span className="mark">fairly.</span>
     </h1>
     <p className="mt-5 max-w-2xl text-xl leading-9 opacity-80">
-      What is not allowed when using Workzen, and what happens if it occurs.
+      What is not allowed when using Workhuddle, and what happens if it occurs.
     </p>
   </header>
 );
@@ -25,7 +25,7 @@ export default function Page() {
       hero={hero}
       eyebrow="Acceptable use"
       title="Acceptable use"
-      intro="What is not allowed when using Workzen, and what happens if it occurs."
+      intro="What is not allowed when using Workhuddle, and what happens if it occurs."
     >
       <div className="wrap pt-12">
         {policySections.map(([title, paragraphs], i) => (

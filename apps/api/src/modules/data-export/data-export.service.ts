@@ -92,7 +92,7 @@ export async function buildExport(user: User, currentSessionId: string) {
   }
 
   return {
-    format: 'workzen-personal-data/1',
+    format: 'workhuddle-personal-data/1',
     exportedAt: new Date().toISOString(),
     account: {
       id: data.id,

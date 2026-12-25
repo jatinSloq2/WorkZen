@@ -11,7 +11,7 @@ export const aboutStory = [
   ),
   c(
     'It gets a home',
-    'In Workzen the request becomes an issue inside a project. It carries its description, files and discussion, so the next person does not have to ask for the background.',
+    'In Workhuddle the request becomes an issue inside a project. It carries its description, files and discussion, so the next person does not have to ask for the background.',
     'Issue created',
     'Files attached',
     'Project chosen',

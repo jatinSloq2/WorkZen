@@ -4,7 +4,7 @@ import { docs } from '@/content/pages';
 
 export const metadata = seo(
   docs.changelog.title,
-  'Workzen release notes and the features available in the app today, from projects and issues to reports.',
+  'Workhuddle release notes and the features available in the app today, from projects and issues to reports.',
   '/changelog',
 );
 

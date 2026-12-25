@@ -830,7 +830,7 @@ export async function runDataExport(exportId: string, now = new Date()): Promise
     };
     const exportedAt = now.toISOString();
 
-    dir = await mkdtemp(path.join(tmpdir(), 'workzen-export-'));
+    dir = await mkdtemp(path.join(tmpdir(), 'workhuddle-export-'));
     const file = path.join(dir, 'export.zip');
     await writeZip(file, ctx, {
       workspaceName: org.name,

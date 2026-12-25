@@ -8,7 +8,7 @@ import { solutionPages } from '@/content/solutions';
 
 export const metadata = seo(
   'Work management solutions by team',
-  'See how software, marketing, product, operations, remote and agency teams use Workzen to keep ownership clear.',
+  'See how software, marketing, product, operations, remote and agency teams use Workhuddle to keep ownership clear.',
   '/solutions',
 );
 

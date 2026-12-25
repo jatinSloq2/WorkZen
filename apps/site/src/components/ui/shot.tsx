@@ -15,7 +15,7 @@ export function Shot({ id, className = '' }: { id: ShotId; className?: string })
         {src ? (
           <Image
             src={src}
-            alt={`Workzen ${title} screen`}
+            alt={`Workhuddle ${title} screen`}
             fill
             sizes="(min-width: 1024px) 60vw, 100vw"
             className="object-cover object-top"

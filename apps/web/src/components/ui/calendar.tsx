@@ -6,7 +6,7 @@ import { DayPicker } from 'react-day-picker';
 import { cn } from '@/lib/utils';
 import { SelectField } from './select';
 
-/** shadcn/ui Calendar (react-day-picker v9) in the Workzen style. */
+/** shadcn/ui Calendar (react-day-picker v9) in the Workhuddle style. */
 export function Calendar({
   className,
   classNames,
