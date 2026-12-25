@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/prisma';
 
-const topics = ['Sales', 'Support', 'Security', 'Feedback'];
+const topics = ['Sales', 'Support', 'Security', 'Feedback', 'Careers', 'Meeting'];
 const hits = new Map<string, number[]>();
 const reply = (status: number, error?: string) => NextResponse.json({ error }, { status });
 

@@ -1,53 +1,60 @@
-import Link from 'next/link';
 import { seo } from '@/lib/seo/meta';
-import { ContactForm } from '@/components/forms/contact-form';
+import { Shell } from '@/components/sections/page-kit';
+import { Section } from '@/components/sections/section';
+import { Connect } from '@/components/sections/connect';
+import { Faq, Related } from '@/components/sections/endmatter';
 
 export const metadata = seo(
   'Contact',
-  'Contact the Workzen team about sales, support or security.',
+  'Message the Workzen team or book a meeting about sales, support or security.',
   '/contact',
 );
 
 export default function Page() {
   return (
-    <main id="main" className="wrap grid gap-10 pt-14 lg:grid-cols-2 lg:pt-24">
-      <div>
-        <h1 className="display rise text-(length:--text-display) leading-none">Talk to us.</h1>
-        <p className="mt-6 text-lg opacity-80">
-          Sales, support, security or feedback. Pick a topic so it reaches the right person.
-        </p>
-        <ol className="mt-8 space-y-3">
+    <Shell hero={<Connect />} eyebrow="CONTACT" title="Contact" intro="Talk to us.">
+      <Section eyebrow="WHAT HAPPENS NEXT" title="Three simple steps.">
+        <ol className="grid gap-4 md:grid-cols-3">
           {[
-            'Send your message with a topic.',
-            'We read it and match it to the right person.',
-            'The reply comes to the email you give us.',
+            'You send a message with the details.',
+            'It is matched to the right person.',
+            'We reply to the email you gave us.',
           ].map((step, i) => (
-            <li
-              key={step}
-              className="panel rise flex gap-4"
-              style={{ animationDelay: `${i * 120}ms` }}
-            >
-              <span className="display text-2xl text-(--accent)">{i + 1}</span>
-              {step}
+            <li key={step} data-reveal className="panel lift p-6!">
+              <span className="display block text-5xl text-(--primary-text)">{i + 1}</span>
+              <p className="mt-6 text-lg">{step}</p>
             </li>
           ))}
         </ol>
-      </div>
-      <ContactForm />
-      <ul className="grid gap-4 md:grid-cols-3 lg:col-span-2">
-        {[
-          ['Product help', 'Read common answers first.', '/help'],
-          ['Security report', 'How to report a weakness.', '/security'],
-          ['Common questions', 'Search the FAQ.', '/faq'],
-        ].map(([name, text, href]) => (
-          <li key={href}>
-            <Link href={href!} className="panel lift block h-full">
-              <h2 className="display text-2xl">{name}</h2>
-              <p className="mt-2 opacity-75">{text}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </main>
+      </Section>
+      <Faq
+        items={[
+          [
+            'What should I include?',
+            'Your team size, what you do today and what is not working. For a fault, add the time and what you saw.',
+          ],
+          [
+            'Should I send passwords or files?',
+            'Never send passwords. Describe the problem first.',
+          ],
+          [
+            'What should a meeting cover?',
+            'One or two real workflows from your team are more useful than a general tour.',
+          ],
+          [
+            'How do I report a security issue?',
+            'Choose Security as the topic and follow the steps on the Security page.',
+          ],
+        ]}
+      />
+      <Related
+        title="Find an answer now."
+        items={[
+          { title: 'Help center', text: 'Setup and common problems.', href: '/help' },
+          { title: 'FAQ', text: 'Searchable answers.', href: '/faq' },
+          { title: 'Security', text: 'How accounts are protected.', href: '/security' },
+        ]}
+      />
+    </Shell>
   );
 }

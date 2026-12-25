@@ -84,7 +84,7 @@ export function ContactForm() {
     <form
       noValidate
       onSubmit={send}
-      className="panel max-w-xl space-y-4 p-6! shadow-(--shadow-neo)"
+      className="panel grid w-full gap-5 p-6! shadow-(--shadow-neo) md:grid-cols-2 md:p-8! [&>*:nth-child(n+5)]:md:col-span-2"
     >
       <div>
         <Label htmlFor="contact-name">Name</Label>
