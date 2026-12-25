@@ -4,7 +4,14 @@ const from = (base: string, map: Record<string, string>): [string, string][] =>
   Object.entries(map).map(([slug, label]) => [label, `${base}/${slug}`]);
 
 export const menus: { label: string; links: [string, string][] }[] = [
-  { label: 'Product', links: [['All features', '/features'], ...from('/features', features)] },
+  {
+    label: 'Product',
+    links: [
+      ['All features', '/features'],
+      ...from('/features', features),
+      ['Book a demo', '/demo'],
+    ],
+  },
   {
     label: 'Solutions',
     links: [['All solutions', '/solutions'], ...from('/solutions', solutions)],
@@ -13,6 +20,9 @@ export const menus: { label: string; links: [string, string][] }[] = [
     label: 'Resources',
     links: [
       ['Resources', '/resources'],
+      ['Getting started', '/getting-started'],
+      ['Playbooks', '/playbooks'],
+      ['Glossary', '/glossary'],
       ['Blog', '/blog'],
       ['Guides', '/guides'],
       ['Templates', '/templates'],
@@ -25,6 +35,9 @@ export const menus: { label: string; links: [string, string][] }[] = [
     links: [
       ['About', '/about'],
       ['Careers', '/careers'],
+      ['Partners', '/partners'],
+      ['Brand', '/brand'],
+      ['Trust center', '/trust'],
       ['Contact', '/contact'],
     ],
   },
