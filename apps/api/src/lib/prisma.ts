@@ -19,7 +19,8 @@ function createAdapter(databaseUrl: string) {
     keepAliveDelay: 30_000, // ms: TCP keep-alive, so routers do not drop a quiet socket
     // ssl: env.DATABASE_SSL || isTiDbCloud,
     // ssl: env.DATABASE_SSL,
-        ssl: env.DATABASE_SSL ? { servername: url.hostname } : false,
+        // `servername` is passed through to TLS (SNI), but the adapter's types do not list it.
+    ssl: env.DATABASE_SSL ? ({ servername: url.hostname } as object) : false,
     // MySQL 8.4 (our Docker image) logs in with caching_sha2_password, which over a plain
     // connection needs the server's public key. Never allowed in production: use DATABASE_SSL.
     allowPublicKeyRetrieval: env.NODE_ENV !== 'production',

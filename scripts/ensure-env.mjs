@@ -15,7 +15,14 @@ for (const [from, to] of pairs) {
         /^TWO_FACTOR_ENCRYPTION_KEY=\s*$/m,
         `TWO_FACTOR_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`,
       );
-      writeFileSync(to, text);
+      // Phase I0: and its own key for integration secrets.
+      writeFileSync(
+        to,
+        text.replace(
+          /^INTEGRATION_ENCRYPTION_KEY=\s*$/m,
+          `INTEGRATION_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`,
+        ),
+      );
     }
   }
 }

@@ -113,7 +113,8 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Integrations',
         icon: Plug,
         path: '/integrations',
-        enabled: false,
+        enabled: true,
+        permission: 'integrations.manage',
       },
       {
         id: 'billing',

@@ -172,6 +172,10 @@ export const PERMISSIONS = {
   },
   'billing.manage': { owner: 'all' },
 
+  // Phase I0. Connections to outside services. A project manager's narrower right (their own
+  // project's GitHub repositories and email-in address) arrives with those phases.
+  'integrations.manage': { owner: 'all', admin: 'all' },
+
   // Phase 9: accountability and time.
   // Asking for a review needs the same standing as editing the issue. Deciding is `work.approve`
   // (above); the service adds the self-approval rule and the named-reviewer rule for employees.

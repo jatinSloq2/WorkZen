@@ -55,6 +55,9 @@ import { createIssueWorkLogsRouter, createWorkLogsRouter } from '../work-logs/wo
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
+// Phases I0 and I1
+import { createApiKeysRouter } from '../api-keys/api-keys.routes';
+import { createIntegrationsRouter } from '../integrations/integrations.routes';
 // Phase 11A
 import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
 import { createSearchRouter } from '../search/search.routes';
@@ -203,6 +206,10 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/recurring', createRecurringRouter(limit));
   org.use('/projects/:projectId/imports', createCsvImportRouter(limit));
   org.use('/exports/issues', createIssueExportRouter(limit));
+
+  // Phases I0 and I1. Session routes: the public API itself is mounted in app.ts.
+  org.use('/integrations', createIntegrationsRouter());
+  org.use('/api-keys', createApiKeysRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

@@ -78,8 +78,8 @@ describe('integration settings and connections', () => {
   it('refuses other roles and other workspaces', async () => {
     const { owner, org, base, connection } = await setup();
     const employee = await addMember(owner, org.id, 'emp@example.com', 'employee');
-    await employee.get(base).expect(403);
-    await employee.delete(`${base}/connections/${connection.id}`).expect(403);
+    await employee.client.get(base).expect(403);
+    await employee.client.delete(`${base}/connections/${connection.id}`).expect(403);
 
     const stranger = await signedInClient('eve@example.com', 'Eve');
     const other = await createOrg(stranger, 'Other');

@@ -45,6 +45,14 @@ const table: Record<string, Record<Role, string>> = {
     viewer: '-',
   },
   // Phase 3 splits "Manage teams" into what a team lead may and may not do.
+  'integrations.manage': {
+    owner: 'all',
+    admin: 'all',
+    manager: '-',
+    team_lead: '-',
+    employee: '-',
+    viewer: '-',
+  },
   'teams.administer': {
     owner: 'all',
     admin: 'all',

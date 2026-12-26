@@ -15,6 +15,9 @@ export const app = createApp({ rateLimit: { enabled: false, store: 'memory' } })
 let keepingUsers = false;
 
 async function clearWorkspaces() {
+  // The seeded trial plan allows 5 members, fewer than the shared test workspaces have. No test
+  // here is about billing limits, so they are lifted in the test database only.
+  await prisma.plan.updateMany({ where: { code: 'trial' }, data: { maxMembers: null, maxProjects: null } });
   // An issue's type and status are protected (ON DELETE RESTRICT), so issues go first. After
   // that, deleting organizations cascades to members, projects, invitations and the activity log.
   await prisma.issue.deleteMany();

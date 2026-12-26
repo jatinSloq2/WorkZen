@@ -1,5 +1,11 @@
 # Changelog
 
+## Integrations phase I0: foundation, and wiring for the I1 public API
+
+- Added the missing database models, routes and audit actions, and the Integrations screen.
+- New required production variable: `INTEGRATION_ENCRYPTION_KEY`.
+- Details and next steps: `docs/integrations-progress.md`.
+
 ## Phase 7, parts 2 to 5: board, quick create and shortcuts, command palette, dark mode
 
 - **Review and testing default to OFF until Phase 9** (migration `20261220000100_stages_default_off`; existing projects were switched off too). Nothing can write an approval before Phase 9, so Done would be unreachable. Phase 9 flips both defaults back to true. The `reviews` table is the one approval record; Phase 9 extends it.

@@ -155,6 +155,12 @@ model Organization {
   recurringRules   RecurringRule[]
   recurringRuns    RecurringRun[]
 
+  // Phases I0 and I1
+  integrationSettings    IntegrationSetting[]
+  integrationConnections IntegrationConnection[]
+  apiSettings            ApiSettings?
+  apiKeys                ApiKey[]
+
   @@index([suspendedAt])
   @@index([suspendedByStaffId])
   @@map("organizations")
@@ -235,6 +241,10 @@ model OrganizationMember {
   dataExportsRequested     DataExport[]      @relation("DataExportRequester")
   projectTemplatesCreated  ProjectTemplate[] @relation("ProjectTemplateCreator")
   recurringRulesCreated    RecurringRule[]   @relation("RecurringRuleCreator")
+
+  // Phases I0 and I1
+  integrationConnections IntegrationConnection[]
+  apiKeys                ApiKey[]
 
   @@unique([organizationId, userId])
   // Lets child tables point at (organization_id, id), so a row can never reference another tenant's member.
@@ -486,6 +496,9 @@ model Project {
   // restored back-relations
   issueTemplateProjects IssueTemplateProject[]
   recurringRules        RecurringRule[]
+
+  // Phase I1
+  apiKeys ApiKey[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -2207,4 +2220,90 @@ model Payment {
 
   @@index([organizationId, paidAt])
   @@map("payments")
+}
+
+// Phase I0: integration foundation. Secrets are stored only encrypted.
+
+enum IntegrationKind {
+  slack
+  github
+  google
+  email_in
+}
+
+enum IntegrationStatus {
+  active
+  disabled
+  error
+}
+
+model IntegrationSetting {
+  organizationId String          @map("organization_id") @db.Char(36)
+  kind           IntegrationKind
+  enabled        Boolean         @default(false)
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, kind])
+  @@map("integration_settings")
+}
+
+model IntegrationConnection {
+  id             String            @id @default(uuid()) @db.Char(36)
+  organizationId String            @map("organization_id") @db.Char(36)
+  kind           IntegrationKind
+  status         IntegrationStatus @default(active)
+  createdById    String?           @map("created_by_id") @db.Char(36)
+  config         Json
+  secret         String?           @db.Text
+  lastUsedAt     DateTime?         @map("last_used_at")
+  lastError      String?           @map("last_error") @db.VarChar(500)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    OrganizationMember? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, kind])
+  @@index([createdById])
+  @@map("integration_connections")
+}
+
+// Phase I1: public API.
+
+model ApiSettings {
+  organizationId String   @id @map("organization_id") @db.Char(36)
+  enabled        Boolean  @default(false)
+  personalKeys   Boolean  @default(false) @map("personal_keys")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("api_settings")
+}
+
+model ApiKey {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  createdById    String?   @map("created_by_id") @db.Char(36)
+  name           String    @db.VarChar(80)
+  prefix         String    @db.VarChar(16)
+  keyHash        String    @unique @map("key_hash") @db.Char(64)
+  scopes         Json
+  projectId      String?   @map("project_id") @db.Char(36)
+  expiresAt      DateTime? @map("expires_at")
+  lastUsedAt     DateTime? @map("last_used_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    OrganizationMember? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "api_keys_project_fkey")
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, projectId])
+  @@index([createdById])
+  @@map("api_keys")
 }
