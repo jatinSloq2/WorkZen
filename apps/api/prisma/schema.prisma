@@ -2182,6 +2182,7 @@ model OrgSubscription {
   planId         String    @map("plan_id") @db.Char(36)
   trialEndsAt    DateTime? @map("trial_ends_at")
   paidUntil      DateTime? @map("paid_until")
+  terms          Json?
 
   @@map("org_subscriptions")
 }
@@ -2195,6 +2196,7 @@ model Payment {
   paymentId      String?   @map("payment_id") @db.VarChar(64)
   amount         Int
   currency       String    @db.Char(3)
+  terms          Json?
   createdAt      DateTime  @default(now()) @map("created_at")
   paidAt         DateTime? @map("paid_at")
 

@@ -2,6 +2,7 @@ import type { CheckoutDto } from '@work/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
+import { keepBest, termsOf, type Terms } from './terms';
 import { keyId, keySecret, paymentsEnabled, razorpay, validSignature } from './razorpay';
 
 const PERIOD_MS = 30 * 86_400_000;
@@ -32,6 +33,8 @@ export async function checkout(organizationId: string, planId: string): Promise<
       orderId: order.id,
       amount,
       currency: plan.currency,
+      // What the customer saw when paying.
+      terms: termsOf(plan),
     },
   });
   return { keyId: keyId(), orderId: order.id, amount, currency: plan.currency, name: plan.name };
@@ -51,24 +54,34 @@ async function activate(orderId: string, paymentId: string) {
     // Renewing early adds to the time left; changing plan starts a new period.
     const from = sub?.planId === planId && sub.paidUntil ? sub.paidUntil.getTime() : 0;
     const paidUntil = new Date(Math.max(Date.now(), from) + PERIOD_MS);
+    let terms = payment.terms as Terms;
+    if (from > Date.now() && sub?.terms) terms = keepBest(sub.terms as Terms, terms);
     await tx.orgSubscription.upsert({
       where: { organizationId },
-      create: { organizationId, planId, paidUntil },
-      update: { planId, paidUntil, trialEndsAt: null },
+      create: { organizationId, planId, paidUntil, terms },
+      update: { planId, paidUntil, trialEndsAt: null, terms },
     });
   });
 }
 
 export async function verify(organizationId: string, input: VerifyPayment) {
   const payment = await prisma.payment.findUnique({ where: { orderId: input.orderId } });
-  const signed = validSignature(`${input.orderId}|${input.paymentId}`, input.signature, keySecret());
+  const signed = validSignature(
+    `${input.orderId}|${input.paymentId}`,
+    input.signature,
+    keySecret(),
+  );
   if (!payment || payment.organizationId !== organizationId || !signed) {
     throw new AppError(400, 'PAYMENT_INVALID', 'That payment could not be verified');
   }
   // A signed payment may only be authorised. Activate once Razorpay says the order is paid.
   const order = await razorpay<{ status: string }>(`/orders/${input.orderId}`);
   if (order.status !== 'paid') {
-    throw new AppError(409, 'PAYMENT_PENDING', 'Payment is still processing. Your plan updates soon.');
+    throw new AppError(
+      409,
+      'PAYMENT_PENDING',
+      'Payment is still processing. Your plan updates soon.',
+    );
   }
   await activate(input.orderId, input.paymentId);
 }

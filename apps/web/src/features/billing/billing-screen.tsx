@@ -112,7 +112,10 @@ export function BillingScreen() {
           ))}
         </CardContent>
       </Card>
-      <SectionHeader title="Plans" description="Paid plans are bought for 30 days at a time." />
+      <SectionHeader
+        title="Plans"
+        description="Plans are bought for 30 days. Prices and limits below apply to your next purchase."
+      />
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {data.plans.map((plan) => (
           <li key={plan.id}>

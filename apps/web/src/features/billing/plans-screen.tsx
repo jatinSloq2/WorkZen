@@ -167,7 +167,7 @@ export function PlansScreen() {
     <>
       <PageHeader
         title="Plans"
-        description="An empty limit means unlimited. An empty price shows “Contact us”."
+        description="Edits reach free workspaces at once. Paid workspaces keep what they bought until they renew, or until you assign the plan again. An empty limit means unlimited."
       />
       <QueryBoundary query={query}>
         {query.data && (

@@ -1,7 +1,9 @@
+import { Prisma } from '@prisma/client';
 import type { BillingDto, PlanDto, PlanInput } from '@work/shared';
 import { AppError, isUniqueViolation } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import { paymentsEnabled } from './razorpay';
+import { termsOf, type Terms } from './terms';
 
 const DAY_MS = 86_400_000;
 
@@ -31,6 +33,8 @@ async function current(organizationId: string) {
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
     endsAt = new Date(org.createdAt.getTime() + plan.trialDays * DAY_MS);
   }
+  // The limits they bought win over later edits to the plan.
+  if (sub?.terms) plan = { ...plan, ...(sub.terms as Terms) };
   // A paid period that ran out drops to the free plan instead of blocking the workspace.
   const paidUntil = sub?.paidUntil ?? null;
   if (paidUntil && paidUntil < new Date()) {
@@ -149,11 +153,20 @@ export async function assignPlan(organizationId: string, planId: string) {
   if (plan.organizationId && plan.organizationId !== organizationId) {
     throw new AppError(409, 'PLAN_PRIVATE', 'That custom plan belongs to another workspace');
   }
-  const trialEndsAt = plan.trialDays ? new Date(Date.now() + plan.trialDays * DAY_MS) : null;
-  await prisma.orgSubscription.upsert({
-    where: { organizationId },
-    create: { organizationId, planId, trialEndsAt },
-    update: { planId, trialEndsAt, paidUntil: null },
-  });
+  const sub = await prisma.orgSubscription.findUnique({ where: { organizationId } });
+  // The free plan is never frozen, so changes to it reach free workspaces.
+  const terms = plan.code === 'trial' ? Prisma.DbNull : termsOf(plan);
+  if (sub?.planId === planId) {
+    // Assigning the same plan again applies its latest terms and keeps the dates.
+    await prisma.orgSubscription.update({ where: { organizationId }, data: { terms } });
+  } else {
+    const trialEndsAt = plan.trialDays ? new Date(Date.now() + plan.trialDays * DAY_MS) : null;
+    const data = { planId, trialEndsAt, paidUntil: null, terms };
+    await prisma.orgSubscription.upsert({
+      where: { organizationId },
+      create: { organizationId, ...data },
+      update: data,
+    });
+  }
   return overview(organizationId);
 }
