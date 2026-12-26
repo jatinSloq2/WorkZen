@@ -5,17 +5,83 @@ import { ReadNext } from '@/components/sections/read-next';
 
 export const metadata = seo(
   'Pricing and what is included',
-  'Workhuddle prices are not published yet. See what the app includes today, how billing will be communicated and what to send us for an answer.',
+  'Workhuddle plans, member and project limits, the free trial and custom plans.',
   '/pricing',
 );
 
-export default function Page() {
+export const revalidate = 300;
+
+type Plan = {
+  id: string;
+  name: string;
+  description: string;
+  priceMonthly: number | null;
+  currency: string;
+  maxMembers: number | null;
+  maxProjects: number | null;
+  trialDays: number | null;
+};
+
+const api = process.env.API_ORIGIN ?? 'https://workhuddle-api.onrender.com';
+
+/** The live plans, as platform admins set them. Empty if the API cannot be reached. */
+async function getPlans(): Promise<Plan[]> {
+  try {
+    const res = await fetch(`${api}/api/v1/plans`, {
+      next: { revalidate },
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? ((await res.json()) as { data: Plan[] }).data : [];
+  } catch {
+    return [];
+  }
+}
+
+const cap = (n: number | null) => n ?? 'Unlimited';
+
+export default async function Page() {
+  const plans = await getPlans();
   return (
     <Shell
       eyebrow="PRICING"
-      title="Plans are on the way."
-      intro="No plan prices are published yet. Here is what the app includes today and how to ask about your team."
+      title="Plans that grow with your team."
+      intro="Start free. Every plan has the same features and differs by how many members and projects it allows."
     >
+      <Section eyebrow="PLANS" title="Choose by team size.">
+        {plans.length ? (
+          <ul className="grid gap-5 md:grid-cols-3">
+            {plans.map((plan) => (
+              <li key={plan.id} className="panel lift p-7!">
+                <h3 className="display text-3xl">{plan.name}</h3>
+                <p className="mt-3 text-2xl font-bold text-(--primary-text)">
+                  {plan.priceMonthly === 0
+                    ? 'Free'
+                    : plan.trialDays
+                    ? `Free for ${plan.trialDays} days`
+                    : plan.priceMonthly === null
+                      ? 'Contact us'
+                      : `${plan.currency} ${plan.priceMonthly} a month`}
+                </p>
+                <p className="mt-3 opacity-80">{plan.description}</p>
+                <ul className="mt-5 space-y-2 font-semibold">
+                  <li>✓ {cap(plan.maxMembers)} members</li>
+                  <li>✓ {cap(plan.maxProjects)} active projects</li>
+                </ul>
+                <a href={plan.priceMonthly === 0 || plan.trialDays ? '/signup' : '/contact'} className="btn mt-6">
+                  {plan.priceMonthly === 0 || plan.trialDays ? 'Start free' : 'Get started'}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="panel p-7! text-lg">
+            Plans could not be loaded just now. Please try again shortly or contact us.
+          </p>
+        )}
+        <p className="mt-6 opacity-80">
+          Need other limits? We can set up a custom plan for your workspace. Paid plans are bought inside the app through Razorpay, for 30 days at a time.
+        </p>
+      </Section>
       <Section eyebrow="INCLUDED TODAY" title="What is in the app.">
         <Cards
           items={[
@@ -37,8 +103,9 @@ export default function Page() {
       </Section>
       <Faq
         items={[
-          ['How much does Workhuddle cost?', 'No paid plan prices are published yet.'],
-          ['Is there a free plan?', 'No plans have been announced, including a free one.'],
+          ['How much does Workhuddle cost?', 'Current plans and prices are listed above. Where no price is shown, contact us.'],
+          ['Is there a free plan?', 'Yes. The free plan has its own member and project limits.'],
+          ['What happens when a paid period ends?', 'The workspace returns to the free plan limits. Your work is kept.'],
           [
             'Will I be charged without notice?',
             'No. Before you are asked to pay, you will be shown the price, billing period, taxes where they apply, renewal terms and how to cancel.',

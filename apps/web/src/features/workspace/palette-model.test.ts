@@ -53,8 +53,8 @@ describe('what the palette offers each role', () => {
     // Every role holds `reports.view`.
     expect(employee).toContain('Reports');
     expect(viewer).toContain('Reports');
-    // Pages that are not built yet never appear, even for a role that may open them.
-    expect(labels({ ...base, role: 'owner' }, 'Go to')).not.toContain('Billing');
+    // Owners may open Billing.
+    expect(labels({ ...base, role: 'owner' }, 'Go to')).toContain('Billing');
   });
 
   it('offers other workspaces to switch to, never the current one', () => {

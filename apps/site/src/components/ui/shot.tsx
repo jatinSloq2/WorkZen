@@ -26,7 +26,7 @@ export function Shot({
           (['light', 'dark'] as const).map((theme) => (
             <Image
               key={theme}
-              src={`/shots/${theme}/${file}.webp`}
+              src={`/shots/${theme}/${file}.png`}
               alt={`Workhuddle ${title} screen`}
               fill
               unoptimized

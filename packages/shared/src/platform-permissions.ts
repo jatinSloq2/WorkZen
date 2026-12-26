@@ -11,6 +11,8 @@ export const PLATFORM_PERMISSIONS = {
   /** Suspend and reactivate an organization. */
   'platform.suspend': { viewer: false, operator: true },
   /** Connect, test and disconnect the Google account that sends platform email. */
+  /** Edit plans and choose a workspace's plan. */
+  'platform.billing': { viewer: false, operator: true },
   'platform.mail': { viewer: false, operator: true },
 } as const satisfies Record<string, Record<PlatformRole, boolean>>;
 

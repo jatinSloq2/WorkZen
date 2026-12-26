@@ -1,3 +1,6 @@
+import { ok } from './lib/http';
+import { razorpayWebhook } from './modules/billing/payments.service';
+import { listPlans } from './modules/billing/billing.service';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
@@ -40,12 +43,15 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
     }),
   );
   app.use(helmet());
+  // Before the JSON parser and CSRF check: the signature covers the raw bytes Razorpay sent.
+  app.post('/api/v1/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }), razorpayWebhook);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
   const api = express.Router();
   api.use(csrfProtection);
   api.use(healthRouter);
+  api.get('/plans', async (_req, res) => ok(res, await listPlans()));
   api.use('/auth', createAuthRouter(limiters));
   api.use('/organizations', createOrganizationsRouter(limiters));
   api.use('/invitations', createInvitationsRouter(limiters));

@@ -2159,3 +2159,45 @@ model ContactMessage {
   @@index([createdAt])
   @@map("contact_messages")
 }
+
+// Billing. No relations on purpose: the rows are looked up by id.
+model Plan {
+  id             String  @id @default(uuid()) @db.Char(36)
+  code           String  @unique @db.VarChar(32)
+  name           String  @db.VarChar(60)
+  description    String  @db.VarChar(200)
+  priceMonthly   Int?    @map("price_monthly")
+  currency       String  @default("INR") @db.Char(3)
+  maxMembers     Int?    @map("max_members")
+  maxProjects    Int?    @map("max_projects")
+  trialDays      Int?    @map("trial_days")
+  active         Boolean @default(true)
+  organizationId String? @map("organization_id") @db.Char(36)
+
+  @@map("plans")
+}
+
+model OrgSubscription {
+  organizationId String    @id @map("organization_id") @db.Char(36)
+  planId         String    @map("plan_id") @db.Char(36)
+  trialEndsAt    DateTime? @map("trial_ends_at")
+  paidUntil      DateTime? @map("paid_until")
+
+  @@map("org_subscriptions")
+}
+
+model Payment {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  planId         String    @map("plan_id") @db.Char(36)
+  planName       String    @map("plan_name") @db.VarChar(60)
+  orderId        String    @unique @map("order_id") @db.VarChar(64)
+  paymentId      String?   @map("payment_id") @db.VarChar(64)
+  amount         Int
+  currency       String    @db.Char(3)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  paidAt         DateTime? @map("paid_at")
+
+  @@index([organizationId, paidAt])
+  @@map("payments")
+}

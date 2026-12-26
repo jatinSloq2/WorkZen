@@ -1,5 +1,7 @@
+import { ok } from '../../lib/http';
+import * as billing from '../billing/billing.service';
 import { Router } from 'express';
-import { platformAuditQuerySchema, platformOrgListQuerySchema, platformReasonBodySchema } from '@work/shared';
+import { assignPlanSchema, planSchema, platformAuditQuerySchema, platformOrgListQuerySchema, platformReasonBodySchema, type PlanInput } from '@work/shared';
 import type { Limiters } from '../../middleware/rate-limit';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import * as c from './platform-admin.controller';
@@ -35,6 +37,18 @@ export function createPlatformAdminRouter(limit: Limiters) {
     requirePlatformPermission('platform.suspend'),
     validateBody(platformReasonBodySchema),
     c.reactivate,
+  );
+
+  const canBill = requirePlatformPermission('platform.billing');
+  r.get('/plans', async (_req, res) => ok(res, await billing.allPlans()));
+  r.post('/plans', canBill, validateBody(planSchema), async (req, res) =>
+    ok(res, await billing.savePlan(req.body as PlanInput)),
+  );
+  r.patch('/plans/:id', canBill, validateBody(planSchema), async (req, res) =>
+    ok(res, await billing.savePlan(req.body as PlanInput, String(req.params.id))),
+  );
+  r.put('/organizations/:id/plan', canBill, validateBody(assignPlanSchema), async (req, res) =>
+    ok(res, await billing.assignPlan(String(req.params.id), (req.body as { planId: string }).planId)),
   );
 
   const canMail = requirePlatformPermission('platform.mail');

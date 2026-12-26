@@ -310,6 +310,6 @@ export const questions: [string, string][] = [
   ['Can I import existing tasks?', 'Yes, by CSV, including an export from Jira.'],
   ['Can I export my data?', 'Yes, the app includes data export.'],
   ['Is there two-factor authentication?', 'Yes, using an authenticator app with recovery codes.'],
-  ['What does it cost?', 'Pricing has not been published yet.'],
+  ['What does it cost?', 'There is a free plan and paid plans. See the pricing page.'],
   ['How long are deleted issues kept?', 'They stay in the trash for 30 days.'],
 ];

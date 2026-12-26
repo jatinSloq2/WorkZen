@@ -1,3 +1,9 @@
+import { checkoutSchema, verifyPaymentSchema } from '@work/shared';
+import * as payments from '../billing/payments.service';
+import type { VerifyPayment } from '../billing/payments.service';
+import { ok } from '../../lib/http';
+import { orgContext } from '../../middleware/organization';
+import * as billing from '../billing/billing.service';
 import { Router } from 'express';
 import {
   auditListQuerySchema,
@@ -73,6 +79,26 @@ export function createOrganizationsRouter(limit: Limiters) {
     c.update,
   );
   org.get('/overview', c.overview);
+  org.post(
+    '/billing/checkout',
+    requirePermission('billing.manage'),
+    validateBody(checkoutSchema),
+    async (req, res) =>
+      ok(res, await payments.checkout(orgContext(req).organization.id, req.body.planId)),
+  );
+  org.post(
+    '/billing/verify',
+    requirePermission('billing.manage'),
+    validateBody(verifyPaymentSchema),
+    async (req, res) => {
+      const id = orgContext(req).organization.id;
+      await payments.verify(id, req.body as VerifyPayment);
+      ok(res, await billing.overview(id));
+    },
+  );
+  org.get('/billing', requirePermission('billing.manage'), async (req, res) =>
+    ok(res, await billing.overview(orgContext(req).organization.id)),
+  );
 
   org.get(
     '/members',

@@ -7,6 +7,7 @@ describe('platform permissions', () => {
     ['platform.view', true, true],
     ['platform.suspend', false, true],
     ['platform.mail', false, true],
+    ['platform.billing', false, true],
   ];
 
   it.each(table)('%s: viewer %s, operator %s', (permission: PlatformPermission, viewer: boolean, operator: boolean) => {

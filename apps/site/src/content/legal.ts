@@ -96,7 +96,9 @@ Do not use Workhuddle for unlawful activity, to harass or discriminate, to carry
 Do not upload malicious software, attempt to reach other workspaces or accounts, get around permissions or limits, overload the service or collect data from it by scraping.
 Security testing needs permission. See the Security page for how to report a problem responsibly.
 ## Plans, payment and cancellation
-No paid plan prices are currently published. Before you are asked to pay for anything, you will be shown the price, billing period, taxes where they apply, renewal terms and how to cancel. You will not be charged without agreeing.
+Workhuddle has a free plan and paid plans with member and project limits. Current prices and limits are shown on the pricing page and in the app.
+Paid plans are bought in advance for 30 days through Razorpay. They do not renew or charge you automatically. When the period ends, the workspace returns to the free plan limits and its content is kept.
+For questions about taxes, invoices or refunds, contact us before paying.
 ## Availability and changes to the service
 We work to keep Workhuddle available and reliable, but maintenance, faults and events outside our control can interrupt it. We do not promise uninterrupted or error-free operation.
 We may add, change or remove features. Where a change significantly reduces what you can do, we will take reasonable steps to give notice.

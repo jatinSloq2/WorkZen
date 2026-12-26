@@ -18,6 +18,7 @@ const NAV = [
   { href: '/platform/usage', label: 'Usage' },
   { href: '/platform/audit', label: 'Audit' },
   { href: '/platform/email', label: 'Email' },
+  { href: '/platform/plans', label: 'Plans' },
 ];
 
 /** The same look as "page not found": the API answers 404 to anybody who is not staff, and so do we. */

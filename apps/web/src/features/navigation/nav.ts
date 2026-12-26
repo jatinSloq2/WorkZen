@@ -120,7 +120,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Billing',
         icon: CreditCard,
         path: '/billing',
-        enabled: false,
+        enabled: true,
         permission: 'billing.manage',
       },
     ],
