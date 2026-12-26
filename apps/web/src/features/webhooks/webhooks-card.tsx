@@ -49,7 +49,7 @@ export function WebhooksCard() {
     onSuccess: (saved) => queryClient.setQueryData(webhookSettingsKey(organization.id), saved),
   });
   const act = useMutation({
-    mutationFn: ({ action, id }: { action: 'pause' | 'resume' | 'test'; id: string }) =>
+    mutationFn: ({ action, id }: { action: 'pause' | 'resume' | 'test'; id: string }): Promise<unknown> =>
       webhooksApi[action](organization.id, id),
     onSuccess: (_result, { action }) => {
       if (action === 'test') toast.success('Test event queued. See Deliveries.');

@@ -11,6 +11,7 @@ import {
   Inbox,
   ListChecks,
   ListTodo,
+  MessagesSquare,
   Contact,
   FileArchive,
   MessageSquareText,
@@ -55,6 +56,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'issues', label: 'Issues', icon: ListTodo, path: '/issues', enabled: true },
       { id: 'search', label: 'Search', icon: Search, path: '/search', enabled: true },
       { id: 'inbox', label: 'Inbox', icon: Inbox, path: '/inbox', enabled: true },
+      { id: 'chat', label: 'Chat', icon: MessagesSquare, path: '/chat', enabled: true },
       {
         id: 'trash',
         label: 'Trash',

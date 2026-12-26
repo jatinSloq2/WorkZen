@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { io } from 'socket.io-client';
 import { useEffect } from 'react';
 import { ME_KEY, useMe } from '@/features/auth/hooks';
+import { chatKey } from '@/features/chat/api';
 import { notificationsKey, unreadKey } from '@/features/notifications/api';
 import { createSocketManager, type SocketManager } from './socket-manager';
 import { resolveSocketUrl } from './socket-logic';
@@ -52,6 +53,7 @@ export function LiveNotifications() {
         setSocketStatus(state.status);
         if (state.status === 'connected' && previous.status !== 'connected') {
           // Anything pushed while it was down was missed: ask for the current counts once.
+          void queryClient.invalidateQueries({ queryKey: ['chat'] });
           void queryClient.invalidateQueries({
             queryKey: ['notifications'],
             predicate: (q) => q.queryKey[2] === 'unread',
@@ -67,6 +69,9 @@ export function LiveNotifications() {
           queryKey: notificationsKey(organizationId),
           predicate: (q) => q.queryKey[2] !== 'unread',
         });
+      },
+      onChat: ({ organizationId }) => {
+        void queryClient.invalidateQueries({ queryKey: chatKey(organizationId) });
       },
       onTrouble: () => {
         // Refused again and again: check the session. If it is gone, `me` becomes null and this stops.

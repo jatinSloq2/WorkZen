@@ -90,3 +90,6 @@ export * from './issue-templates';
 export * from './project-templates';
 export * from './data-export';
 export * from './billing';
+
+// Phase C1: team chat and direct messages
+export * from './chat';

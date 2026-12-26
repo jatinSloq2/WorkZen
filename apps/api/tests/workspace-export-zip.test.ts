@@ -347,3 +347,25 @@ describe('what is never in it', () => {
     expect(textOf(theirZip)).not.toContain('ann@example.com');
   });
 });
+
+describe('chat stays out of the export', () => {
+  it('holds no team chat or direct message text', async () => {
+    const w = await world();
+    const post = async (id: string, text: string) =>
+      w.ann.client
+        .post(`${w.base}/chat/conversations/${id}/messages`, {
+          body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
+        })
+        .expect(201);
+    const team = await w.ann.client.get(`${w.base}/chat/teams/${w.team.id}`).expect(200);
+    await post(team.body.data.conversation.id, 'TEAMCHATMARKER');
+    const dm = await w.ann.client
+      .post(`${w.base}/chat/direct`, { memberId: w.bob.membershipId })
+      .expect(200);
+    await post(dm.body.data.conversation.id, 'DIRECTCHATMARKER');
+
+    const id = (await w.owner.post(exportsUrl(w)).expect(202)).body.data.export.id as string;
+    expect(await runDataExport(id)).toBe('done');
+    expect(textOf(await zipOf(id))).not.toMatch(/TEAMCHATMARKER|DIRECTCHATMARKER/);
+  });
+});

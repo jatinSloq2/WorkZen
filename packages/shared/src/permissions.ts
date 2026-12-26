@@ -121,6 +121,15 @@ export const PERMISSIONS = {
     team_lead: 'all',
     employee: 'all',
   },
+  // Phase C1. Writing in a team chat or a direct message. Reading needs no permission: it follows
+  // from being in the team or the conversation, so owners and admins get no extra access.
+  'chat.post': {
+    owner: 'all',
+    admin: 'all',
+    manager: 'all',
+    team_lead: 'all',
+    employee: 'all',
+  },
   'comments.moderate': { owner: 'all', admin: 'all', manager: 'own' },
   'reactions.create': {
     owner: 'all',

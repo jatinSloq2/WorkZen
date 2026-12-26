@@ -87,6 +87,21 @@ export async function publishNotificationPush(push: NotificationPush): Promise<v
   await getRedis().publish(NOTIFICATION_PUSH_CHANNEL, JSON.stringify(push));
 }
 
+// ---------- Phase C1: chat ----------
+
+/** "A conversation changed", over Redis pub/sub. Ids only, never message content. */
+export const CHAT_PUSH_CHANNEL = 'chat:push';
+export type ChatPush = {
+  organizationId: string;
+  conversationId: string;
+  /** Set for changes only one person should hear about (their read position or mute). */
+  onlyUserId?: string;
+};
+
+export async function publishChatPush(push: ChatPush): Promise<void> {
+  await getRedis().publish(CHAT_PUSH_CHANNEL, JSON.stringify(push));
+}
+
 // ---------- Phase 12B-3: owner data export ----------
 
 let dataExportQueue: Queue<{ exportId: string }> | undefined;

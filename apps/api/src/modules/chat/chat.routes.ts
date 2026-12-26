@@ -1,0 +1,41 @@
+import { Router } from 'express';
+import {
+  chatMessageSchema,
+  chatMessagesQuerySchema,
+  markChatReadSchema,
+  muteChatSchema,
+  startDirectChatSchema,
+} from '@work/shared';
+import { requirePermission } from '../../middleware/organization';
+import type { Limiters } from '../../middleware/rate-limit';
+import { validateBody, validateQuery } from '../../middleware/validate';
+import * as c from './chat.controller';
+
+/**
+ * Mounted at /organizations/:orgId/chat, after the tenant gate. Which conversations a person may
+ * read is decided in the service from team membership, never from their workspace role.
+ */
+export function createChatRouter(limit: Limiters) {
+  const r = Router({ mergeParams: true });
+  const post = requirePermission('chat.post');
+  const one = '/conversations/:conversationId';
+
+  r.get('/conversations', c.list);
+  r.get('/unread', c.unread);
+  r.get('/teams/:teamId', c.openTeam);
+  r.post('/direct', post, validateBody(startDirectChatSchema), c.startDirect);
+  r.get(one, c.get);
+  r.get(`${one}/messages`, validateQuery(chatMessagesQuerySchema), c.messages);
+  r.post(`${one}/messages`, post, limit.chatPost, validateBody(chatMessageSchema), c.post);
+  r.patch(
+    `${one}/messages/:messageId`,
+    post,
+    limit.chatPost,
+    validateBody(chatMessageSchema),
+    c.edit,
+  );
+  r.delete(`${one}/messages/:messageId`, post, c.remove);
+  r.post(`${one}/read`, validateBody(markChatReadSchema), c.markRead);
+  r.put(`${one}/mute`, validateBody(muteChatSchema), c.mute);
+  return r;
+}

@@ -108,6 +108,9 @@ enum OrganizationRole {
 }
 
 model Organization {
+  // Phase C1
+  chatConversations ChatConversation[]
+
   // Phase I3
   calendarSettings CalendarSettings?
   calendarFeeds    CalendarFeed[]
@@ -176,6 +179,12 @@ model Organization {
 
 // An organization has exactly one owner. Ownership moves only through a transfer.
 model OrganizationMember {
+  // Phase C1
+  chatsAsA         ChatConversation[] @relation("ChatMemberA")
+  chatsAsB         ChatConversation[] @relation("ChatMemberB")
+  chatMessages     ChatMessage[]      @relation("ChatAuthor")
+  chatParticipants ChatParticipant[]
+
   // Phase I3
   calendarFeeds CalendarFeed[]
 
@@ -337,6 +346,9 @@ model Department {
 }
 
 model Team {
+  // Phase C1
+  chat ChatConversation?
+
   id             String   @id @default(uuid()) @db.Char(36)
   organizationId String   @map("organization_id") @db.Char(36)
   departmentId   String?  @map("department_id") @db.Char(36)
@@ -2435,4 +2447,76 @@ model CalendarFeed {
   @@unique([memberId, kind])
   @@index([organizationId, memberId])
   @@map("calendar_feeds")
+}
+
+// ---------- Phase C1: team chat and direct messages ----------
+
+enum ChatKind {
+  team
+  direct
+}
+
+model ChatConversation {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  kind           ChatKind
+  teamId         String?   @map("team_id") @db.Char(36)
+  memberAId      String?   @map("member_a_id") @db.Char(36)
+  memberBId      String?   @map("member_b_id") @db.Char(36)
+  directKey      String?   @map("direct_key") @db.VarChar(73)
+  lastSeq        Int       @default(0) @map("last_seq")
+  lastMessageAt  DateTime? @map("last_message_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?               @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Cascade)
+  memberA      OrganizationMember? @relation("ChatMemberA", fields: [memberAId], references: [id], onDelete: SetNull)
+  memberB      OrganizationMember? @relation("ChatMemberB", fields: [memberBId], references: [id], onDelete: SetNull)
+  messages     ChatMessage[]
+  participants ChatParticipant[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, teamId])
+  @@unique([organizationId, directKey])
+  @@index([memberAId])
+  @@index([memberBId])
+  @@map("chat_conversations")
+}
+
+model ChatMessage {
+  id             String    @id @default(uuid()) @db.Char(36)
+  organizationId String    @map("organization_id") @db.Char(36)
+  conversationId String    @map("conversation_id") @db.Char(36)
+  seq            Int
+  authorId       String?   @map("author_id") @db.Char(36)
+  body           Json
+  bodyText       String    @map("body_text") @db.Text
+  editedAt       DateTime? @map("edited_at")
+  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  conversation ChatConversation    @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+  author       OrganizationMember? @relation("ChatAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@unique([conversationId, seq])
+  @@index([organizationId, conversationId, seq])
+  @@index([authorId])
+  @@map("chat_messages")
+}
+
+model ChatParticipant {
+  id             String  @id @default(uuid()) @db.Char(36)
+  organizationId String  @map("organization_id") @db.Char(36)
+  conversationId String  @map("conversation_id") @db.Char(36)
+  memberId       String  @map("member_id") @db.Char(36)
+  lastReadSeq    Int     @default(0) @map("last_read_seq")
+  muted          Boolean @default(false)
+
+  conversation ChatConversation   @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+  member       OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([conversationId, memberId])
+  @@index([organizationId, conversationId])
+  @@index([organizationId, memberId])
+  @@map("chat_participants")
 }

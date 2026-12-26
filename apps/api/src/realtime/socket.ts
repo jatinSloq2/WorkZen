@@ -1,6 +1,12 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
-import { NOTIFICATION_PUSH_CHANNEL, type NotificationPush } from '../jobs/queues';
+import {
+  CHAT_PUSH_CHANNEL,
+  NOTIFICATION_PUSH_CHANNEL,
+  type ChatPush,
+  type NotificationPush,
+} from '../jobs/queues';
+import { deliverChatPush } from '../modules/chat/chat.realtime';
 import { env } from '../config/env';
 import { authenticateSocket } from './socket-auth';
 import { logger } from '../lib/logger';
@@ -37,9 +43,15 @@ export function attachSocketServer(server: HttpServer) {
   });
 
   const subscriber = createRedis();
-  void subscriber.subscribe(NOTIFICATION_PUSH_CHANNEL).catch((err) => logger.error({ err }, 'Push subscribe failed'));
-  subscriber.on('message', (_channel, message) => {
+  void subscriber.subscribe(NOTIFICATION_PUSH_CHANNEL, CHAT_PUSH_CHANNEL).catch((err) => logger.error({ err }, 'Push subscribe failed'));
+  subscriber.on('message', (channel, message) => {
     try {
+      if (channel === CHAT_PUSH_CHANNEL) {
+        void deliverChatPush(io, JSON.parse(message) as ChatPush).catch((err) =>
+          logger.warn({ err }, 'Could not deliver chat push'),
+        );
+        return;
+      }
       const push = JSON.parse(message) as NotificationPush;
       void deliverPush(io, push).catch((err) => logger.warn({ err }, 'Could not deliver push'));
     } catch (err) {

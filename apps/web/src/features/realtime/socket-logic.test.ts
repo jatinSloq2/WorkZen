@@ -3,6 +3,7 @@ import {
   INITIAL_STATE,
   RECONNECT,
   nextState,
+  parseChatPush,
   parseNewPush,
   parseUnreadPush,
   pollingPlan,
@@ -172,5 +173,13 @@ describe('what a push may say', () => {
     for (const bad of [null, undefined, 'x', [], {}, { organizationId: '' }, { organizationId: 5 }]) {
       expect(parseNewPush(bad)).toBeNull();
     }
+  });
+});
+
+describe('a chat push', () => {
+  it('keeps only the two ids, never text', () => {
+    const push = { organizationId: 'org-1', conversationId: 'c1', body: 'private' };
+    expect(parseChatPush(push)).toEqual({ organizationId: 'org-1', conversationId: 'c1' });
+    expect(parseChatPush({ organizationId: 'org-1' })).toBeNull();
   });
 });

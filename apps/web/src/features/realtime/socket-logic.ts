@@ -106,6 +106,15 @@ export function parseUnreadPush(payload: unknown): { organizationId: string; unr
   return { organizationId: payload.organizationId, unread };
 }
 
+/** "A chat changed": two ids, nothing else is read. */
+export function parseChatPush(
+  payload: unknown,
+): { organizationId: string; conversationId: string } | null {
+  return isRecord(payload) && isId(payload.organizationId) && isId(payload.conversationId)
+    ? { organizationId: payload.organizationId, conversationId: payload.conversationId }
+    : null;
+}
+
 /**
  * "There is a new notification": only the organization is taken. The notification inside the push
  * is deliberately not read, so its text is never kept; the inbox is fetched from the API instead.

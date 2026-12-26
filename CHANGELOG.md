@@ -1,5 +1,11 @@
 # Changelog
 
+## Team chat phase C1: team chat and direct messages
+
+- A chat for every team, following team membership, and direct messages between two people.
+- Unread badge, mute, edit within 15 minutes, delete, live updates with polling as a fallback.
+- Migration `20273301000000_team_chat`. No new variables or packages.
+
 ## Integrations phase I3: calendar feeds
 
 - Secret iCal links for due dates, time off and holidays, with their screen.

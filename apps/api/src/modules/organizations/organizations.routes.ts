@@ -62,6 +62,8 @@ import { createWebhooksRouter } from '../webhooks/webhooks.routes';
 // Phase I3
 import { createCalendarFeedsRouter } from '../calendar/calendar.routes';
 import { createIntegrationsRouter } from '../integrations/integrations.routes';
+// Phase C1
+import { createChatRouter } from '../chat/chat.routes';
 // Phase 11A
 import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
 import { createSearchRouter } from '../search/search.routes';
@@ -220,6 +222,9 @@ export function createOrganizationsRouter(limit: Limiters) {
 
   // Phase I3: calendar feeds.
   org.use('/calendar-feeds', createCalendarFeedsRouter());
+
+  // Phase C1: team chat and direct messages.
+  org.use('/chat', createChatRouter(limit));
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

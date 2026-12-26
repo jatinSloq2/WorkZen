@@ -33,6 +33,17 @@ export async function publishNotificationPush(push: NotificationPush) {
 
 export const NOTIFICATION_PUSH_CHANNEL = 'notifications:push';
 
+// Phase C1
+import type { ChatPush } from '../src/jobs/queues';
+
+export const chatPushes: ChatPush[] = [];
+
+export async function publishChatPush(push: ChatPush) {
+  chatPushes.push(push);
+}
+
+export const CHAT_PUSH_CHANNEL = 'chat:push';
+
 // Phase 12B-3
 /** Export ids handed to the queue during a test. */
 export const dataExportJobs: string[] = [];

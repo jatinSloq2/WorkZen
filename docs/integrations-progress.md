@@ -10,10 +10,13 @@ Last updated 26 December 2026.
 | I1 | Public API and API keys | Code complete, waiting for your testing |
 | I2 | Outgoing webhooks | Code complete, waiting for your testing |
 | I3 | Calendar feed (iCal) | Code complete, waiting for your testing |
-| C1 to C4 | Team chat | Not started |
+| C1 | Team chat and direct messages | Code written, not run or tested |
+| C2 to C4 | Channels, threads and the rest of chat | Not started |
 | I4 to I7 | GitHub, Slack, Google sign-in, email-in | Not started |
 
-The full test suite is **not** confirmed green. Do that before tagging main or starting C1.
+The full test suite is **not** confirmed green. Do that before tagging main.
+
+Order from here: C2, I4, I5, C3, I6, I7, C4.
 
 ## Done in I0
 
@@ -113,10 +116,22 @@ A link works in Google or Outlook only when the site is on a public https addres
 | Two-way sync | Changes in the calendar come back | Largest, needs conflict rules |
 | Calendar view inside Workhuddle | A month view in the app | Planned as Phase 21 |
 
-## Next: C1, direct messages and group chats (section 11 of the plan)
+## Done in C1
 
-Chat tables, realtime over the existing Socket.IO rooms, cursor paging, edit within 15 minutes,
-delete, unread counts, mute, and polling when the socket drops.
+- Chat is built on the existing teams. There are no custom group chats.
+- Tables `chat_conversations`, `chat_messages`, `chat_participants` (migration
+  `20273301000000_team_chat`, which also creates a chat for each existing team).
+- Team chat membership is read from `team_members` on every request. Owners and admins get no
+  extra access. Permission `chat.post` (everyone except viewers).
+- Direct messages, cursor paging, edit for 15 minutes, delete with a marker, unread badge, mute,
+  30 messages or edits a minute per person, polling when the socket is down.
+- Screens at `/w/<workspace>/chat`, a Chat button on the team page and in the top bar.
+- Deleting a team deletes its chat and messages. The workspace export holds no chat.
+- No new packages or variables.
+
+Not checked: type check, lint, tests, build, the migration and the screens.
+
+## Next: C2, project, public and private channels, and threads
 
 ## Decisions still open
 
