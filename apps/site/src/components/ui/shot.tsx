@@ -2,7 +2,16 @@ import Image from 'next/image';
 import { shots, type ShotId } from '@/content/shots';
 
 /** A framed screenshot, or a titled frame until its `src` is set in content/shots.ts. */
-export function Shot({ id, className = '' }: { id: ShotId; className?: string }) {
+export function Shot({
+  id,
+  className = '',
+  eager = false,
+}: {
+  id: ShotId;
+  className?: string;
+  /** Load now, for images that start hidden and would otherwise appear blank. */
+  eager?: boolean;
+}) {
   const { title, file } = shots[id];
   return (
     <figure className={`shot ${className}`}>
@@ -21,6 +30,7 @@ export function Shot({ id, className = '' }: { id: ShotId; className?: string })
               alt={`Workhuddle ${title} screen`}
               fill
               unoptimized
+              loading={eager ? 'eager' : 'lazy'}
               className={`shot-${theme} object-cover object-top`}
             />
           ))

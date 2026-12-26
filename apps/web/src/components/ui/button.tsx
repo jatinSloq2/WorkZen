@@ -46,11 +46,30 @@ export interface ButtonProps
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild, loading, children, disabled, type, ...props }, ref) => {
+  (
+    { className, variant, size, asChild, loading, children, disabled, type, onClick, ...props },
+    ref,
+  ) => {
+    // A handler that returns a promise keeps the button busy until it settles.
+    const [pending, setPending] = React.useState(false);
+    const running = React.useRef(false);
+    const working = loading || pending;
+    const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (running.current) return;
+      const result = onClick?.(event) as unknown;
+      if (!(result instanceof Promise)) return;
+      running.current = true;
+      setPending(true);
+      const done = () => {
+        running.current = false;
+        setPending(false);
+      };
+      void result.then(done, done);
+    };
     const classes = cn(buttonVariants({ variant, size }), className);
     if (asChild) {
       return (
-        <Slot ref={ref} className={classes} {...props}>
+        <Slot ref={ref} className={classes} onClick={onClick} {...props}>
           {children}
         </Slot>
       );
@@ -60,11 +79,12 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type ?? 'button'}
         className={classes}
-        disabled={disabled || loading}
-        aria-busy={loading || undefined}
+        disabled={disabled || working}
+        aria-busy={working || undefined}
+        onClick={onClick && handleClick}
         {...props}
       >
-        {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+        {working && <Loader2 className="size-4 animate-spin" aria-hidden />}
         {children}
       </button>
     );

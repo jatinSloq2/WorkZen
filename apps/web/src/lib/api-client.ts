@@ -1,4 +1,5 @@
 import type { ApiResponse } from '@work/shared';
+import { busy } from './busy';
 
 export class ApiError extends Error {
   constructor(
@@ -14,8 +15,29 @@ export class ApiError extends Error {
 
 type RequestOptions = { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown };
 
+const inFlight = new Map<string, Promise<unknown>>();
+
+/**
+ * Sends a request and reports it to the busy indicator. A change that is repeated while the
+ * first one is still running (a double click) shares its result and is not sent twice.
+ */
+export function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body } = options;
+  const key = method === 'GET' ? '' : `${method} ${path} ${JSON.stringify(body)}`;
+  const running = key ? inFlight.get(key) : undefined;
+  if (running) return running as Promise<T>;
+
+  busy.start();
+  const result = send<T>(path, options).finally(() => {
+    busy.done();
+    inFlight.delete(key);
+  });
+  if (key) inFlight.set(key, result);
+  return result;
+}
+
 /** Calls the API through the same-origin /api proxy and unwraps the { success, data } envelope. */
-export async function api<T>(
+async function send<T>(
   path: string,
   { method = 'GET', body }: RequestOptions = {},
 ): Promise<T> {

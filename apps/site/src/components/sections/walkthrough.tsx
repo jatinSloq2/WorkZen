@@ -32,6 +32,23 @@ const steps: [ShotId, string, string][] = [
 export function Walkthrough() {
   const list = useRef<HTMLOListElement>(null);
   const [active, setActive] = useState(0);
+  const [near, setNear] = useState(false);
+
+  // Fetch every screenshot shortly before the section arrives, so each change can animate.
+  useEffect(() => {
+    if (!window.matchMedia('(min-width: 1024px)').matches) return;
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNear(true);
+          watch.disconnect();
+        }
+      },
+      { rootMargin: '100% 0px' },
+    );
+    watch.observe(list.current!);
+    return () => watch.disconnect();
+  }, []);
 
   useEffect(() => {
     const watch = new IntersectionObserver(
@@ -70,13 +87,14 @@ export function Walkthrough() {
             {steps.map(([shot], i) => (
               <div
                 key={shot}
-                className="absolute inset-0 transition-[clip-path,transform] duration-700 ease-(--ease-out)"
+                className="absolute inset-0 transition-[clip-path,transform,opacity] duration-700 motion-reduce:transition-none ease-(--ease-out)"
                 style={{
                   clipPath: i <= active ? 'inset(0 0 0 0)' : 'inset(100% 0 0 0)',
+                  opacity: i <= active ? 1 : 0,
                   transform: i < active ? 'scale(0.96)' : 'none',
                 }}
               >
-                <Shot id={shot} />
+                <Shot id={shot} eager={near} />
               </div>
             ))}
           </div>
