@@ -309,6 +309,14 @@ body {
   border: 2px solid var(--line);
   border-radius: var(--radius-panel);
 }
+/* Dark site shows the light screenshot, light site shows the dark one. */
+.shot-dark,
+:root[data-theme='light'] .shot-light {
+  display: none;
+}
+:root[data-theme='light'] .shot-dark {
+  display: block;
+}
 .shot-empty {
   position: absolute;
   inset: 0;
