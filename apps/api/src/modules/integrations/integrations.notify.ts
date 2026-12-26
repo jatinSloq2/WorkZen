@@ -9,6 +9,7 @@ const LABELS: Record<string, string> = {
   google: 'Google',
   email_in: 'Email-in',
   api_key: 'API keys',
+  webhook: 'Webhooks',
 };
 
 /** Tells the owner which connections stopped because the person who made them left. */

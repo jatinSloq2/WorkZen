@@ -139,6 +139,7 @@ export const ALL_QUEUE_NAMES = [
   'recurring-tasks',
   'audit-retention',
   'two-factor-resets',
+  'webhook-deliveries',
 ] as const;
 
 export type QueueStat = {

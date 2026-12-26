@@ -1,5 +1,10 @@
 # Changelog
 
+## Integrations phase I2: outgoing webhooks
+
+- Signed webhooks with retries, a delivery log and internal-address protection, plus their screens.
+- Migration `20273101000000_webhooks`. No new variables or packages.
+
 ## Integrations phase I0: foundation, and wiring for the I1 public API
 
 - Added the missing database models, routes and audit actions, and the Integrations screen.

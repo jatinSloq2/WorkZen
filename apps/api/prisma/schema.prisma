@@ -108,6 +108,10 @@ enum OrganizationRole {
 }
 
 model Organization {
+  // Phase I2
+  webhookSettings      WebhookSettings?
+  webhookSubscriptions WebhookSubscription[]
+
   id        String   @id @default(uuid()) @db.Char(36)
   name      String   @db.VarChar(80)
   slug      String   @unique @db.VarChar(48)
@@ -168,6 +172,9 @@ model Organization {
 
 // An organization has exactly one owner. Ownership moves only through a transfer.
 model OrganizationMember {
+  // Phase I2
+  webhooksCreated WebhookSubscription[] @relation("WebhookCreator")
+
   id             String           @id @default(uuid()) @db.Char(36)
   organizationId String           @map("organization_id") @db.Char(36)
   userId         String           @map("user_id") @db.Char(36)
@@ -449,6 +456,9 @@ enum ProjectVisibility {
 }
 
 model Project {
+  // Phase I2
+  projectWebhooks WebhookSubscription[]
+
   id                        String            @id @default(uuid()) @db.Char(36)
   organizationId            String            @map("organization_id") @db.Char(36)
   /// Upper case, immutable. Prefixes issue numbers from Phase 5.
@@ -2306,4 +2316,80 @@ model ApiKey {
   @@index([organizationId, projectId])
   @@index([createdById])
   @@map("api_keys")
+}
+
+// Phase I2: outgoing webhooks.
+
+enum WebhookStatus {
+  active
+  paused
+  disabled
+}
+
+enum WebhookDeliveryStatus {
+  pending
+  delivered
+  failed
+}
+
+model WebhookSettings {
+  organizationId String   @id @map("organization_id") @db.Char(36)
+  enabled        Boolean  @default(false)
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("webhook_settings")
+}
+
+model WebhookSubscription {
+  id                  String        @id @default(uuid()) @db.Char(36)
+  organizationId      String        @map("organization_id") @db.Char(36)
+  createdById         String?       @map("created_by_id") @db.Char(36)
+  name                String        @db.VarChar(80)
+  url                 String        @db.VarChar(2000)
+  events              Json
+  projectId           String?       @map("project_id") @db.Char(36)
+  secret              String?       @db.Text
+  status              WebhookStatus @default(active)
+  consecutiveFailures Int           @default(0) @map("consecutive_failures")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    OrganizationMember? @relation("WebhookCreator", fields: [createdById], references: [id])
+  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "webhook_subscriptions_project_fkey")
+  deliveries   WebhookDelivery[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, projectId])
+  @@index([createdById])
+  @@map("webhook_subscriptions")
+}
+
+model WebhookDelivery {
+  id             String                @id @default(uuid()) @db.Char(36)
+  organizationId String                @map("organization_id") @db.Char(36)
+  subscriptionId String                @map("subscription_id") @db.Char(36)
+  eventId        String                @map("event_id") @db.Char(36)
+  eventType      String                @map("event_type") @db.VarChar(32)
+  projectId      String?               @map("project_id") @db.Char(36)
+  payload        Json
+  status         WebhookDeliveryStatus @default(pending)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime              @default(now()) @map("next_attempt_at")
+  responseStatus Int?                  @map("response_status")
+  responseBody   String?               @map("response_body") @db.VarChar(500)
+  error          String?               @db.VarChar(300)
+  createdAt      DateTime              @default(now()) @map("created_at")
+  deliveredAt    DateTime?             @map("delivered_at")
+
+  subscription WebhookSubscription @relation(fields: [organizationId, subscriptionId], references: [organizationId, id], onDelete: Cascade, map: "webhook_deliveries_subscription_fkey")
+
+  @@unique([eventId, subscriptionId])
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, subscriptionId, createdAt], map: "webhook_deliveries_org_subscription_created_idx")
+  @@index([createdAt])
+  @@map("webhook_deliveries")
 }

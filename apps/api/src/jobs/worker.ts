@@ -23,6 +23,7 @@ import { startCsvImportPurgeJob } from './csv-import-purge';
 import { startCsvImportRunJob } from './csv-import-run';
 import { startDataExportJobs } from './data-exports';
 import { startRecurringJob } from './recurring';
+import { startWebhookDeliveryJob } from './webhook-deliveries';
 import { startStorageSweepJob } from './storage-sweep';
 
 async function main() {
@@ -148,6 +149,8 @@ async function main() {
   await startCsvImportRunJob(); // Phase 12B-2b, own file and queues
   await startDataExportJobs(); // Phase 12B-3, own file and queue
   await startRecurringJob(); // Phase 12A-3, own file and queue
+
+  await startWebhookDeliveryJob(); // Phase I2, own file and queue
 
   logger.info('Worker started');
 

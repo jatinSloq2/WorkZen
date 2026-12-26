@@ -25,7 +25,26 @@ export async function disableForMember(
     where: { organizationId, createdById: memberId, revokedAt: null },
     select: { id: true, name: true, prefix: true },
   });
-  if (live.length === 0 && keys.length === 0) return;
+  // Phase I2: their webhooks stop and the signing secrets are deleted.
+  const hooks = await tx.webhookSubscription.findMany({
+    where: { organizationId, createdById: memberId, status: { not: 'disabled' } },
+    select: { id: true, name: true },
+  });
+  if (live.length === 0 && keys.length === 0 && hooks.length === 0) return;
+  await tx.webhookSubscription.updateMany({
+    where: { organizationId, id: { in: hooks.map((h) => h.id) } },
+    data: { status: 'disabled', secret: null },
+  });
+  for (const h of hooks) {
+    await audit.record(tx, {
+      organizationId,
+      actorId,
+      action: 'webhook.paused',
+      resourceType: 'webhook',
+      resourceId: h.id,
+      metadata: { name: h.name, member: memberName, reason: 'member_removed' },
+    });
+  }
   await tx.apiKey.updateMany({
     where: { organizationId, id: { in: keys.map((k) => k.id) } },
     data: { revokedAt: new Date() },
@@ -61,7 +80,7 @@ export async function disableForMember(
     data: {
       organizationId,
       type: OUTBOX_INTEGRATIONS_DISABLED,
-      payload: { memberName, kinds: [...live.map((c) => c.kind), ...(keys.length ? ['api_key'] : [])] },
+      payload: { memberName, kinds: [...live.map((c) => c.kind), ...(keys.length ? ['api_key'] : []), ...(hooks.length ? ['webhook'] : [])] },
     },
   });
 }

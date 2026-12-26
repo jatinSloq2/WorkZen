@@ -153,6 +153,13 @@ export type InvitationPreviewDto = {
 // ---------- Activity log ----------
 
 export const ACTIVITY_ACTIONS = {
+  // Phase I2
+  'webhook.settings_changed': 'Changed the webhook settings',
+  'webhook.created': 'Created a webhook',
+  'webhook.updated': 'Updated a webhook',
+  'webhook.paused': 'Stopped a webhook',
+  'webhook.resumed': 'Resumed a webhook',
+  'webhook.deleted': 'Deleted a webhook',
   'organization.created': 'Created the workspace',
   'organization.updated': 'Changed workspace settings',
   'member.invited': 'Invited a member',

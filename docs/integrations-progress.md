@@ -8,12 +8,12 @@ Last updated 26 December 2026.
 | --- | --- | --- |
 | I0 | Integration foundation | Code complete, waiting for your testing |
 | I1 | Public API and API keys | Code complete, waiting for your testing |
-| I2 | Outgoing webhooks | Not started |
+| I2 | Outgoing webhooks | Code complete, waiting for your testing |
 | I3 | Calendar feed (iCal) | Not started |
 | C1 to C4 | Team chat | Not started |
 | I4 to I7 | GitHub, Slack, Google sign-in, email-in | Not started |
 
-The full test suite is **not** confirmed green. Do that before tagging main or starting I2.
+The full test suite is **not** confirmed green. Do that before tagging main or starting I3.
 
 ## Done in I0
 
@@ -77,26 +77,31 @@ Not checked: the screens in a browser, `next build`, and the API tests.
 - The plan asks for request logging and a versioned reference. Both exist; there is no usage
   screen.
 
-## Next: I2, outgoing webhooks (section 5 of the plan)
+## Done in I2
 
-Build in this order:
+- Tables `webhook_settings`, `webhook_subscriptions`, `webhook_deliveries` (migration
+  `20273101000000_webhooks`).
+- Signed events, retries, pause after 20 failures, 30-day delivery log, test event.
+- Only public https addresses are called, checked when saving and again when sending.
+- Removing a member disables their webhooks and deletes the signing secrets.
+- Webhooks card on the Integrations screen and a help page at `/w/<workspace>/integrations/webhooks`.
 
-1. Migration and `schema.prisma`: `webhook_subscriptions` and `webhook_deliveries` (unique on
-   event id and subscription), with `organization_id`, composite foreign keys and utf8mb4.
-2. Address guard: https only; resolve the host and refuse private, loopback, link-local and
-   metadata addresses; connect to the address that was checked; no redirects; timeout and size cap.
-   Test this first and use it both when saving and when sending.
-3. Subscriptions API under `integrations.manage`, with the signing secret sealed using
-   `lib/integration-secrets` and shown once, and audit entries. `webhook` is a new integration
-   kind or its own setting, off by default.
-4. Events from the existing outbox. Build payloads from what the subscription's creator can see,
-   checked at send time.
-5. Worker job in its own file: HMAC SHA-256 over timestamp and body, retries at 1 min, 5 min,
-   30 min, 2 h and 12 h, pause after 20 failures in a row and tell the creator.
-6. Screen: subscriptions, last 100 deliveries, "Send test event".
-7. Offboarding and suspension stop deliveries.
+The worker sends the webhooks, so restart it too.
 
-After I2: I3 (calendar feed). C1 (direct and group chat) can run next to either.
+Not checked: type check, lint, tests and the screens in a browser.
+
+To check in the browser: turn webhooks on, add an https receiver, send a test event, open
+Deliveries, then change an issue's status.
+
+## Next: I3, calendar feed (section 6 of the plan)
+
+1. Table of feeds with a hashed token, per member.
+2. An iCal file of due dates, time off, team time off and holidays, limited to what the member
+   can see. Other people's leave shows as "Away".
+3. A screen to create, copy, regenerate and revoke links.
+
+Then C1 (direct and group chat), C2, I4 (GitHub), I5 (Slack), C3, I6 (Google sign-in),
+I7 (email-in) and C4, in the plan's order.
 
 ## Decisions still open
 

@@ -57,6 +57,8 @@ import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
 // Phases I0 and I1
 import { createApiKeysRouter } from '../api-keys/api-keys.routes';
+// Phase I2
+import { createWebhooksRouter } from '../webhooks/webhooks.routes';
 import { createIntegrationsRouter } from '../integrations/integrations.routes';
 // Phase 11A
 import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
@@ -210,6 +212,9 @@ export function createOrganizationsRouter(limit: Limiters) {
   // Phases I0 and I1. Session routes: the public API itself is mounted in app.ts.
   org.use('/integrations', createIntegrationsRouter());
   org.use('/api-keys', createApiKeysRouter());
+
+  // Phase I2: outgoing webhooks.
+  org.use('/webhooks', createWebhooksRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

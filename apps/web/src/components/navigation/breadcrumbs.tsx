@@ -18,6 +18,7 @@ const SEGMENTS: Record<string, string> = {
 /** Names for pages one level down. Anything else reads "Details". */
 const NESTED: Record<string, string> = {
   'api-keys/help': 'Help',
+  'integrations/webhooks': 'Webhooks',
   'api-keys/reference': 'Reference',
 };
 
