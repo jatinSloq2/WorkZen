@@ -6,6 +6,7 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
+import * as integrations from '../integrations/integrations.lifecycle';
 import { countLiveProjectsRunBy } from '../projects/projects.repository';
 import * as repo from './members.repository';
 
@@ -146,6 +147,13 @@ export async function remove(ctx: OrgContext, memberId: string, within?: Prisma.
   await assertRunsNoProjects(organization.id, target.id, target.user.name, within);
 
   const write = async (tx: Prisma.TransactionClient) => {
+    // Phase I0: before the delete, which would forget who made each connection.
+    await integrations.disableForMember(tx, {
+      organizationId: organization.id,
+      memberId: target.id,
+      memberName: target.user.name,
+      actorId: user.id,
+    });
     if ((await repo.deleteMember(organization.id, target.id, target.role, tx)) !== 1) {
       throw changedByOther();
     }

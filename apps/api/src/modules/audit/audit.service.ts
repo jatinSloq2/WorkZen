@@ -7,6 +7,7 @@ import {
   type AuditListQuery,
 } from '@work/shared';
 import { pageOf, skipTake } from '../../lib/pagination';
+import { requestSource } from '../../lib/request-source';
 import * as repo from './audit.repository';
 
 type Db = Prisma.TransactionClient;
@@ -38,7 +39,9 @@ export type ActivityInput = {
     | 'import_job'
     | 'issue_template'
     | 'project_template'
-    | 'recurring_rule';
+    | 'recurring_rule'
+    | 'integration'
+    | 'api_key';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };
@@ -48,6 +51,9 @@ export type ActivityInput = {
  * so a change and its log entry either both happen or neither does.
  */
 export function record(db: Db, input: ActivityInput) {
+  // Phase I1: entries made through the public API say so, with the key's prefix.
+  const source = requestSource.getStore();
+  const metadata = source ? { ...input.metadata, ...source } : input.metadata;
   return repo.createActivity(
     {
       organizationId: input.organizationId,
@@ -55,7 +61,7 @@ export function record(db: Db, input: ActivityInput) {
       action: input.action,
       resourceType: input.resourceType,
       resourceId: input.resourceId ?? null,
-      metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+      metadata: (metadata ?? undefined) as Prisma.InputJsonValue | undefined,
     },
     db,
   );

@@ -292,7 +292,8 @@ function orderFor(query: IssueListQuery): Prisma.IssueOrderByWithRelationInput[]
   return [{ updatedAt: order }, { id: 'asc' }];
 }
 
-export async function list(ctx: OrgContext, query: IssueListQuery) {
+/** The list's filters and visibility rule, shared with the public API (Phase I1). */
+export async function listWhere(ctx: OrgContext, query: IssueListQuery): Promise<Prisma.IssueWhereInput> {
   const { organization, membership } = ctx;
   const today = todayIn(organization.timezone);
   const me = (v: string) => (v === 'me' ? membership.id : v);
@@ -346,6 +347,13 @@ export async function list(ctx: OrgContext, query: IssueListQuery) {
       ...customFilters,
     ],
   };
+  return where;
+}
+
+export async function list(ctx: OrgContext, query: IssueListQuery) {
+  const { organization } = ctx;
+  const today = todayIn(organization.timezone);
+  const where = await listWhere(ctx, query);
   const { rows, total } = await repo.listIssues(
     where,
     orderFor(query),

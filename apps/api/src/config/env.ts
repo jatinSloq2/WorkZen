@@ -2,6 +2,20 @@ import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
+/** 32 bytes written as 64 hex characters or as base64. */
+function toKey32(value: string, ctx: z.RefinementCtx): Buffer {
+  const raw = value.trim();
+  const key = /^[0-9a-fA-F]{64}$/.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+  if (key.length !== 32) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Must be 32 bytes, as 64 hex characters or base64: openssl rand -base64 32',
+    });
+    return z.NEVER;
+  }
+  return key;
+}
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -50,20 +64,11 @@ const schema = z.object({
   // startup instead of failing the first enrolment. Changing it makes stored secrets unreadable.
   TWO_FACTOR_ENCRYPTION_KEY: z
     .string({ required_error: 'Set it to 32 random bytes: openssl rand -base64 32' })
-    .transform((value, ctx) => {
-      const raw = value.trim();
-      const key = /^[0-9a-fA-F]{64}$/.test(raw)
-        ? Buffer.from(raw, 'hex')
-        : Buffer.from(raw, 'base64');
-      if (key.length !== 32) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Must be 32 bytes, as 64 hex characters or base64: openssl rand -base64 32',
-        });
-        return z.NEVER;
-      }
-      return key;
-    }),
+    .transform(toKey32),
+
+  // Phase I0. Encrypts integration secrets, with the same format as the key above but a separate
+  // value. Required in production; without it elsewhere, saving a secret answers 503.
+  INTEGRATION_ENCRYPTION_KEY: z.string().min(1).transform(toKey32).optional(),
 
   // Phase 13B. How long an admin-started two-factor reset waits before it takes effect. The person
   // gets an email and can cancel until then. At least 1 hour (tests use 1).
@@ -86,6 +91,11 @@ function load() {
     throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);
   }
   const e = parsed.data;
+  if (e.NODE_ENV === 'production' && !e.INTEGRATION_ENCRYPTION_KEY) {
+    throw new Error(
+      'Invalid environment configuration:\n  - INTEGRATION_ENCRYPTION_KEY: Required in production: openssl rand -base64 32',
+    );
+  }
   return { ...e, COOKIE_SECURE: e.COOKIE_SECURE ?? e.NODE_ENV === 'production' };
 }
 

@@ -1,5 +1,7 @@
 import { OUTBOX_ISSUE_STATUS_CHANGED } from '@work/shared';
 import { logger } from '../lib/logger';
+import { OUTBOX_INTEGRATIONS_DISABLED } from '../modules/integrations/integrations.lifecycle';
+import { handleIntegrationsDisabled } from '../modules/integrations/integrations.notify';
 import { prisma } from '../lib/prisma';
 import { dispatchNotificationEvent } from '../modules/notifications/notifications.handlers';
 import { isOrgSuspended } from '../lib/suspension';
@@ -50,6 +52,12 @@ export async function handleOutboxEvent(id: string) {
   }
   // A suspended workspace sends no notifications. Its data export still tells the owner it failed.
   if (!event.type.startsWith('data_export.') && (await isOrgSuspended(event.organizationId))) {
+    await prisma.outboxEvent.update({ where: { id }, data: { processedAt: new Date() } });
+    return;
+  }
+  // Phase I0: connections turned off because their creator left.
+  if (event.type === OUTBOX_INTEGRATIONS_DISABLED) {
+    await handleIntegrationsDisabled({ organizationId: event.organizationId, payload: event.payload });
     await prisma.outboxEvent.update({ where: { id }, data: { processedAt: new Date() } });
     return;
   }
