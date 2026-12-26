@@ -21,13 +21,26 @@ const fields = [
   ['name', 'Name'],
   ['description', 'Description'],
   ['priceMonthly', 'Monthly price'],
+  ['priceQuarterly', 'Quarterly price'],
+  ['priceYearly', 'Yearly price'],
+  ['priceQuarterly', 'Quarterly price'],
+  ['priceYearly', 'Yearly price'],
   ['currency', 'Currency'],
   ['maxMembers', 'Member limit'],
   ['maxProjects', 'Project limit'],
   ['trialDays', 'Trial days'],
   ['organizationId', 'Only for workspace ID'],
 ] as const;
-const numbers = ['priceMonthly', 'maxMembers', 'maxProjects', 'trialDays'];
+const numbers = [
+  'priceMonthly',
+  'priceQuarterly',
+  'priceYearly',
+  'priceQuarterly',
+  'priceYearly',
+  'maxMembers',
+  'maxProjects',
+  'trialDays',
+];
 
 function PlanForm({ plan }: { plan?: PlanDto }) {
   const client = useQueryClient();

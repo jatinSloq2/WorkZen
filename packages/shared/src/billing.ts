@@ -8,6 +8,8 @@ export const planSchema = z.object({
   name: z.string().trim().min(2).max(60),
   description: z.string().trim().max(200),
   priceMonthly: limit,
+  priceQuarterly: limit,
+  priceYearly: limit,
   currency: z.string().length(3),
   maxMembers: limit,
   maxProjects: limit,
@@ -27,12 +29,17 @@ export type BillingDto = {
   paidUntil: string | null;
   paymentsEnabled: boolean;
   payments: PaymentDto[];
+  cycle: Cycle | null;
+  quotes: QuoteDto[];
   expired: boolean;
   usage: { members: number; projects: number };
   plans: PlanDto[];
 };
 
-export const checkoutSchema = z.object({ planId: z.string().uuid() });
+export const checkoutSchema = z.object({
+  planId: z.string().uuid(),
+  cycle: z.enum(['monthly', 'quarterly', 'yearly']),
+});
 export const verifyPaymentSchema = z.object({
   orderId: z.string().min(1).max(64),
   paymentId: z.string().min(1).max(64),
@@ -41,3 +48,17 @@ export const verifyPaymentSchema = z.object({
 
 export type CheckoutDto = { keyId: string; orderId: string; amount: number; currency: string; name: string };
 export type PaymentDto = { id: string; planName: string; amount: number; currency: string; paidAt: string };
+
+export const CYCLES = ['monthly', 'quarterly', 'yearly'] as const;
+export type Cycle = (typeof CYCLES)[number];
+
+/** Money is in paise. `reason` says why a plan cannot be bought. */
+export type QuoteDto = {
+  planId: string;
+  cycle: Cycle;
+  price: number;
+  credit: number;
+  payable: number;
+  days: number;
+  reason: string | null;
+};

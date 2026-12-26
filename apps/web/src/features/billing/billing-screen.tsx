@@ -1,7 +1,10 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { toast } from 'sonner';
+import { CYCLES, type Cycle } from '@work/shared';
+import { SelectField } from '@/components/ui/select';
 import { LoadingState } from '@/components/layout/states';
 import { Alert } from '@/components/ui/alert';
 import { PageContainer, PageHeader, SectionHeader } from '@/components/layout/page';
@@ -44,18 +47,19 @@ export function BillingScreen() {
     queryFn: () => billingApi.get(organization.id),
   });
   const client = useQueryClient();
+  const [chosen, setChosen] = useState<Cycle>('monthly');
 
-  async function pay(planId: string) {
+  async function pay(planId: string, cycle: Cycle) {
     try {
       const Checkout = await loadCheckout();
-      const order = await billingApi.checkout(organization.id, planId);
+      const order = await billingApi.checkout(organization.id, planId, cycle);
       new Checkout({
         key: order.keyId,
         order_id: order.orderId,
         amount: order.amount,
         currency: order.currency,
         name: 'Workhuddle',
-        description: `${order.name} plan, 30 days`,
+        description: `${order.name} plan, ${cycle}`,
         handler: async (r: Record<string, string>) => {
           try {
             await billingApi.verify(organization.id, {
@@ -82,6 +86,10 @@ export function BillingScreen() {
     ['Active projects', data.usage.projects, data.plan.maxProjects],
   ] as const;
   const until = data.paidUntil ?? data.trialEndsAt;
+  // A shorter cycle than the one being paid is never offered.
+  const cycles = CYCLES.slice(data.cycle ? CYCLES.indexOf(data.cycle) : 0);
+  const cycle = cycles.includes(chosen) ? chosen : cycles[0]!;
+  const money = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN')}`;
 
   return (
     <PageContainer>
@@ -114,34 +122,54 @@ export function BillingScreen() {
       </Card>
       <SectionHeader
         title="Plans"
-        description="Plans are bought for 30 days. Prices and limits below apply to your next purchase."
+        description="Upgrades take off the value of your unused days. Moving to a smaller plan is not available while a paid plan is running."
+        action={
+          <SelectField
+            aria-label="Billing cycle"
+            value={cycle}
+            onValueChange={(v) => setChosen(v as Cycle)}
+            options={cycles.map((c) => ({ value: c, label: c[0]!.toUpperCase() + c.slice(1) }))}
+          />
+        }
       />
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {data.plans.map((plan) => (
-          <li key={plan.id}>
-            <Card className="flex h-full flex-col">
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between gap-2">
-                  {plan.name}
-                  {plan.id === data.plan.id && <Badge tone="primary">Current</Badge>}
-                </CardTitle>
-                <CardDescription>{plan.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="flex-1 space-y-1 text-sm">
-                <p className="text-lg font-bold">{price(plan)}</p>
-                <p>{cap(plan.maxMembers)} members</p>
-                <p>{cap(plan.maxProjects)} active projects</p>
-              </CardContent>
-              {data.paymentsEnabled && !plan.trialDays && !!plan.priceMonthly && (
-                <CardFooter>
-                  <Button onClick={() => pay(plan.id)}>
-                    {plan.id === data.plan.id ? 'Pay for 30 more days' : `Buy ${plan.name}`}
-                  </Button>
-                </CardFooter>
-              )}
-            </Card>
-          </li>
-        ))}
+        {data.plans.map((plan) => {
+          const offer = data.quotes.find((q) => q.planId === plan.id && q.cycle === cycle);
+          return (
+            <li key={plan.id}>
+              <Card className="flex h-full flex-col">
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between gap-2">
+                    {plan.name}
+                    {plan.id === data.plan.id && <Badge tone="primary">Current</Badge>}
+                  </CardTitle>
+                  <CardDescription>{plan.description}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex-1 space-y-1 text-sm">
+                  <p className="text-lg font-bold">
+                    {offer ? `${money(offer.price)} ${cycle}` : price(plan)}
+                  </p>
+                  <p>{cap(plan.maxMembers)} members</p>
+                  <p>{cap(plan.maxProjects)} active projects</p>
+                  {offer && !offer.reason && offer.credit > 0 && (
+                    <p className="font-semibold">
+                      Unused days: −{money(offer.credit)}. You pay {money(offer.payable)} for{' '}
+                      {offer.days} days.
+                    </p>
+                  )}
+                  {offer?.reason && <p className="text-muted-foreground">{offer.reason}</p>}
+                </CardContent>
+                {data.paymentsEnabled && offer && !offer.reason && (
+                  <CardFooter>
+                    <Button onClick={() => pay(plan.id, cycle)}>
+                      {plan.id === data.plan.id ? 'Renew' : `Pay ${money(offer.payable)}`}
+                    </Button>
+                  </CardFooter>
+                )}
+              </Card>
+            </li>
+          );
+        })}
       </ul>
       <p className="text-sm">
         Need a custom plan?{' '}

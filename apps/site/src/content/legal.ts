@@ -97,7 +97,7 @@ Do not upload malicious software, attempt to reach other workspaces or accounts,
 Security testing needs permission. See the Security page for how to report a problem responsibly.
 ## Plans, payment and cancellation
 Workhuddle has a free plan and paid plans with member and project limits. Current prices and limits are shown on the pricing page and in the app.
-Paid plans are bought in advance for 30 days through Razorpay. They do not renew or charge you automatically. When the period ends, the workspace returns to the free plan limits and its content is kept.
+Paid plans are bought in advance through Razorpay, monthly, quarterly or yearly. Upgrading credits the value of unused days. Moving to a smaller plan or a shorter cycle is not possible until the paid period ends. They do not renew or charge you automatically. When the period ends, the workspace returns to the free plan limits and its content is kept.
 For questions about taxes, invoices or refunds, contact us before paying.
 ## Availability and changes to the service
 We work to keep Workhuddle available and reliable, but maintenance, faults and events outside our control can interrupt it. We do not promise uninterrupted or error-free operation.

@@ -1,25 +1,41 @@
-import type { CheckoutDto } from '@work/shared';
+import type { CheckoutDto, Cycle } from '@work/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
+import { heldBy } from './billing.service';
+import { CYCLE_DAYS, DAY_MS, daysLeft, isUpgrade, priceOf, quote, rateOf } from './pricing';
 import { keepBest, termsOf, type Terms } from './terms';
 import { keyId, keySecret, paymentsEnabled, razorpay, validSignature } from './razorpay';
 
-const PERIOD_MS = 30 * 86_400_000;
+/** Kept with the payment, to apply exactly what was offered. */
+type Offer = {
+  cycle: Cycle;
+  price: number;
+  days: number;
+  basePlanId: string | null;
+  baseUntil: string | null;
+};
 
 export type VerifyPayment = { orderId: string; paymentId: string; signature: string };
 
-export async function checkout(organizationId: string, planId: string): Promise<CheckoutDto> {
+export async function checkout(
+  organizationId: string,
+  planId: string,
+  cycle: Cycle,
+): Promise<CheckoutDto> {
   if (!paymentsEnabled()) {
     throw new AppError(503, 'PAYMENTS_OFF', 'Online payment is not set up yet. Contact us.');
   }
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
   const allowed = plan?.active && (!plan.organizationId || plan.organizationId === organizationId);
-  if (!plan || !allowed || plan.trialDays || !plan.priceMonthly) {
+  if (!plan || !allowed || plan.trialDays || priceOf(plan, cycle) === null) {
     throw new AppError(409, 'PLAN_NOT_SOLD', 'That plan cannot be bought online');
   }
-  // The amount always comes from the database, in the smallest unit (paise).
-  const amount = plan.priceMonthly * 100;
+  // The amount is always worked out here, never taken from the browser.
+  const held = await heldBy(organizationId);
+  const offer = quote(held, plan, cycle)!;
+  if (offer.reason) throw new AppError(409, 'UPGRADE_ONLY', offer.reason);
+  const amount = offer.payable;
   const order = await razorpay<{ id: string }>('/orders', {
     amount,
     currency: plan.currency,
@@ -35,12 +51,19 @@ export async function checkout(organizationId: string, planId: string): Promise<
       currency: plan.currency,
       // What the customer saw when paying.
       terms: termsOf(plan),
+      quote: {
+        cycle,
+        price: offer.price,
+        days: offer.days,
+        basePlanId: held?.planId ?? null,
+        baseUntil: held?.paidUntil?.toISOString() ?? null,
+      } satisfies Offer,
     },
   });
   return { keyId: keyId(), orderId: order.id, amount, currency: plan.currency, name: plan.name };
 }
 
-/** Gives the workspace its 30 days. Safe to call twice: only the first call changes anything. */
+/** Applies a paid order. Safe to call twice: only the first call changes anything. */
 async function activate(orderId: string, paymentId: string) {
   await prisma.$transaction(async (tx) => {
     const claimed = await tx.payment.updateMany({
@@ -49,17 +72,63 @@ async function activate(orderId: string, paymentId: string) {
     });
     if (claimed.count !== 1) return;
     const payment = await tx.payment.findUniqueOrThrow({ where: { orderId } });
-    const { organizationId, planId } = payment;
+    const { organizationId, amount } = payment;
+    const offer = payment.quote as Offer;
+    const bought = payment.terms as Terms;
     const sub = await tx.orgSubscription.findUnique({ where: { organizationId } });
-    // Renewing early adds to the time left; changing plan starts a new period.
-    const from = sub?.planId === planId && sub.paidUntil ? sub.paidUntil.getTime() : 0;
-    const paidUntil = new Date(Math.max(Date.now(), from) + PERIOD_MS);
-    let terms = payment.terms as Terms;
-    if (from > Date.now() && sub?.terms) terms = keepBest(sub.terms as Terms, terms);
+    const held = sub?.terms
+      ? {
+          planId: sub.planId,
+          terms: sub.terms as Terms,
+          cycle: sub.cycle as Cycle | null,
+          paidUntil: sub.paidUntil,
+          dayRate: sub.dayRate,
+          assigned: !sub.paidUntil,
+        }
+      : null;
+    const now = Date.now();
+    const left = daysLeft(held, now);
+    const value = held ? left * rateOf(held) : 0;
+    const newRate = offer.price / CYCLE_DAYS[offer.cycle];
+
+    let { planId } = payment;
+    let terms = bought;
+    let cycle = offer.cycle;
+    let days: number;
+    let dayRate = newRate;
+    if (held && left > 0 && held.planId === planId) {
+      // Renewal: keep the days left and add the new ones.
+      days = left + amount / newRate;
+      dayRate = (value + amount) / days;
+      terms = keepBest(held.terms, bought);
+    } else if (
+      offer.basePlanId === (held?.planId ?? null) &&
+      offer.baseUntil === (held?.paidUntil?.toISOString() ?? null)
+    ) {
+      days = offer.days;
+    } else if (held && left > 0 && !isUpgrade(held.terms, bought)) {
+      // A bigger plan was bought meanwhile: the money becomes time on that one.
+      planId = held.planId;
+      terms = held.terms;
+      cycle = held.cycle ?? cycle;
+      dayRate = rateOf(held);
+      days = left + amount / dayRate;
+    } else {
+      // The subscription changed since checkout: give what the money and unused days are worth.
+      days = (value + amount) / newRate;
+    }
+    const data = {
+      planId,
+      terms,
+      cycle,
+      dayRate,
+      paidUntil: new Date(now + days * DAY_MS),
+      trialEndsAt: null,
+    };
     await tx.orgSubscription.upsert({
       where: { organizationId },
-      create: { organizationId, planId, paidUntil, terms },
-      update: { planId, paidUntil, trialEndsAt: null, terms },
+      create: { organizationId, ...data },
+      update: data,
     });
   });
 }

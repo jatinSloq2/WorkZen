@@ -84,7 +84,7 @@ export function createOrganizationsRouter(limit: Limiters) {
     requirePermission('billing.manage'),
     validateBody(checkoutSchema),
     async (req, res) =>
-      ok(res, await payments.checkout(orgContext(req).organization.id, req.body.planId)),
+      ok(res, await payments.checkout(orgContext(req).organization.id, req.body.planId, req.body.cycle)),
   );
   org.post(
     '/billing/verify',

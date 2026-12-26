@@ -16,6 +16,8 @@ type Plan = {
   name: string;
   description: string;
   priceMonthly: number | null;
+  priceQuarterly: number | null;
+  priceYearly: number | null;
   currency: string;
   maxMembers: number | null;
   maxProjects: number | null;
@@ -62,6 +64,12 @@ export default async function Page() {
                       ? 'Contact us'
                       : `${plan.currency} ${plan.priceMonthly} a month`}
                 </p>
+                {!!plan.priceQuarterly && !!plan.priceYearly && (
+                  <p className="mt-1 text-sm opacity-80">
+                    or {plan.currency} {plan.priceQuarterly} quarterly, {plan.currency}{' '}
+                    {plan.priceYearly} yearly
+                  </p>
+                )}
                 <p className="mt-3 opacity-80">{plan.description}</p>
                 <ul className="mt-5 space-y-2 font-semibold">
                   <li>✓ {cap(plan.maxMembers)} members</li>
@@ -79,7 +87,7 @@ export default async function Page() {
           </p>
         )}
         <p className="mt-6 opacity-80">
-          Need other limits? We can set up a custom plan for your workspace. Paid plans are bought inside the app through Razorpay, for 30 days at a time.
+          Need other limits? We can set up a custom plan for your workspace. Paid plans are bought inside the app through Razorpay, monthly, quarterly or yearly.
         </p>
       </Section>
       <Section eyebrow="INCLUDED TODAY" title="What is in the app.">

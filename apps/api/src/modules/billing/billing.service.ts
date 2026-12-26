@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
-import type { BillingDto, PlanDto, PlanInput } from '@work/shared';
+import { CYCLES, type BillingDto, type Cycle, type PlanDto, type PlanInput } from '@work/shared';
 import { AppError, isUniqueViolation } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
+import { quote, type Held } from './pricing';
 import { paymentsEnabled } from './razorpay';
 import { termsOf, type Terms } from './terms';
 
@@ -13,6 +14,8 @@ const UNLIMITED: PlanDto = {
   name: 'Unlimited',
   description: '',
   priceMonthly: null,
+  priceQuarterly: null,
+  priceYearly: null,
   currency: 'INR',
   maxMembers: null,
   maxProjects: null,
@@ -85,6 +88,21 @@ export async function assertWithinLimit(
   }
 }
 
+/** The paid or assigned plan a new purchase has to build on. */
+export async function heldBy(organizationId: string): Promise<Held | null> {
+  const sub = await prisma.orgSubscription.findUnique({ where: { organizationId } });
+  if (!sub?.terms) return null;
+  const terms = sub.terms as Terms;
+  return {
+    planId: sub.planId,
+    terms,
+    cycle: sub.cycle as Cycle | null,
+    paidUntil: sub.paidUntil,
+    dayRate: sub.dayRate,
+    assigned: !sub.paidUntil,
+  };
+}
+
 /** Active plans anyone may see, plus this workspace's own custom plans. */
 export const listPlans = (organizationId?: string): Promise<PlanDto[]> =>
   prisma.plan.findMany({
@@ -107,7 +125,14 @@ export async function overview(organizationId: string): Promise<BillingDto> {
       take: 12,
     }),
   ]);
+  const held = await heldBy(organizationId);
+  const quotes = plans
+    .filter((p) => !p.trialDays)
+    .flatMap((p) => CYCLES.map((cycle) => quote(held, p, cycle)))
+    .filter((q) => q !== null);
   return {
+    cycle: held?.paidUntil && held.paidUntil > new Date() ? held.cycle : null,
+    quotes,
     plan,
     trialEndsAt: endsAt?.toISOString() ?? null,
     expired,
@@ -161,7 +186,7 @@ export async function assignPlan(organizationId: string, planId: string) {
     await prisma.orgSubscription.update({ where: { organizationId }, data: { terms } });
   } else {
     const trialEndsAt = plan.trialDays ? new Date(Date.now() + plan.trialDays * DAY_MS) : null;
-    const data = { planId, trialEndsAt, paidUntil: null, terms };
+    const data = { planId, trialEndsAt, paidUntil: null, terms, cycle: null, dayRate: null };
     await prisma.orgSubscription.upsert({
       where: { organizationId },
       create: { organizationId, ...data },
