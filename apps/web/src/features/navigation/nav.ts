@@ -107,6 +107,13 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/settings/notifications',
         enabled: true,
       },
+      {
+        id: 'calendar-feeds',
+        label: 'Calendar feeds',
+        icon: CalendarDays,
+        path: '/calendar-feeds',
+        enabled: true,
+      },
       { id: 'settings', label: 'Settings', icon: Settings, path: '/settings', enabled: true },
       {
         id: 'integrations',

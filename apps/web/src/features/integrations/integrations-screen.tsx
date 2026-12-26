@@ -14,6 +14,7 @@ import { ConfirmationDialog } from '@/components/ui/dialog';
 import { ApiKeysCard } from '@/features/api-keys/api-keys-card';
 import { useOrg } from '@/features/organizations/org-context';
 import { WebhooksCard } from '@/features/webhooks/webhooks-card';
+import { CalendarFeedsCard } from '@/features/calendar-feeds/calendar-feeds-card';
 import { formatDateTime } from '@/lib/format';
 import { integrationsApi, integrationsKey, type ConnectionDto, type IntegrationKind } from './api';
 
@@ -99,6 +100,7 @@ export function IntegrationsScreen() {
 
       <ApiKeysCard />
       <WebhooksCard />
+      <CalendarFeedsCard />
 
       {overview.isError && <Alert variant="error">{messageOf(overview.error)}</Alert>}
       {overview.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}

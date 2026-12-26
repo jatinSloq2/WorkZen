@@ -1,5 +1,10 @@
 # Changelog
 
+## Integrations phase I3: calendar feeds
+
+- Secret iCal links for due dates, time off and holidays, with their screen.
+- Migration `20273201000000_calendar_feeds`. No new variables or packages.
+
 ## Integrations phase I2: outgoing webhooks
 
 - Signed webhooks with retries, a delivery log and internal-address protection, plus their screens.

@@ -59,6 +59,8 @@ import * as c from './organizations.controller';
 import { createApiKeysRouter } from '../api-keys/api-keys.routes';
 // Phase I2
 import { createWebhooksRouter } from '../webhooks/webhooks.routes';
+// Phase I3
+import { createCalendarFeedsRouter } from '../calendar/calendar.routes';
 import { createIntegrationsRouter } from '../integrations/integrations.routes';
 // Phase 11A
 import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
@@ -215,6 +217,9 @@ export function createOrganizationsRouter(limit: Limiters) {
 
   // Phase I2: outgoing webhooks.
   org.use('/webhooks', createWebhooksRouter());
+
+  // Phase I3: calendar feeds.
+  org.use('/calendar-feeds', createCalendarFeedsRouter());
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

@@ -108,6 +108,10 @@ enum OrganizationRole {
 }
 
 model Organization {
+  // Phase I3
+  calendarSettings CalendarSettings?
+  calendarFeeds    CalendarFeed[]
+
   // Phase I2
   webhookSettings      WebhookSettings?
   webhookSubscriptions WebhookSubscription[]
@@ -172,6 +176,9 @@ model Organization {
 
 // An organization has exactly one owner. Ownership moves only through a transfer.
 model OrganizationMember {
+  // Phase I3
+  calendarFeeds CalendarFeed[]
+
   // Phase I2
   webhooksCreated WebhookSubscription[] @relation("WebhookCreator")
 
@@ -2392,4 +2399,40 @@ model WebhookDelivery {
   @@index([organizationId, subscriptionId, createdAt], map: "webhook_deliveries_org_subscription_created_idx")
   @@index([createdAt])
   @@map("webhook_deliveries")
+}
+
+// Phase I3: calendar feeds.
+
+enum CalendarFeedKind {
+  my_due
+  my_time_off
+  team_time_off
+  holidays
+}
+
+model CalendarSettings {
+  organizationId String   @id @map("organization_id") @db.Char(36)
+  enabled        Boolean  @default(false)
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("calendar_settings")
+}
+
+model CalendarFeed {
+  id             String           @id @default(uuid()) @db.Char(36)
+  organizationId String           @map("organization_id") @db.Char(36)
+  memberId       String           @map("member_id") @db.Char(36)
+  kind           CalendarFeedKind
+  tokenHash      String           @unique @map("token_hash") @db.Char(64)
+  lastUsedAt     DateTime?        @map("last_used_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade, map: "calendar_feeds_member_fkey")
+
+  @@unique([memberId, kind])
+  @@index([organizationId, memberId])
+  @@map("calendar_feeds")
 }

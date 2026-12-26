@@ -9,11 +9,11 @@ Last updated 26 December 2026.
 | I0 | Integration foundation | Code complete, waiting for your testing |
 | I1 | Public API and API keys | Code complete, waiting for your testing |
 | I2 | Outgoing webhooks | Code complete, waiting for your testing |
-| I3 | Calendar feed (iCal) | Not started |
+| I3 | Calendar feed (iCal) | Code complete, waiting for your testing |
 | C1 to C4 | Team chat | Not started |
 | I4 to I7 | GitHub, Slack, Google sign-in, email-in | Not started |
 
-The full test suite is **not** confirmed green. Do that before tagging main or starting I3.
+The full test suite is **not** confirmed green. Do that before tagging main or starting C1.
 
 ## Done in I0
 
@@ -93,15 +93,30 @@ Not checked: type check, lint, tests and the screens in a browser.
 To check in the browser: turn webhooks on, add an https receiver, send a test event, open
 Deliveries, then change an issue's status.
 
-## Next: I3, calendar feed (section 6 of the plan)
+## Done in I3
 
-1. Table of feeds with a hashed token, per member.
-2. An iCal file of due dates, time off, team time off and holidays, limited to what the member
-   can see. Other people's leave shows as "Away".
-3. A screen to create, copy, regenerate and revoke links.
+- Tables `calendar_settings` and `calendar_feeds` (migration `20273201000000_calendar_feeds`).
+- Feeds: my due dates, my time off, team time off (people who approve leave), company holidays.
+- Secret links, stored hashed, replaceable and revocable. Off until an owner or admin turns it on.
+- Screen at `/w/<workspace>/calendar-feeds` and a card on Integrations.
 
-Then C1 (direct and group chat), C2, I4 (GitHub), I5 (Slack), C3, I6 (Google sign-in),
-I7 (email-in) and C4, in the plan's order.
+Not checked: type check, lint, tests, the screens, and a real Google or Outlook subscription.
+A link works in Google or Outlook only when the site is on a public https address.
+
+## Calendar options considered
+
+| Option | What it gives | Cost |
+| --- | --- | --- |
+| Subscription feed (built) | Read only, works with Google, Outlook and Apple | Refresh speed is set by the calendar app |
+| Download a .ics file | A one-time copy that never updates | Small |
+| Push to Google or Outlook by their APIs | Fast updates | Sign-in per person, stored tokens, provider review |
+| Two-way sync | Changes in the calendar come back | Largest, needs conflict rules |
+| Calendar view inside Workhuddle | A month view in the app | Planned as Phase 21 |
+
+## Next: C1, direct messages and group chats (section 11 of the plan)
+
+Chat tables, realtime over the existing Socket.IO rooms, cursor paging, edit within 15 minutes,
+delete, unread counts, mute, and polling when the socket drops.
 
 ## Decisions still open
 

@@ -160,6 +160,10 @@ export const ACTIVITY_ACTIONS = {
   'webhook.paused': 'Stopped a webhook',
   'webhook.resumed': 'Resumed a webhook',
   'webhook.deleted': 'Deleted a webhook',
+  // Phase I3: calendar feeds
+  'calendar.settings_changed': 'Changed the calendar feed setting',
+  'calendar.feed_created': 'Created a calendar feed link',
+  'calendar.feed_revoked': 'Revoked a calendar feed link',
   'organization.created': 'Created the workspace',
   'organization.updated': 'Changed workspace settings',
   'member.invited': 'Invited a member',

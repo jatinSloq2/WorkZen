@@ -10,6 +10,7 @@ import { env } from './config/env';
 import { logger } from './lib/logger';
 import { scrubKeys } from './lib/scrub';
 import { createPublicApiRouter } from './modules/public-api/public-api.routes';
+import { createCalendarFeedRouter } from './modules/calendar/calendar.routes';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFound } from './middleware/error-handler';
 import { createLimiters, type RateLimitSettings } from './middleware/rate-limit';
@@ -41,6 +42,8 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
           ...req,
           url: scrubKeys(req.url),
           query: scrubKeys(req.query),
+          // Phase I3: a calendar link is a secret and sits in the path.
+          params: scrubKeys((req as { params?: unknown }).params),
         }),
       },
       genReqId: (req, res) => {
@@ -59,6 +62,8 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
 
   // Phase I1: the public API authenticates with a key, not a cookie, so it has no CSRF check.
   app.use('/api/public/v1', createPublicApiRouter(rateLimit));
+  // Phase I3: calendar apps read a secret link. No cookie, so no CSRF check.
+  app.use('/api/calendar', createCalendarFeedRouter(rateLimit));
 
   const api = express.Router();
   api.use(csrfProtection);

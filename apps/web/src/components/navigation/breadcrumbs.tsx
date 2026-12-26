@@ -12,6 +12,7 @@ const SEGMENTS: Record<string, string> = {
   settings: 'Settings',
   activity: 'Activity log',
   integrations: 'Integrations',
+  'calendar-feeds': 'Calendar feeds',
   'api-keys': 'API keys',
 };
 

@@ -43,7 +43,8 @@ export type ActivityInput = {
     | 'recurring_rule'
     | 'integration'
     | 'api_key'
-    | 'webhook';
+    | 'webhook'
+    | 'calendar_feed';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };
