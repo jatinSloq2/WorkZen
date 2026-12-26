@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/dialog';
+import { ApiKeysCard } from '@/features/api-keys/api-keys-card';
 import { useOrg } from '@/features/organizations/org-context';
 import { formatDateTime } from '@/lib/format';
 import { integrationsApi, integrationsKey, type ConnectionDto, type IntegrationKind } from './api';
@@ -94,6 +95,8 @@ export function IntegrationsScreen() {
   return (
     <PageContainer>
       <PageHeader title="Integrations" />
+
+      <ApiKeysCard />
 
       {overview.isError && <Alert variant="error">{messageOf(overview.error)}</Alert>}
       {overview.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}

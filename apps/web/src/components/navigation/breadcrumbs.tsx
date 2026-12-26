@@ -11,6 +11,14 @@ const SEGMENTS: Record<string, string> = {
   people: 'People',
   settings: 'Settings',
   activity: 'Activity log',
+  integrations: 'Integrations',
+  'api-keys': 'API keys',
+};
+
+/** Names for pages one level down. Anything else reads "Details". */
+const NESTED: Record<string, string> = {
+  'api-keys/help': 'Help',
+  'api-keys/reference': 'Reference',
 };
 
 type Crumb = { label: string; href?: string };
@@ -26,7 +34,7 @@ export function Breadcrumbs({ workspace }: { workspace?: { name: string; slug: s
     const nested = rest.length > 1;
     crumbs.push({ label: workspace.name, href: label ? base : undefined });
     if (label) crumbs.push({ label, href: nested ? `${base}/${rest[0]}` : undefined });
-    if (label && nested) crumbs.push({ label: 'Details' });
+    if (label && nested) crumbs.push({ label: NESTED[rest.join('/')] ?? 'Details' });
     else if (rest.length === 0) crumbs.push({ label: 'Overview' });
   } else if (pathname === '/profile') crumbs.push({ label: 'Profile' });
   else if (pathname === '/new-workspace') crumbs.push({ label: 'New workspace' });

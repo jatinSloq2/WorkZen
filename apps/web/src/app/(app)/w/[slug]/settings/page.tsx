@@ -21,6 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ConfirmationDialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
+import { ApiKeysLinkCard } from '@/features/api-keys/settings-link-card';
 import { applyApiError } from '@/features/auth/form-errors';
 import { membersApi } from '@/features/members/api';
 import { RoleBadge } from '@/features/members/role-badge';
@@ -190,6 +191,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description="Workspace details and roles." />
       <GeneralCard />
       <RolesCard />
+      <ApiKeysLinkCard />
       <LeaveCard />
     </PageContainer>
   );
