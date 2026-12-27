@@ -1,8 +1,14 @@
 'use client';
 
-import type { ChatMessageDto, ChatQuoteDto, RichDoc } from '@work/shared';
-import { Pencil, Reply, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  ATTACHMENT_TYPES,
+  type ChatMessageDto,
+  type ChatQuoteDto,
+  type RichDoc,
+} from '@work/shared';
+import { Paperclip, Pencil, Reply, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { CommentComposer } from '@/features/collaboration/comment-composer';
 import { docToText, trimDoc } from './model';
@@ -24,6 +30,8 @@ export function MessageBox({
   onCancelEdit,
   onSend,
   onSaveEdit,
+  people,
+  onSendFile,
 }: {
   draftKey: string;
   placeholder: string;
@@ -33,7 +41,28 @@ export function MessageBox({
   onCancelEdit: () => void;
   onSend: (doc: RichDoc) => void;
   onSaveEdit: (message: ChatMessageDto, doc: RichDoc) => Promise<void>;
+  /** Who can be named with @. Empty in a direct chat. */
+  people: { memberId: string; name: string }[];
+  onSendFile: (file: File) => Promise<void>;
 }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const mentionSource = async (query: string) =>
+    people
+      .filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
+      .slice(0, 8)
+      .map((p) => ({ memberId: p.memberId, label: p.name }));
+
+  async function attach(file: File) {
+    setUploading(true);
+    try {
+      await onSendFile(file);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send the file');
+    } finally {
+      setUploading(false);
+    }
+  }
   // A phone would raise its keyboard as soon as a conversation opens.
   const [desktop, setDesktop] = useState(false);
   useEffect(() => setDesktop(!window.matchMedia('(hover: none)').matches), []);
@@ -64,6 +93,34 @@ export function MessageBox({
           </Button>
         </div>
       )}
+      <div className="flex items-start gap-1">
+        {!editing && (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              accept={Object.keys(ATTACHMENT_TYPES).join(',')}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void attach(file);
+              }}
+            />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Send a file"
+              loading={uploading}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Paperclip className="size-4" aria-hidden />
+            </Button>
+          </>
+        )}
+        <div className="min-w-0 flex-1">
       {editing ? (
         <CommentComposer
           key={editing.id}
@@ -72,6 +129,7 @@ export function MessageBox({
           submitLabel="Save"
           autoFocus
           imageUrl={noImage}
+          mentionSource={mentionSource}
           onCancel={onCancelEdit}
           onSubmit={async (doc) => {
             const next = trimDoc(doc);
@@ -89,6 +147,7 @@ export function MessageBox({
           submitLabel="Send"
           autoFocus={desktop}
           imageUrl={noImage}
+          mentionSource={mentionSource}
           onCancel={replyTo ? onCancelReply : undefined}
           onDraft={(doc) => saveDraft(draftKey, { doc })}
           onSubmit={async (doc) => {
@@ -97,6 +156,8 @@ export function MessageBox({
           }}
         />
       )}
+        </div>
+      </div>
     </div>
   );
 }

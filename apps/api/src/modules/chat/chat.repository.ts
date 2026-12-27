@@ -313,6 +313,10 @@ const authorName = { select: { user: { select: { name: true } } } } as const;
 /** `parent` is the quoted message. Its foreign key keeps it in the same conversation. */
 const messageInclude = {
   author: authorName,
+  reactions: {
+    select: { emoji: true, memberId: true, member: { select: { user: { select: { name: true } } } } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  },
   parent: {
     select: {
       id: true,
@@ -385,6 +389,10 @@ export const createMessage = (input: {
   parentId: string | null;
   body: Prisma.InputJsonValue;
   bodyText: string;
+  fileName?: string;
+  fileType?: string;
+  fileSize?: number;
+  storageKey?: string;
 }) =>
   prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -559,4 +567,13 @@ async function readers(
     takesPart: takingPart.has(m.id),
     muted: silent.has(m.id),
   }));
+}
+
+export async function setReaction(
+  key: { organizationId: string; conversationId: string; messageId: string; memberId: string },
+  emoji: string,
+  on: boolean,
+) {
+  if (on) await prisma.chatReaction.createMany({ data: [{ ...key, emoji }], skipDuplicates: true });
+  else await prisma.chatReaction.deleteMany({ where: { ...key, emoji } });
 }

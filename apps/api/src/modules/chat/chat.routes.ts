@@ -1,5 +1,8 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import {
+  ATTACHMENT_MAX_BYTES,
+  chatFileQuerySchema,
+  chatReactionSchema,
   channelMemberSchema,
   chatMessageSchema,
   chatMessagesQuerySchema,
@@ -51,6 +54,22 @@ export function createChatRouter(limit: Limiters) {
     c.edit,
   );
   r.delete(`${one}/messages/:messageId`, post, c.remove);
+  r.post(
+    `${one}/files`,
+    post,
+    limit.chatPost,
+    validateQuery(chatFileQuerySchema),
+    express.raw({ type: () => true, limit: ATTACHMENT_MAX_BYTES }),
+    c.postFile,
+  );
+  r.get(`${one}/messages/:messageId/file`, c.file);
+  r.put(
+    `${one}/messages/:messageId/reactions`,
+    post,
+    limit.chatPost,
+    validateBody(chatReactionSchema),
+    c.react,
+  );
   r.post(`${one}/read`, validateBody(markChatReadSchema), c.markRead);
   r.put(`${one}/mute`, validateBody(muteChatSchema), c.mute);
   return r;

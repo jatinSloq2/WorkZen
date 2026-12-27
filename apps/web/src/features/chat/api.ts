@@ -1,16 +1,54 @@
 import type {
+  ApiResponse,
   ChatChannelDto,
   ChatChannelMemberDto,
   ChatConversationDto,
   ChatMessageDto,
   ChatMessagePageDto,
   CreateChannelInput,
+  ReactionEmoji,
   RichDoc,
 } from '@work/shared';
-import { api, queryString } from '@/lib/api-client';
+import { uploadName } from '@/features/collaboration/api';
+import { api, ApiError, queryString } from '@/lib/api-client';
 
 const base = (orgId: string) => `/organizations/${orgId}/chat`;
 const one = (orgId: string, id: string) => `${base(orgId)}/conversations/${id}`;
+
+/** Where a message's file is loaded from. The API checks access and redirects to the file. */
+export const chatFileUrl = (orgId: string, id: string, messageId: string) =>
+  `/api/v1${one(orgId, id)}/messages/${messageId}/file`;
+
+/** The same envelope handling as `api`, for a request whose body is a file. */
+async function upload(orgId: string, id: string, file: File, replyToId?: string) {
+  let res: Response;
+  try {
+    res = await fetch(
+      `/api/v1${one(orgId, id)}/files${queryString({ filename: uploadName(file), replyToId })}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+        credentials: 'same-origin',
+      },
+    );
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Can’t reach the server. Check your connection.');
+  }
+  const json = (await res.json().catch(() => null)) as ApiResponse<{
+    message: ChatMessageDto;
+  }> | null;
+  if (!res.ok || !json || !json.success) {
+    const failure = json && !json.success ? json : undefined;
+    throw new ApiError(
+      res.status,
+      failure?.code,
+      failure?.message ?? 'Could not send the file.',
+      failure?.errors,
+    );
+  }
+  return json.data.message;
+}
 
 export const chatKey = (orgId: string) => ['chat', orgId] as const;
 
@@ -18,6 +56,12 @@ type One = { conversation: ChatConversationDto };
 const conversation = (r: One) => r.conversation;
 
 export const chatApi = {
+  upload,
+  react: (orgId: string, id: string, messageId: string, emoji: ReactionEmoji, on: boolean) =>
+    api<{ message: ChatMessageDto }>(`${one(orgId, id)}/messages/${messageId}/reactions`, {
+      method: 'PUT',
+      body: { emoji, on },
+    }),
   list: (orgId: string) =>
     api<{ conversations: ChatConversationDto[] }>(`${base(orgId)}/conversations`).then(
       (r) => r.conversations,

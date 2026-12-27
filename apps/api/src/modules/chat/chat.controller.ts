@@ -1,5 +1,10 @@
 import type { Request, Response } from 'express';
-import type { ChatMessageInput, ChatMessagesQuery, CreateChannelInput } from '@work/shared';
+import type {
+  ChatFileQuery,
+  ChatMessageInput,
+  ChatMessagesQuery,
+  CreateChannelInput,
+} from '@work/shared';
 import { ok } from '../../lib/http';
 import { orgContext } from '../../middleware/organization';
 import { parsedQuery } from '../../middleware/validate';
@@ -32,6 +37,24 @@ export async function messages(req: Request, res: Response) {
 export async function post(req: Request, res: Response) {
   const input = req.body as ChatMessageInput;
   ok(res, { message: await service.post(orgContext(req), id(req), input) }, 201);
+}
+export async function postFile(req: Request, res: Response) {
+  const message = await service.postFile(orgContext(req), id(req), parsedQuery<ChatFileQuery>(req), {
+    contentType: req.get('content-type'),
+    body: req.body,
+  });
+  ok(res, { message }, 201);
+}
+export async function file(req: Request, res: Response) {
+  const { url } = await service.fileLink(orgContext(req), id(req), messageId(req));
+  // Shorter than the link's own life, so a cached redirect never points at an expired link.
+  res.setHeader('Cache-Control', 'private, max-age=60');
+  res.redirect(302, url);
+}
+export async function react(req: Request, res: Response) {
+  ok(res, {
+    message: await service.react(orgContext(req), id(req), messageId(req), req.body),
+  });
 }
 export async function edit(req: Request, res: Response) {
   ok(res, {

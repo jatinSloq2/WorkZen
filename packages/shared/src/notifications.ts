@@ -26,6 +26,7 @@ export const NOTIFICATION_KINDS = [
   // Phase 12B-2b
   'import',
   'recurring',
+  'chat',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -43,6 +44,7 @@ export const NOTIFICATION_KIND_LABELS: Record<NotificationKind, string> = {
   data_export: 'Data export',
   import: 'CSV import',
   recurring: 'Recurring tasks',
+  chat: 'Chat',
 };
 
 export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
@@ -59,6 +61,7 @@ export const NOTIFICATION_KIND_HINTS: Record<NotificationKind, string> = {
   data_export: 'A workspace data export you asked for could not be built.',
   import: 'A CSV import you started has finished, failed or was canceled.',
   recurring: 'A recurring task you set up was paused.',
+  chat: 'A direct message to you, a mention in a chat, or a reply to your message.',
 };
 
 export const NOTIFICATION_CHANNELS = ['inApp', 'email'] as const;
@@ -88,6 +91,7 @@ export const DEFAULT_CHANNELS: Record<NotificationKind, ChannelPrefs> = {
   data_export: { inApp: true, email: true },
   import: { inApp: true, email: false },
   recurring: { inApp: true, email: false },
+  chat: { inApp: true, email: false },
 };
 
 export const DIGEST_CHOICES = ['off', 'daily', 'weekly'] as const;
@@ -325,6 +329,8 @@ export const reminderDue = (timezone: string, now: Date) =>
 // ---------- Text ----------
 
 export type NotificationData = {
+  /** chat: where to open. */
+  conversationId?: string;
   /** review: requested | approved | changes_requested. blocker: raised | resolved. */
   event?: string;
   from?: string | null;
@@ -355,6 +361,10 @@ export function summarizeNotification(
 ): string {
   const d = data ?? {};
   switch (kind) {
+    case 'chat':
+      if (d.event === 'mention') return `${who(actorName)} mentioned you in a chat`;
+      if (d.event === 'reply') return `${who(actorName)} replied to your message`;
+      return `${who(actorName)} sent you a message`;
     case 'mention':
       return `${who(actorName)} mentioned you in a comment`;
     case 'assignment':

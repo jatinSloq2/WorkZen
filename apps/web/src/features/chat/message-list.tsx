@@ -5,13 +5,16 @@ import type {
   ChatMessageDto,
   ChatQuoteDto,
   ChatReceiptsDto,
+  ReactionEmoji,
 } from '@work/shared';
 import { ArrowDown } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/layout/states';
 import { Button } from '@/components/ui/button';
+import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
+import { chatFileUrl } from './api';
 import { useMounted } from './hooks';
 import { MessageBubble, type Bubble } from './message-bubble';
 import { dayKey, dayLabel, startsGroup, unreadStart } from './model';
@@ -44,6 +47,7 @@ export type MessageListProps = {
   /** Loads older pages until `found` is true. Answers whether it is. */
   loadUntil: (found: (items: ChatMessageDto[]) => boolean, pages: number) => Promise<boolean>;
   onReply: (message: ChatMessageDto) => void;
+  onReact: (message: ChatMessageDto, emoji: ReactionEmoji, on: boolean) => void;
   onEdit: (message: ChatMessageDto) => void;
   onDelete: (message: ChatMessageDto) => void;
   onRetry: (id: string) => void;
@@ -65,6 +69,7 @@ export function MessageList({
   loadOlder,
   loadUntil,
   onReply,
+  onReact,
   onEdit,
   onDelete,
   onRetry,
@@ -255,6 +260,11 @@ export function MessageList({
           onEdit={c.canPost ? () => onEdit(m) : undefined}
           onDelete={c.canPost ? () => onDelete(m) : undefined}
           onJump={(q) => void jump(q)}
+          onReact={
+            c.canPost && !m.deleted ? (emoji, on) => onReact(m, emoji, on) : undefined
+          }
+          fileUrl={m.file ? chatFileUrl(organization.id, c.id, m.id) : undefined}
+          cardHref={(key) => workspacePath(organization.slug, `/issues/${key}`)}
         />
       </Fragment>
     );

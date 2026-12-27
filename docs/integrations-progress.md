@@ -185,3 +185,12 @@ To check in the browser (two accounts, one desktop and one phone):
 
 See section 13 of the plan. Members' own read-only keys are built and off by default, so each
 workspace decides.
+
+## Chat C3: mentions, notifications, reactions, files, issue cards
+
+Code written, not type checked or tested. Migration `20273601000000_chat_mentions_files_reactions`.
+
+Known limits: a mention added by editing does not notify; chat notifications are not marked read
+by opening the chat; files stay in storage after a message or workspace is deleted.
+
+Next: I4 (GitHub), which needs a registered GitHub App. Then I5, I6, I7 and C4.

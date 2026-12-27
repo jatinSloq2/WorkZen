@@ -4,6 +4,11 @@ import {
   RichTextError,
   can,
   sanitizeChatBody,
+  sanitizeRichText,
+  type ChatFileQuery,
+  type ChatReactionInput,
+  type ReactionEmoji,
+  type ReactionSummaryDto,
   type ChatChannelDto,
   type ChatChannelMemberDto,
   type ChatConversationDto,
@@ -14,12 +19,17 @@ import {
   type CreateChannelInput,
   type RichDoc,
 } from '@work/shared';
+import { randomUUID } from 'node:crypto';
 import { publishChatPush } from '../../jobs/queues';
 import { AppError, fieldError, isUniqueViolation } from '../../lib/errors';
 import { logger } from '../../lib/logger';
+import { getStorage } from '../../lib/storage';
 import type { OrgContext } from '../../middleware/organization';
 import { findMember } from '../members/members.repository';
 import { accessOf, type Access } from './chat.access';
+import { withCards } from './chat.cards';
+import { checkFile, isImage } from './chat.files';
+import { notifyMessage } from './chat.notify';
 import { presenceOf, receiptsFor } from './chat.receipts';
 import * as repo from './chat.repository';
 import { isTopRole } from './chat.repository';
@@ -134,6 +144,23 @@ function toQuote(viewerId: string, q: repo.MessageRow['parent']) {
   };
 }
 
+function toReactions(viewerId: string, rows: repo.MessageRow['reactions']): ReactionSummaryDto[] {
+  const byEmoji = new Map<string, ReactionSummaryDto>();
+  for (const r of rows) {
+    const found = byEmoji.get(r.emoji) ?? {
+      emoji: r.emoji as ReactionEmoji,
+      count: 0,
+      mine: false,
+      people: [],
+    };
+    found.count += 1;
+    found.mine = found.mine || r.memberId === viewerId;
+    if (found.people.length < 10) found.people.push(r.member.user.name);
+    byEmoji.set(r.emoji, found);
+  }
+  return [...byEmoji.values()];
+}
+
 export function toMessage(
   viewerId: string,
   row: repo.MessageRow,
@@ -157,6 +184,17 @@ export function toMessage(
     editableUntil:
       writable && mine && !deleted && until > Date.now() ? new Date(until).toISOString() : null,
     replyTo: deleted ? null : toQuote(viewerId, row.parent),
+    // A deleted message shows nothing it carried.
+    reactions: deleted ? [] : toReactions(viewerId, row.reactions),
+    file:
+      !deleted && row.storageKey && row.fileName && row.fileType
+        ? {
+            name: row.fileName,
+            type: row.fileType,
+            size: row.fileSize ?? 0,
+            isImage: isImage(row.fileType),
+          }
+        : null,
   };
 }
 
@@ -177,15 +215,40 @@ function push(
   );
 }
 
-function parseBody(input: unknown) {
+function parseBody(input: unknown, mentionable?: ReadonlySet<string>) {
   try {
-    return sanitizeChatBody(input);
+    return sanitizeChatBody(input, mentionable);
   } catch (err) {
     if (err instanceof RichTextError) {
       throw fieldError(422, 'VALIDATION_FAILED', 'body', err.message);
     }
     throw err;
   }
+}
+
+/** Of the people named, those who can read this conversation. */
+async function mentioned(ctx: OrgContext, conversationId: string, input: unknown) {
+  let named: string[] = [];
+  try {
+    named = sanitizeRichText(input).mentionIds;
+  } catch {
+    // parseBody reports what is wrong with the text.
+  }
+  if (named.length === 0) return new Set<string>();
+  const readers = await repo.audience(ctx.organization.id, conversationId);
+  const can = new Set(readers.map((r) => r.memberId));
+  return new Set(named.filter((id) => can.has(id)));
+}
+
+/** One message as the person asking sees it, with the issue cards they may see. */
+async function shown(ctx: OrgContext, row: repo.MessageRow) {
+  const [message] = await withCards(
+    ctx.organization.id,
+    viewerOf(ctx),
+    [toMessage(ctx.membership.id, row, null, true)],
+    new Map([[row.id, row.bodyText]]),
+  );
+  return message!;
 }
 
 /** Loading the app or a chat means the messages have reached this person. */
@@ -302,9 +365,21 @@ export async function messages(
       if (other) live.presence = presenceOf(other.user);
     }
   }
+  let shownItems = items.map((m) => toMessage(ctx.membership.id, m, present, writable));
+  if (access.cap === null) {
+    shownItems = await withCards(
+      ctx.organization.id,
+      viewerOf(ctx),
+      shownItems,
+      new Map(items.map((m) => [m.id, m.bodyText])),
+    );
+  } else {
+    // Reactions and cards show how things are now, which someone who left does not see.
+    shownItems = shownItems.map((m) => ({ ...m, reactions: [] }));
+  }
   return {
     ...live,
-    items: items.map((m) => toMessage(ctx.membership.id, m, present, writable)),
+    items: shownItems,
     nextBefore: rows.length > CHAT_LIMITS.pageSize ? items[0]!.seq : null,
   };
 }
@@ -339,7 +414,7 @@ export async function post(ctx: OrgContext, id: string, input: ChatMessageInput)
     const found = clientId && (await repo.findMessage(ctx.organization.id, row.id, clientId));
     if (!found) return null;
     if (found.authorId !== ctx.membership.id) throw idTaken();
-    return toMessage(ctx.membership.id, found, null, true);
+    return shown(ctx, found);
   };
   const before = await sent();
   if (before) return before;
@@ -349,7 +424,13 @@ export async function post(ctx: OrgContext, id: string, input: ChatMessageInput)
     const quoted = await repo.findMessage(ctx.organization.id, row.id, replyToId);
     if (!quoted || quoted.deletedAt) throw messageNotFound();
   }
-  const { doc, text } = parseBody(input.body);
+  const mentions = await mentioned(ctx, row.id, input.body);
+  const { doc, text } = parseBody(input.body, mentions);
+  let quotedAuthorId: string | null = null;
+  if (replyToId) {
+    quotedAuthorId =
+      (await repo.findMessage(ctx.organization.id, row.id, replyToId))?.authorId ?? null;
+  }
   try {
     const message = await repo.createMessage({
       id: clientId,
@@ -361,7 +442,15 @@ export async function post(ctx: OrgContext, id: string, input: ChatMessageInput)
       bodyText: text,
     });
     push(ctx.organization.id, row.id, { messageId: message.id, created: true });
-    return toMessage(ctx.membership.id, message, null, true);
+    await notifyMessage({
+      organizationId: ctx.organization.id,
+      conversation: row,
+      messageId: message.id,
+      authorId: ctx.membership.id,
+      quotedAuthorId,
+      mentionIds: [...mentions],
+    });
+    return shown(ctx, message);
   } catch (err) {
     if (!clientId || !isUniqueViolation(err)) throw err;
     // Two tries at the same moment, or an id that belongs to a message somewhere else.
@@ -391,7 +480,8 @@ async function loadOwnMessage(ctx: OrgContext, id: string, messageId: string) {
 
 export async function edit(ctx: OrgContext, id: string, messageId: string, input: unknown) {
   const { row, message } = await loadOwnMessage(ctx, id, messageId);
-  const { doc, text } = parseBody(input);
+  if (message.storageKey) throw forbidden('A file cannot be edited');
+  const { doc, text } = parseBody(input, await mentioned(ctx, row.id, input));
   const changed = await repo.updateMessage(message.id, {
     body: doc as unknown as Prisma.InputJsonValue,
     bodyText: text,
@@ -400,7 +490,100 @@ export async function edit(ctx: OrgContext, id: string, messageId: string, input
   if (changed.count !== 1) throw messageNotFound();
   push(ctx.organization.id, row.id, { seq: message.seq, messageId: message.id });
   const next = await repo.findMessage(ctx.organization.id, row.id, message.id);
-  return toMessage(ctx.membership.id, next!, null, true);
+  return shown(ctx, next!);
+}
+
+/** A file is a message of its own, checked like an issue attachment. */
+export async function postFile(
+  ctx: OrgContext,
+  id: string,
+  query: ChatFileQuery,
+  upload: { contentType: string | undefined; body: unknown },
+) {
+  const { row } = await loadForWrite(ctx, id);
+  const { type, filename, body } = checkFile({ filename: query.filename, ...upload });
+  let quotedAuthorId: string | null = null;
+  if (query.replyToId) {
+    const quoted = await repo.findMessage(ctx.organization.id, row.id, query.replyToId);
+    if (!quoted || quoted.deletedAt) throw messageNotFound();
+    quotedAuthorId = quoted.authorId;
+  }
+
+  // The key holds no user input. It is outside `issues/`, so the attachment sweep leaves it alone.
+  const storageKey = `orgs/${ctx.organization.id}/chat/${row.id}/${randomUUID()}`;
+  const storage = getStorage();
+  await storage.put(storageKey, body, type);
+  let message: repo.MessageRow;
+  try {
+    message = await repo.createMessage({
+      organizationId: ctx.organization.id,
+      conversationId: row.id,
+      authorId: ctx.membership.id,
+      parentId: query.replyToId ?? null,
+      body: { type: 'doc', content: [] },
+      bodyText: filename,
+      fileName: filename,
+      fileType: type,
+      fileSize: body.length,
+      storageKey,
+    });
+  } catch (err) {
+    await storage.remove(storageKey).catch(() => undefined);
+    throw err;
+  }
+  push(ctx.organization.id, row.id, { messageId: message.id, created: true });
+  await notifyMessage({
+    organizationId: ctx.organization.id,
+    conversation: row,
+    messageId: message.id,
+    authorId: ctx.membership.id,
+    quotedAuthorId,
+    mentionIds: [],
+  });
+  return shown(ctx, message);
+}
+
+/** A short-lived link, made only for someone who can read the message now. */
+export async function fileLink(ctx: OrgContext, id: string, messageId: string) {
+  const { row, access } = await load(ctx, id);
+  const message = await repo.findMessage(ctx.organization.id, row.id, messageId);
+  if (
+    !message?.storageKey ||
+    message.deletedAt ||
+    (access.cap !== null && message.seq > access.cap)
+  ) {
+    throw messageNotFound();
+  }
+  return getStorage().signedGetUrl(message.storageKey, {
+    filename: message.fileName ?? 'file',
+    contentType: message.fileType ?? 'application/octet-stream',
+    inline: isImage(message.fileType ?? ''),
+    expiresInSeconds: 300,
+  });
+}
+
+export async function react(
+  ctx: OrgContext,
+  id: string,
+  messageId: string,
+  input: ChatReactionInput,
+) {
+  const { row } = await loadForWrite(ctx, id);
+  const message = await repo.findMessage(ctx.organization.id, row.id, messageId);
+  if (!message || message.deletedAt) throw messageNotFound();
+  await repo.setReaction(
+    {
+      organizationId: ctx.organization.id,
+      conversationId: row.id,
+      messageId: message.id,
+      memberId: ctx.membership.id,
+    },
+    input.emoji,
+    input.on,
+  );
+  push(ctx.organization.id, row.id, { seq: message.seq, messageId: message.id });
+  const next = await repo.findMessage(ctx.organization.id, row.id, message.id);
+  return shown(ctx, next!);
 }
 
 /**

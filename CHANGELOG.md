@@ -1,5 +1,12 @@
 # Changelog
 
+## Chat C3: mentions, notifications, reactions, files and issue cards
+
+- @mention people who can read the conversation; notifications for direct messages, mentions
+  and replies (in app by default, email optional, never with message text).
+- Reactions, one file per message with the attachment type and size checks, and issue cards.
+- Migration `20273601000000_chat_mentions_files_reactions`. No new packages or variables.
+
 ## Chat: rich text, message status and last seen
 
 - The rich text editor is back in chat; the background pattern is gone.

@@ -1,7 +1,16 @@
 'use client';
 
-import type { ChatQuoteDto, RichDoc } from '@work/shared';
-import { Check, CheckCheck, ChevronDown, Clock, Copy, Pencil, Reply, Trash2 } from 'lucide-react';
+import {
+  REACTION_EMOJIS,
+  type ChatCardDto,
+  type ChatFileDto,
+  type ChatQuoteDto,
+  type ReactionEmoji,
+  type ReactionSummaryDto,
+  type RichDoc,
+} from '@work/shared';
+import { Check, CheckCheck, ChevronDown, Clock, Copy, FileText, Pencil, Reply, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/avatar';
@@ -13,6 +22,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ReactionBar } from '@/features/collaboration/reactions-bar';
 import { RichTextView } from '@/features/collaboration/rich-text-view';
 import { cn } from '@/lib/utils';
 import { docToText, linkifyDoc, timeOf } from './model';
@@ -38,6 +48,9 @@ export type Bubble = {
   status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | null;
   error?: string | null;
   editableUntil: string | null;
+  reactions?: ReactionSummaryDto[];
+  file?: ChatFileDto | null;
+  cards?: ChatCardDto[];
 };
 
 export type BubbleActions = {
@@ -48,6 +61,11 @@ export type BubbleActions = {
   onRetry?: () => void;
   onDiscard?: () => void;
   onJump: (quote: ChatQuoteDto) => void;
+  /** Absent when the person may not write here. */
+  onReact?: (emoji: ReactionEmoji, on: boolean) => void;
+  /** Where this message's file loads from. */
+  fileUrl?: string;
+  cardHref?: (key: string) => string;
 };
 
 function Quote({ quote, onJump }: { quote: ChatQuoteDto; onJump: () => void }) {
@@ -69,6 +87,27 @@ function Quote({ quote, onJump }: { quote: ChatQuoteDto; onJump: () => void }) {
         {quote.deleted ? 'This message was deleted' : quote.text}
       </span>
     </button>
+  );
+}
+
+function FileBlock({ file, url }: { file: ChatFileDto; url: string }) {
+  if (file.isImage) {
+    return (
+      <a href={url} target="_blank" rel="noreferrer" className="block">
+        {/* A signed redirect to private storage, which the image optimiser cannot fetch. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={file.name} className="h-48 max-w-full rounded-input object-cover" />
+      </a>
+    );
+  }
+  return (
+    <a href={url} className="flex items-center gap-2 py-1 text-sm hover:underline">
+      <FileText className="size-5 shrink-0" aria-hidden />
+      <span className="min-w-0 break-all">
+        {file.name}
+        <span className="block text-xs text-subtle">{Math.ceil(file.size / 1024)} KB</span>
+      </span>
+    </a>
   );
 }
 
@@ -106,6 +145,9 @@ export function MessageBubble({
   onRetry,
   onDiscard,
   onJump,
+  onReact,
+  fileUrl,
+  cardHref,
 }: BubbleActions & {
   bubble: Bubble;
   isGroup: boolean;
@@ -214,6 +256,8 @@ export function MessageBubble({
           {m.replyTo && <Quote quote={m.replyTo} onJump={() => onJump(m.replyTo!)} />}
           {m.deleted || !doc ? (
             <p className="text-sm italic text-subtle">This message was deleted</p>
+          ) : m.file ? (
+            <FileBlock file={m.file} url={fileUrl ?? ''} />
           ) : (
             <RichTextView
               doc={doc}
@@ -221,6 +265,20 @@ export function MessageBubble({
               className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere] [&_p:empty]:h-5 [&_p]:my-0"
             />
           )}
+          {cardHref &&
+            m.cards?.map((card) => (
+              <Link
+                key={card.key}
+                href={cardHref(card.key)}
+                className="mt-1 block rounded-input border border-border bg-background/60 px-2 py-1 hover:border-border-strong"
+              >
+                <span className="flex items-center gap-2 text-xs">
+                  <code className="font-mono font-semibold">{card.key}</code>
+                  <Badge>{card.status}</Badge>
+                </span>
+                <span className="line-clamp-2 text-[13px]">{card.title}</span>
+              </Link>
+            ))}
           <p className="flex justify-end gap-1.5 text-[11px] leading-4 text-subtle">
             {m.edited && !m.deleted && <span>edited</span>}
             <time dateTime={m.createdAt}>{time ? timeOf(m.createdAt) : ''}</time>
@@ -246,6 +304,23 @@ export function MessageBubble({
                   keepFocus.current = false;
                 }}
               >
+                {onReact && (
+                  <div className="flex gap-0.5 p-0.5">
+                    {REACTION_EMOJIS.map((emoji) => {
+                      const mine = Boolean(m.reactions?.some((r) => r.emoji === emoji && r.mine));
+                      return (
+                        <DropdownMenuItem
+                          key={emoji}
+                          aria-label={`${mine ? 'Remove' : 'Add'} ${emoji}`}
+                          className={cn('justify-center px-1.5 text-base', mine && 'bg-primary/15')}
+                          onSelect={() => onReact(emoji, !mine)}
+                        >
+                          {emoji}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </div>
+                )}
                 {onReply && (
                   <DropdownMenuItem onSelect={choose(onReply)}>
                     <Reply className="size-4" aria-hidden /> Reply
@@ -261,7 +336,7 @@ export function MessageBubble({
                 >
                   <Copy className="size-4" aria-hidden /> Copy
                 </DropdownMenuItem>
-                {changeable && onEdit && (
+                {changeable && onEdit && !m.file && (
                   <DropdownMenuItem onSelect={choose(onEdit)}>
                     <Pencil className="size-4" aria-hidden /> Edit
                   </DropdownMenuItem>
@@ -275,6 +350,14 @@ export function MessageBubble({
             </DropdownMenu>
           )}
         </div>
+
+        {!m.deleted && m.reactions && m.reactions.length > 0 && (
+          <ReactionBar
+            name="this message"
+            reactions={m.reactions}
+            onToggle={onReact ? (emoji, on) => onReact(emoji as ReactionEmoji, on) : undefined}
+          />
+        )}
 
         {m.status === 'failed' && (
           <div role="alert" className="flex flex-wrap items-center justify-end gap-1 text-xs">

@@ -8,7 +8,14 @@ import {
 import type { NotificationRow } from './notifications.repository';
 
 /** The path inside the web app that a notification opens. */
-export function hrefFor(slug: string, row: Pick<NotificationRow, 'kind' | 'issue'>): string {
+export function hrefFor(
+  slug: string,
+  row: Pick<NotificationRow, 'kind' | 'issue'> & { data?: unknown },
+): string {
+  if (row.kind === 'chat') {
+    const id = (row.data as NotificationData | null | undefined)?.conversationId;
+    return id ? `/w/${slug}/chat/${id}` : `/w/${slug}/chat`;
+  }
   if (row.issue) return `/w/${slug}/issues/${issueKey(row.issue.project.key, row.issue.number)}`;
   if (row.kind === 'time_off_requested' || row.kind === 'time_off_decided') {
     return `/w/${slug}/time-off`;

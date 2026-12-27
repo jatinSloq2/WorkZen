@@ -265,6 +265,12 @@ export function ConversationView({ id }: { id: string }) {
         }}
         onEdit={setEditing}
         onDelete={(m) => setDeleting(m.id)}
+        onReact={(m, emoji, on) => {
+          chatApi
+            .react(organization.id, id, m.id, emoji, on)
+            .then(({ message }) => showMessage(queryClient, organization.id, id, message))
+            .catch((err: Error) => toast.error(err.message));
+        }}
         onRetry={(messageId) => retryOutgoing(key, messageId)}
         onDiscard={(messageId) => discardOutgoing(key, messageId)}
       />
@@ -279,6 +285,15 @@ export function ConversationView({ id }: { id: string }) {
             onCancelReply={() => reply(null)}
             onCancelEdit={() => setEditing(null)}
             onSend={send}
+            people={(members.data ?? [])
+              .filter((m) => m.memberId !== organization.memberId)
+              .map((m) => ({ memberId: m.memberId, name: m.name }))}
+            onSendFile={async (file) => {
+              const quote = replying && !replying.deleted ? replying.id : undefined;
+              const message = await chatApi.upload(organization.id, id, file, quote);
+              showMessage(queryClient, organization.id, id, message);
+              reply(null);
+            }}
             onSaveEdit={async (target, body) => {
               const { message } = await chatApi.edit(organization.id, id, target.id, body);
               showMessage(queryClient, organization.id, id, message);

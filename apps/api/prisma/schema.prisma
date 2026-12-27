@@ -181,6 +181,9 @@ model Organization {
 
 // An organization has exactly one owner. Ownership moves only through a transfer.
 model OrganizationMember {
+  // Chat reactions
+  chatReactions ChatReaction[]
+
   // Phase C1
   chatsAsA         ChatConversation[] @relation("ChatMemberA")
   chatsAsB         ChatConversation[] @relation("ChatMemberB")
@@ -2504,6 +2507,11 @@ model ChatConversation {
 }
 
 model ChatMessage {
+  fileName    String? @map("file_name") @db.VarChar(255)
+  fileType    String? @map("file_type") @db.VarChar(127)
+  fileSize    Int?    @map("file_size")
+  storageKey  String? @map("storage_key") @db.VarChar(255)
+  reactions   ChatReaction[]
   id             String    @id @default(uuid()) @db.Char(36)
   organizationId String    @map("organization_id") @db.Char(36)
   conversationId String    @map("conversation_id") @db.Char(36)
@@ -2549,4 +2557,22 @@ model ChatParticipant {
   @@index([organizationId, conversationId])
   @@index([organizationId, memberId])
   @@map("chat_participants")
+}
+
+model ChatReaction {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  conversationId String   @map("conversation_id") @db.Char(36)
+  messageId      String   @map("message_id") @db.Char(36)
+  memberId       String   @map("member_id") @db.Char(36)
+  emoji          String   @db.VarChar(16)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  message ChatMessage        @relation(fields: [organizationId, conversationId, messageId], references: [organizationId, conversationId, id], onDelete: Cascade, map: "chat_reactions_message_fkey")
+  member  OrganizationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, memberId, emoji])
+  @@index([organizationId, conversationId, messageId], map: "chat_reactions_org_conversation_message_idx")
+  @@index([memberId])
+  @@map("chat_reactions")
 }

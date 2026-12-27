@@ -127,7 +127,9 @@ export const quoteOf = (m: ChatMessageDto): ChatQuoteDto => ({
   seq: m.seq,
   authorName: m.authorName,
   mine: m.mine,
-  text: m.deleted ? null : docToText(m.body).slice(0, CHAT_LIMITS.previewChars),
+  text: m.deleted
+    ? null
+    : (docToText(m.body) || (m.file?.name ?? '')).slice(0, CHAT_LIMITS.previewChars),
   deleted: m.deleted,
 });
 

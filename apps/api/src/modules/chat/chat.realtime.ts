@@ -1,6 +1,7 @@
 import { SOCKET_EVENT_CHAT, can, type SocketChatPush } from '@work/shared';
 import { publishChatPush, type ChatPush } from '../../jobs/queues';
 import { roomOf, type Emitter } from '../notifications/notifications.realtime';
+import { withCards } from './chat.cards';
 import { receiptsFor } from './chat.receipts';
 import * as repo from './chat.repository';
 import { toMessage } from './chat.service';
@@ -39,10 +40,18 @@ export async function deliverChatPush(
     messageId ? repo.findMessage(organizationId, conversationId, messageId) : null,
   ]);
   for (const reader of readers) {
-    const payload: SocketChatPush = row
+    const [message] = row
+      ? await withCards(
+          organizationId,
+          { id: reader.memberId, role: reader.role },
+          [toMessage(reader.memberId, row, null, can(reader.role as Parameters<typeof can>[0], 'chat.post'))],
+          new Map([[row.id, row.bodyText]]),
+        )
+      : [];
+    const payload: SocketChatPush = message
       ? {
           ...base,
-          message: toMessage(reader.memberId, row, null, can(reader.role as Parameters<typeof can>[0], 'chat.post')),
+          message,
           created: Boolean(created),
           counts: reader.takesPart,
           muted: reader.muted,

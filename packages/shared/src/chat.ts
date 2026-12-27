@@ -1,3 +1,4 @@
+import { REACTION_EMOJIS, type ReactionSummaryDto } from './collaboration';
 /**
  * Chat: team chats and direct messages (C1), project, public and private channels (C2), and quoted
  * replies in one message list (UI1).
@@ -41,8 +42,13 @@ export type SocketChatPush = {
 };
 
 /** Sanitized rich text for a chat message. Chat has no mentions or images yet. */
-export function sanitizeChatBody(input: unknown): { doc: RichDoc; text: string } {
-  const clean = keepRefs(sanitizeRichText(input).doc, { mentions: new Set(), images: new Set() });
+export function sanitizeChatBody(
+  input: unknown,
+  /** People who may be named here. Anyone else stays as plain "@name" text. */
+  mentionable: ReadonlySet<string> = new Set(),
+): { doc: RichDoc; text: string } {
+  const raw = sanitizeRichText(input).doc;
+  const clean = keepRefs(raw, { mentions: mentionable, images: new Set() });
   if (clean.text.trim().length === 0) throw new RichTextError('Write something');
   if (clean.text.length > CHAT_LIMITS.maxChars) {
     throw new RichTextError(`A message can be up to ${CHAT_LIMITS.maxChars} characters`);
@@ -75,6 +81,21 @@ export const muteChatSchema = z.object({ muted: z.boolean() });
 export type ChatMessagesQuery = z.infer<typeof chatMessagesQuerySchema>;
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;
 export type ChatMessageInput = z.infer<typeof chatMessageSchema>;
+
+export const chatReactionSchema = z.object({
+  emoji: z.enum(REACTION_EMOJIS),
+  on: z.boolean(),
+});
+export type ChatReactionInput = z.infer<typeof chatReactionSchema>;
+
+export const chatFileQuerySchema = z.object({
+  filename: z.string().trim().min(1).max(255),
+  replyToId: z.string().uuid().optional(),
+});
+export type ChatFileQuery = z.infer<typeof chatFileQuerySchema>;
+
+export type ChatFileDto = { name: string; type: string; size: number; isImage: boolean };
+export type ChatCardDto = { key: string; title: string; status: string };
 
 export type ChatKind = 'team' | 'direct' | 'project' | 'public' | 'private';
 /** `left`: the viewer left and reads up to then. `closed`: nobody can write any more. */
@@ -136,6 +157,11 @@ export type ChatMessageDto = {
   editableUntil: string | null;
   /** Null when this is not a reply, or when this message itself was deleted. */
   replyTo: ChatQuoteDto | null;
+  reactions?: ReactionSummaryDto[];
+  /** A message that is a file. Its link is `.../messages/:id/file`. */
+  file?: ChatFileDto | null;
+  /** Issues linked in the text that this reader may see. */
+  cards?: ChatCardDto[];
 };
 
 /** The newest message number that all the others have received, and have read. */
