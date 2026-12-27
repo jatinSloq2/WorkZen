@@ -140,6 +140,7 @@ export function applyMessage(
 
   const isNew = created && (!entry || message.seq > entry.lastSeq);
   const adds = isNew && !message.mine && Boolean(counts);
+  const muted = entry?.muted ?? push.muted;
   const update = (c: ChatConversationDto): ChatConversationDto =>
     message.seq < c.lastSeq
       ? c
@@ -161,9 +162,20 @@ export function applyMessage(
     [...chatKey(orgId), 'unread'],
     (s) =>
       s && isNew
-        ? { unread: s.unread + (adds && !entry?.muted ? 1 : 0), changes: s.changes + 1 }
+        ? { unread: s.unread + (adds && !muted ? 1 : 0), changes: s.changes + 1 }
         : s,
   );
+}
+
+/** Delivered, read and online changes go straight onto the newest page. No request is made. */
+export function applyStatus(client: QueryClient, push: SocketChatPush) {
+  const { organizationId, conversationId, receipts, presence } = push;
+  client.setQueryData<Pages>(messagesKey(organizationId, conversationId), (data) => {
+    const newest = data?.pages[0];
+    if (!data || !newest) return data;
+    const next = { ...newest, ...(receipts ? { receipts } : {}), ...(presence ? { presence } : {}) };
+    return { ...data, pages: [next, ...data.pages.slice(1)] };
+  });
 }
 
 /** Puts a message the person just sent or edited on screen without asking for it again. */

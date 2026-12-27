@@ -1,22 +1,19 @@
 'use client';
 
-import { CHAT_LIMITS, type ChatMessageDto, type ChatQuoteDto } from '@work/shared';
-import { Pencil, Reply, SendHorizontal, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import type { ChatMessageDto, ChatQuoteDto, RichDoc } from '@work/shared';
+import { Pencil, Reply, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { docToText, normalise } from './model';
+import { CommentComposer } from '@/features/collaboration/comment-composer';
+import { docToText, trimDoc } from './model';
 import { getDraft, saveDraft } from './store';
 
-const MAX_HEIGHT_PX = 160;
-
-/** A phone or tablet, where Enter makes a new line and only the button sends. */
-const isTouch = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+/** Chat messages hold no images. */
+const noImage = () => '';
 
 /**
- * The plain box at the bottom of a conversation. It writes new messages and replies, and edits an
- * earlier one; the unsent draft stays untouched while editing.
+ * The rich text box at the bottom of a conversation, the same one comments use. It writes new
+ * messages and replies, and edits an earlier one; the unsent draft stays while editing.
  */
 export function MessageBox({
   draftKey,
@@ -34,76 +31,12 @@ export function MessageBox({
   editing: ChatMessageDto | null;
   onCancelReply: () => void;
   onCancelEdit: () => void;
-  onSend: (text: string) => void;
-  onSaveEdit: (message: ChatMessageDto, text: string) => Promise<void>;
+  onSend: (doc: RichDoc) => void;
+  onSaveEdit: (message: ChatMessageDto, doc: RichDoc) => Promise<void>;
 }) {
-  const [draft, setDraft] = useState(() => getDraft(draftKey).text);
-  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-
-  const value = !editing
-    ? draft
-    : edit?.id === editing.id
-      ? edit.text
-      : docToText(editing.body);
-  const length = normalise(value).length;
-  const tooLong = length > CHAT_LIMITS.maxChars;
-
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight + 2, MAX_HEIGHT_PX)}px`;
-  }, [value]);
-
-  // On a desktop the box is ready when a conversation opens. A phone would raise its keyboard.
-  useEffect(() => {
-    if (!isTouch()) box.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (replyTo || editing) box.current?.focus();
-    // Only when a different message is chosen, not on every render of the same one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replyTo?.id, editing?.id]);
-
-  function change(text: string) {
-    if (editing) setEdit({ id: editing.id, text });
-    else {
-      setDraft(text);
-      saveDraft(draftKey, { text });
-    }
-  }
-
-  function cancel() {
-    if (editing) {
-      setEdit(null);
-      onCancelEdit();
-    } else if (replyTo) onCancelReply();
-  }
-
-  async function submit() {
-    const text = normalise(value);
-    if (!text || tooLong || saving) return;
-    if (!editing) {
-      onSend(text);
-      change('');
-      return;
-    }
-    // Saving it unchanged would mark it edited and drop the formatting of an older message.
-    if (text === normalise(docToText(editing.body))) return cancel();
-    setSaving(true);
-    try {
-      await onSaveEdit(editing, text);
-      setEdit(null);
-    } catch (err) {
-      // The text stays in the box.
-      toast.error(err instanceof Error ? err.message : 'Could not save the message');
-    } finally {
-      setSaving(false);
-    }
-  }
+  // A phone would raise its keyboard as soon as a conversation opens.
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => setDesktop(!window.matchMedia('(hover: none)').matches), []);
 
   const bar = editing
     ? { icon: Pencil, title: 'Editing', text: docToText(editing.body), cancel: 'Cancel editing' }
@@ -115,6 +48,7 @@ export function MessageBox({
           cancel: 'Cancel reply',
         }
       : null;
+  const cancel = editing ? onCancelEdit : onCancelReply;
 
   return (
     <div>
@@ -130,43 +64,38 @@ export function MessageBox({
           </Button>
         </div>
       )}
-      <div className="flex items-end gap-2">
-        <Textarea
-          ref={box}
-          rows={1}
-          value={value}
-          aria-label={editing ? 'Edit message' : 'Message'}
-          aria-invalid={tooLong || undefined}
-          placeholder={placeholder}
-          // 16px on a phone, or iOS zooms in when the box gets the focus.
-          className="min-h-10 flex-1 resize-none text-base md:text-sm"
-          onChange={(e) => change(e.target.value)}
-          onKeyDown={(e) => {
-            // Never while an input method is still putting a word together.
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === 'Escape') cancel();
-            if (e.key === 'Enter' && !e.shiftKey && !isTouch()) {
-              e.preventDefault();
-              void submit();
-            }
+      {editing ? (
+        <CommentComposer
+          key={editing.id}
+          label="Edit message"
+          initialContent={editing.body}
+          submitLabel="Save"
+          autoFocus
+          imageUrl={noImage}
+          onCancel={onCancelEdit}
+          onSubmit={async (doc) => {
+            const next = trimDoc(doc);
+            // Saving it unchanged would only mark it edited.
+            if (JSON.stringify(next) === JSON.stringify(editing.body)) onCancelEdit();
+            else await onSaveEdit(editing, next);
           }}
         />
-        <Button
-          size="icon"
-          aria-label={editing ? 'Save message' : 'Send message'}
-          disabled={length === 0 || tooLong}
-          loading={saving}
-          // Keeps the phone keyboard open.
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={() => void submit()}
-        >
-          {!saving && <SendHorizontal className="size-[18px]" aria-hidden />}
-        </Button>
-      </div>
-      {length > CHAT_LIMITS.maxChars - 200 && (
-        <p className={`mt-1 text-right text-xs ${tooLong ? 'text-danger' : 'text-subtle'}`}>
-          {length} / {CHAT_LIMITS.maxChars}
-        </p>
+      ) : (
+        <CommentComposer
+          key={`${draftKey}:${desktop}`}
+          label="Message"
+          placeholder={placeholder}
+          initialContent={getDraft(draftKey).doc}
+          submitLabel="Send"
+          autoFocus={desktop}
+          imageUrl={noImage}
+          onCancel={replyTo ? onCancelReply : undefined}
+          onDraft={(doc) => saveDraft(draftKey, { doc })}
+          onSubmit={async (doc) => {
+            onSend(trimDoc(doc));
+            saveDraft(draftKey, { doc: null });
+          }}
+        />
       )}
     </div>
   );

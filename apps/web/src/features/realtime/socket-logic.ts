@@ -109,6 +109,14 @@ export function parseChatPush(payload: unknown): SocketChatPush | null {
     push.message = message as SocketChatPush['message'];
     push.created = payload.created === true;
     push.counts = payload.counts === true;
+    push.muted = payload.muted === true;
+  }
+  const { receipts, presence } = payload;
+  if (isRecord(receipts) && typeof receipts.readSeq === 'number') {
+    push.receipts = receipts as SocketChatPush['receipts'];
+  }
+  if (isRecord(presence) && typeof presence.online === 'boolean') {
+    push.presence = presence as SocketChatPush['presence'];
   }
   return push;
 }

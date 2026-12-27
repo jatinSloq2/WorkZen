@@ -23,6 +23,7 @@ export function CommentComposer({
   autoFocus,
   onSubmit,
   onCancel,
+  onDraft,
   mentionSource,
   uploadImage,
   imageUrl,
@@ -34,6 +35,8 @@ export function CommentComposer({
   autoFocus?: boolean;
   onSubmit: (doc: RichDoc) => Promise<unknown>;
   onCancel?: () => void;
+  /** Told what is being written, so the caller can keep an unsent draft. */
+  onDraft?: (doc: RichDoc | null) => void;
   mentionSource?: (query: string) => Promise<MentionOption[]>;
   uploadImage?: (file: File) => Promise<string>;
   imageUrl: (attachmentId: string) => string;
@@ -82,6 +85,7 @@ export function CommentComposer({
           onChange={(d, isEmpty) => {
             doc.current = d;
             setEmpty(isEmpty);
+            onDraft?.(isEmpty ? null : d);
           }}
           onSubmit={() => void submit()}
           onCancel={onCancel}

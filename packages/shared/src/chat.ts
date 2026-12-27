@@ -33,8 +33,11 @@ export type SocketChatPush = {
   message?: ChatMessageDto;
   /** The message is new, not an edit or deletion. */
   created?: boolean;
-  /** Whether it adds to this person's unread badge (they take part and have not muted it). */
+  /** This person takes part, so it counts as unread for them. */
   counts?: boolean;
+  muted?: boolean;
+  receipts?: ChatReceiptsDto;
+  presence?: ChatPresenceDto;
 };
 
 /** Sanitized rich text for a chat message. Chat has no mentions or images yet. */
@@ -135,6 +138,17 @@ export type ChatMessageDto = {
   replyTo: ChatQuoteDto | null;
 };
 
-export type ChatMessagePageDto = { items: ChatMessageDto[]; nextBefore: number | null };
+/** The newest message number that all the others have received, and have read. */
+export type ChatReceiptsDto = { deliveredSeq: number; readSeq: number };
+export type ChatPresenceDto = { online: boolean; lastSeenAt: string | null };
+
+export type ChatMessagePageDto = {
+  items: ChatMessageDto[];
+  nextBefore: number | null;
+  /** On the newest page only. */
+  receipts?: ChatReceiptsDto;
+  /** On the newest page of a direct chat only. */
+  presence?: ChatPresenceDto;
+};
 export type ChatChannelDto = { id: string; name: string; memberCount: number; joined: boolean };
 export type ChatChannelMemberDto = { memberId: string; name: string };

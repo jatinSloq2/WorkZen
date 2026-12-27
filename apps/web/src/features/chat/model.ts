@@ -3,6 +3,7 @@ import {
   CHAT_LIMITS,
   safeHref,
   type ChatMessageDto,
+  type ChatPresenceDto,
   type ChatQuoteDto,
   type RichDoc,
   type RichNode,
@@ -22,6 +23,19 @@ export function textToDoc(text: string): RichDoc {
       if (line) content.push({ type: 'text', text: line });
     });
   return { type: 'doc', content: [{ type: 'paragraph', content }] };
+}
+
+const isBlank = (n: RichNode) =>
+  n.type === 'paragraph' &&
+  (n.content ?? []).every((c) => c.type === 'hardBreak' || (c.type === 'text' && !c.text?.trim()));
+
+/** Empty lines before and after the words only make a bubble tall. */
+export function trimDoc(doc: RichDoc): RichDoc {
+  let from = 0;
+  let to = doc.content.length;
+  while (from < to && isBlank(doc.content[from]!)) from++;
+  while (to > from && isBlank(doc.content[to - 1]!)) to--;
+  return { ...doc, content: doc.content.slice(from, to) };
 }
 
 /** A stored message as plain text, for editing, copying and quoting. Older ones had formatting. */
@@ -156,6 +170,14 @@ export function dayLabel(iso: string, now = new Date()): string {
 
 export const timeOf = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+export function presenceText(presence: ChatPresenceDto, now = new Date()): string {
+  if (presence.online) return 'online';
+  if (!presence.lastSeenAt) return '';
+  const day = dayLabel(presence.lastSeenAt, now);
+  const on = day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : `on ${day}`;
+  return `last seen ${on} at ${timeOf(presence.lastSeenAt)}`;
+}
 
 /** The time on a row of the conversation list. */
 export function listTime(iso: string, now = new Date()): string {

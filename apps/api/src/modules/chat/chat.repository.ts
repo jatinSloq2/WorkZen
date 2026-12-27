@@ -419,11 +419,39 @@ export async function markRead(
   seq: number,
 ) {
   await ensureParticipant(organizationId, conversationId, memberId);
-  await prisma.chatParticipant.updateMany({
+  const changed = await prisma.chatParticipant.updateMany({
     where: { conversationId, memberId, lastReadSeq: { lt: seq } },
     data: { lastReadSeq: seq },
   });
+  return changed.count > 0;
 }
+
+/** Also only forward. True when it moved. */
+export async function markDelivered(
+  organizationId: string,
+  conversationId: string,
+  memberId: string,
+  seq: number,
+) {
+  await ensureParticipant(organizationId, conversationId, memberId);
+  const changed = await prisma.chatParticipant.updateMany({
+    where: { conversationId, memberId, deliveredSeq: { lt: seq } },
+    data: { deliveredSeq: seq },
+  });
+  return changed.count > 0;
+}
+
+export const receiptRows = (organizationId: string, conversationId: string) =>
+  prisma.chatParticipant.findMany({
+    where: { organizationId, conversationId },
+    select: { memberId: true, deliveredSeq: true, lastReadSeq: true },
+  });
+
+export const userPresence = (organizationId: string, memberId: string) =>
+  prisma.organizationMember.findFirst({
+    where: { id: memberId, organizationId },
+    select: { user: { select: { online: true, lastSeenAt: true } } },
+  });
 
 export async function setMuted(
   organizationId: string,

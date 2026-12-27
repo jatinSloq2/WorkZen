@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import { logger } from '../lib/logger';
 import { roomOf, type Emitter } from '../modules/notifications/notifications.realtime';
 import { resolveSession } from '../modules/auth/session.service';
+import { userOffline, userOnline } from '../modules/chat/chat.presence';
 
 /** Keeps proxies from closing a quiet connection. */
 const HEARTBEAT_MS = 20_000;
@@ -50,7 +51,9 @@ export function createSseHub() {
     rooms.clear();
   }
 
-  return { ...emitter, add, closeAll };
+  const online = (userId: string) => rooms.has(roomOf(userId));
+
+  return { ...emitter, add, online, closeAll };
 }
 
 export const sseHub = createSseHub();
@@ -70,7 +73,11 @@ export async function eventsHandler(req: Request, res: Response) {
     'X-Accel-Buffering': 'no',
   });
   res.write('retry: 5000\n\n');
-  const remove = sseHub.add(session.user.id, res);
+  const userId = session.user.id;
+  const remove = sseHub.add(userId, res);
+  const presence = (change: Promise<unknown>) =>
+    void change.catch((err) => logger.warn({ err }, 'Could not update presence'));
+  presence(userOnline(userId));
 
   const heartbeat = setInterval(() => {
     if (!res.writableEnded) res.write(': ping\n\n');
@@ -79,6 +86,7 @@ export async function eventsHandler(req: Request, res: Response) {
     void resolveSession(req)
       .then((still) => {
         if (!still) res.end();
+        else presence(userOnline(userId));
       })
       .catch((err) => logger.warn({ err }, 'Could not re-check an event stream session'));
   }, SESSION_CHECK_MS);
@@ -87,5 +95,6 @@ export async function eventsHandler(req: Request, res: Response) {
     clearInterval(heartbeat);
     clearInterval(check);
     remove();
+    if (!sseHub.online(userId)) presence(userOffline(userId));
   });
 }

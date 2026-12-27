@@ -101,6 +101,10 @@ export type ChatPush = {
   /** The message that changed. Its content is read on delivery and never goes through Redis. */
   messageId?: string;
   created?: boolean;
+  /** Delivered or read positions moved. */
+  receipts?: boolean;
+  /** Someone's online state, for `onlyUserId`. */
+  presence?: { online: boolean; lastSeenAt: string | null };
 };
 
 export async function publishChatPush(push: ChatPush): Promise<void> {

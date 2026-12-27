@@ -3,22 +3,22 @@
  * still on their way. Keys carry the member id, so another sign-in in the same tab sees none of it.
  */
 import { useSyncExternalStore } from 'react';
-import type { ChatQuoteDto } from '@work/shared';
+import type { ChatQuoteDto, RichDoc } from '@work/shared';
 
 export const storeKey = (memberId: string, conversationId: string) =>
   `${memberId}:${conversationId}`;
 
 // ---------- Drafts ----------
 
-export type Draft = { text: string; replyTo: ChatQuoteDto | null };
+export type Draft = { doc: RichDoc | null; replyTo: ChatQuoteDto | null };
 
 const drafts = new Map<string, Draft>();
 
-export const getDraft = (key: string): Draft => drafts.get(key) ?? { text: '', replyTo: null };
+export const getDraft = (key: string): Draft => drafts.get(key) ?? { doc: null, replyTo: null };
 
 export function saveDraft(key: string, patch: Partial<Draft>) {
   const next = { ...getDraft(key), ...patch };
-  if (next.text || next.replyTo) drafts.set(key, next);
+  if (next.doc || next.replyTo) drafts.set(key, next);
   else drafts.delete(key);
 }
 
@@ -27,7 +27,7 @@ export function saveDraft(key: string, patch: Partial<Draft>) {
 export type Outgoing = {
   /** Also the id the message gets on the server, so a second try cannot post it twice. */
   id: string;
-  text: string;
+  body: RichDoc;
   replyTo: ChatQuoteDto | null;
   createdAt: string;
   /** Why it was not sent, or null while it is on its way. */

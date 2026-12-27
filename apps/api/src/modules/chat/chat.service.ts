@@ -20,6 +20,7 @@ import { logger } from '../../lib/logger';
 import type { OrgContext } from '../../middleware/organization';
 import { findMember } from '../members/members.repository';
 import { accessOf, type Access } from './chat.access';
+import { presenceOf, receiptsFor } from './chat.receipts';
 import * as repo from './chat.repository';
 import { isTopRole } from './chat.repository';
 
@@ -163,7 +164,13 @@ export function toMessage(
 function push(
   organizationId: string,
   conversationId: string,
-  only: { onlyUserId?: string; seq?: number; messageId?: string; created?: boolean } = {},
+  only: {
+    onlyUserId?: string;
+    seq?: number;
+    messageId?: string;
+    created?: boolean;
+    receipts?: boolean;
+  } = {},
 ) {
   void publishChatPush({ organizationId, conversationId, ...only }).catch((err) =>
     logger.warn({ err }, 'Chat push failed'),
@@ -181,6 +188,25 @@ function parseBody(input: unknown) {
   }
 }
 
+/** Loading the app or a chat means the messages have reached this person. */
+async function noteDelivered(ctx: OrgContext, loaded: Loaded[]) {
+  const behind = loaded.filter(
+    ({ row, access }) =>
+      access.isMember &&
+      access.cap === null &&
+      row.lastSeq > (row.participants[0]?.deliveredSeq ?? 0),
+  );
+  for (const { row } of behind) {
+    const moved = await repo.markDelivered(
+      ctx.organization.id,
+      row.id,
+      ctx.membership.id,
+      row.lastSeq,
+    );
+    if (moved) push(ctx.organization.id, row.id, { receipts: true });
+  }
+}
+
 // ---------- Reads ----------
 
 export async function list(ctx: OrgContext) {
@@ -194,6 +220,7 @@ export async function list(ctx: OrgContext) {
       row.participants.length > 0 ||
       (isTopRole(ctx.membership.role) && row.lastSeq > 0),
   );
+  await noteDelivered(ctx, listed);
   const last = await lastMessages(ctx, listed);
   return (
     listed
@@ -209,6 +236,7 @@ export async function list(ctx: OrgContext) {
  */
 export async function unreadSummary(ctx: OrgContext) {
   const { loaded, counts } = await readable(ctx);
+  await noteDelivered(ctx, loaded);
   let unread = 0;
   let changes = 0;
   for (const { row, access } of loaded) {
@@ -258,7 +286,24 @@ export async function messages(
   const items = rows.slice(0, CHAT_LIMITS.pageSize).reverse();
   const present = await repo.presentMemberIds(ctx.organization.id, row);
   const writable = access.status === 'active' && can(ctx.membership.role, 'chat.post');
+
+  // Status and presence belong to the newest page, and not to someone who has left.
+  let live: Pick<ChatMessagePageDto, 'receipts' | 'presence'> = {};
+  if (before === undefined && access.cap === null) {
+    await noteDelivered(ctx, [{ row, access }]);
+    const [readers, positions] = await Promise.all([
+      repo.audience(ctx.organization.id, row.id),
+      repo.receiptRows(ctx.organization.id, row.id),
+    ]);
+    live = { receipts: receiptsFor(readers, positions, ctx.membership.id) };
+    const otherId = row.memberAId === ctx.membership.id ? row.memberBId : row.memberAId;
+    if (row.kind === 'direct' && otherId) {
+      const other = await repo.userPresence(ctx.organization.id, otherId);
+      if (other) live.presence = presenceOf(other.user);
+    }
+  }
   return {
+    ...live,
     items: items.map((m) => toMessage(ctx.membership.id, m, present, writable)),
     nextBefore: rows.length > CHAT_LIMITS.pageSize ? items[0]!.seq : null,
   };
@@ -370,12 +415,12 @@ export async function remove(ctx: OrgContext, id: string, messageId: string) {
 
 export async function markRead(ctx: OrgContext, id: string, seq: number) {
   const { row, access } = await load(ctx, id);
-  await repo.markRead(
-    ctx.organization.id,
-    row.id,
-    ctx.membership.id,
-    Math.min(seq, access.cap ?? row.lastSeq),
-  );
+  const upTo = Math.min(seq, access.cap ?? row.lastSeq);
+  const moved = await repo.markRead(ctx.organization.id, row.id, ctx.membership.id, upTo);
+  if (moved && access.cap === null) {
+    await repo.markDelivered(ctx.organization.id, row.id, ctx.membership.id, upTo);
+    push(ctx.organization.id, row.id, { receipts: true });
+  }
 }
 
 export async function mute(ctx: OrgContext, id: string, muted: boolean) {

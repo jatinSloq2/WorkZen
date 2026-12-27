@@ -1,7 +1,7 @@
 'use client';
 
 import type { ChatQuoteDto, RichDoc } from '@work/shared';
-import { ChevronDown, Copy, Pencil, Reply, Trash2 } from 'lucide-react';
+import { Check, CheckCheck, ChevronDown, Clock, Copy, Pencil, Reply, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/avatar';
@@ -35,7 +35,7 @@ export type Bubble = {
   deleted: boolean;
   replyTo: ChatQuoteDto | null;
   /** Only on your own messages. */
-  status: 'sending' | 'sent' | 'failed' | null;
+  status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | null;
   error?: string | null;
   editableUntil: string | null;
 };
@@ -69,6 +69,24 @@ function Quote({ quote, onJump }: { quote: ChatQuoteDto; onJump: () => void }) {
         {quote.deleted ? 'This message was deleted' : quote.text}
       </span>
     </button>
+  );
+}
+
+const TICKS = {
+  sending: { icon: Clock, label: 'Sending', className: '' },
+  sent: { icon: Check, label: 'Sent', className: '' },
+  delivered: { icon: CheckCheck, label: 'Delivered', className: '' },
+  read: { icon: CheckCheck, label: 'Read', className: 'text-link' },
+};
+
+/** One tick for sent, two for delivered, two coloured once read. */
+function Ticks({ status }: { status: keyof typeof TICKS }) {
+  const { icon: Icon, label, className } = TICKS[status];
+  return (
+    <span title={label} className={cn('inline-flex items-center', className)}>
+      <Icon className="size-3.5" aria-hidden />
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 
@@ -206,8 +224,7 @@ export function MessageBubble({
           <p className="flex justify-end gap-1.5 text-[11px] leading-4 text-subtle">
             {m.edited && !m.deleted && <span>edited</span>}
             <time dateTime={m.createdAt}>{time ? timeOf(m.createdAt) : ''}</time>
-            {!m.deleted && m.status === 'sending' && <span>Sending</span>}
-            {!m.deleted && m.status === 'sent' && <span>Sent</span>}
+            {!m.deleted && m.status && m.status !== 'failed' && <Ticks status={m.status} />}
           </p>
 
           {hasMenu && (

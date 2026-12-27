@@ -20,6 +20,8 @@ model User {
   name            String    @db.VarChar(120)
   emailVerifiedAt DateTime? @map("email_verified_at")
   lastLoginAt     DateTime? @map("last_login_at")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  online          Boolean   @default(false)
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
@@ -2533,6 +2535,7 @@ model ChatParticipant {
   conversationId String  @map("conversation_id") @db.Char(36)
   memberId       String  @map("member_id") @db.Char(36)
   lastReadSeq    Int     @default(0) @map("last_read_seq")
+  deliveredSeq   Int     @default(0) @map("delivered_seq")
   muted          Boolean @default(false)
   // Phase C2. `joinedAt` is channel membership. `leftSeq` is how far someone who left may read.
   joinedAt       DateTime? @map("joined_at")

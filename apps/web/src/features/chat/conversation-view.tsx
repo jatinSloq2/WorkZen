@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import type { ChatConversationDto, ChatMessageDto, ChatQuoteDto } from '@work/shared';
+import type { ChatConversationDto, ChatMessageDto, ChatQuoteDto, RichDoc } from '@work/shared';
 import {
   Archive,
   ArrowLeft,
@@ -33,7 +33,7 @@ import { useConversation, useMembers, useMessages } from './hooks';
 import { MembersDialog } from './members-dialog';
 import { MessageBox } from './message-box';
 import { MessageList } from './message-list';
-import { newId, quoteOf, textToDoc } from './model';
+import { newId, presenceText, quoteOf } from './model';
 import {
   discardOutgoing,
   getDraft,
@@ -138,6 +138,7 @@ export function ConversationView({ id }: { id: string }) {
     return <LoadingState label="Loading messages" className="m-auto" />;
   }
 
+  const { receipts, presence } = messages.data.pages[0] ?? {};
   const isChannel = c.kind === 'public' || c.kind === 'private';
   const people = (members.data ?? [])
     .map((m) => (m.memberId === organization.memberId ? 'You' : m.name))
@@ -151,16 +152,16 @@ export function ConversationView({ id }: { id: string }) {
     saveDraft(key, { replyTo: quote });
   }
 
-  function send(text: string) {
+  function send(body: RichDoc) {
     const clientId = newId();
     // A message deleted in the meantime cannot be quoted any more.
     const quote = replying && !replying.deleted ? replying : null;
     sendOutgoing(
       key,
-      { id: clientId, text, replyTo: quote, createdAt: new Date().toISOString(), error: null },
+      { id: clientId, body, replyTo: quote, createdAt: new Date().toISOString(), error: null },
       async () => {
         const { message } = await chatApi.post(organization.id, id, {
-          body: textToDoc(text),
+          body,
           replyToId: quote?.id,
           clientId,
         });
@@ -194,6 +195,9 @@ export function ConversationView({ id }: { id: string }) {
             <span className="truncate">{c.title}</span>
             {c.muted && <BellOff className="size-3.5 shrink-0 text-subtle" aria-label="Muted" />}
           </h2>
+          {c.kind === 'direct' && presence && (
+            <p className="truncate text-xs text-muted-foreground">{presenceText(presence)}</p>
+          )}
           {hasMembers && people && (
             <button
               type="button"
@@ -249,6 +253,7 @@ export function ConversationView({ id }: { id: string }) {
         conversation={c}
         items={items}
         outbox={outbox}
+        receipts={receipts}
         hasOlder={messages.hasNextPage}
         loadingOlder={messages.isFetchingNextPage}
         olderFailed={messages.isFetchNextPageError}
@@ -274,13 +279,8 @@ export function ConversationView({ id }: { id: string }) {
             onCancelReply={() => reply(null)}
             onCancelEdit={() => setEditing(null)}
             onSend={send}
-            onSaveEdit={async (target, text) => {
-              const { message } = await chatApi.edit(
-                organization.id,
-                id,
-                target.id,
-                textToDoc(text),
-              );
+            onSaveEdit={async (target, body) => {
+              const { message } = await chatApi.edit(organization.id, id, target.id, body);
               showMessage(queryClient, organization.id, id, message);
               setEditing(null);
             }}

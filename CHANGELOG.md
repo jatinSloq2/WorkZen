@@ -1,5 +1,11 @@
 # Changelog
 
+## Chat: rich text, message status and last seen
+
+- The rich text editor is back in chat; the background pattern is gone.
+- Sent, delivered and read ticks, and online or last seen in direct chats.
+- Migration `20273501000000_chat_receipts`. This replaces the earlier "no read receipts" choice.
+
 ## Chat: live messages and layout
 
 - A new, edited or deleted message now arrives with its live event, so screens no longer refetch.
