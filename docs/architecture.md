@@ -100,8 +100,8 @@ The browser only talks to the web origin. Next proxies `/api/*` to the API, so t
 
 ### `notifications`
 - **Inbox:** Read/unread, per-kind preferences (in-app/email), quiet hours, digest (off/daily/weekly).
-- **Outbox pattern:** Transactional write to `notification_outbox`, worker sends email (Mailpit) + pushes live updates.
-- **Live updates:** Server-Sent Events at `GET /api/v1/events`, session cookie, one stream per tab. Pushes travel over Redis pub/sub; access is checked again before each one.
+- **Outbox pattern:** Transactional write to `notification_outbox`, worker sends email (Mailpit) + pushes Socket.IO.
+- **Socket.IO:** `/socket.io` on API origin. Session cookie + `Origin` = `WEB_ORIGIN`. Room `user:<userId>`. Events: `notification:new`, `notification:unread`. Re-check access on push.
 - **Web polling:** Unread count every minute and on focus.
 - **Unsubscribe:** Public endpoint, single-use SHA-256 token, 30-day TTL, rate limited.
 

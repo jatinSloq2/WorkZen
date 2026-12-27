@@ -1,8 +1,5 @@
 'use client';
 
-import { Input } from '@/components/ui/input';
-import { Slider } from '@/components/ui/slider';
-
 import { useState, type ReactNode } from 'react';
 
 const Chip = ({
@@ -55,12 +52,12 @@ function Tasks() {
   const [list, set] = useState(['Write release notes · Asha']);
   return (
     <>
-      <Input
+      <input
         aria-label="Task name"
         placeholder="Type a task"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        className="min-h-11 rounded-lg border"
+        className="min-h-11 rounded-lg border border-(--line) bg-(--background) px-3"
       />
       <div className="flex flex-wrap gap-2">
         {['Asha', 'Ravi', 'Meera'].map((p) => (
@@ -102,12 +99,12 @@ function Thread() {
       ))}
       <div className="flex flex-wrap gap-2">
         <Chip onClick={() => setLikes(likes + 1)}>👍 {likes}</Chip>
-        <Input
+        <input
           aria-label="Reply"
           placeholder="Write a reply"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="min-h-11 w-auto min-w-0 flex-1 rounded-lg border"
+          className="min-w-0 flex-1 rounded-lg border border-(--line) bg-(--background) px-3"
         />
         <Chip
           onClick={() => {
@@ -154,21 +151,22 @@ function Capacity() {
   return (
     <>
       {['Asha', 'Ravi', 'Meera'].map((p, i) => (
-        <div key={p}>
+        <label key={p} className="block">
           <span className="flex justify-between">
             <b>{p}</b>
             <span>
               {load[i]}%{load[i]! > 100 ? ' · over capacity' : ''}
             </span>
           </span>
-          <Slider
-            aria-label={`${p} workload`}
+          <input
+            type="range"
             max={140}
             step={10}
-            value={[load[i]!]}
-            onValueChange={([v]) => set(load.map((n, j) => (j === i ? v! : n)))}
+            value={load[i]}
+            onChange={(e) => set(load.map((n, j) => (j === i ? Number(e.target.value) : n)))}
+            className="w-full accent-(--primary)"
           />
-        </div>
+        </label>
       ))}
     </>
   );

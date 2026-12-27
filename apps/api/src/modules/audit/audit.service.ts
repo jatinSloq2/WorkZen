@@ -7,8 +7,6 @@ import {
   type AuditListQuery,
 } from '@work/shared';
 import { pageOf, skipTake } from '../../lib/pagination';
-import { requestSource } from '../../lib/request-source';
-import { capture } from '../webhooks/webhooks.capture';
 import * as repo from './audit.repository';
 
 type Db = Prisma.TransactionClient;
@@ -40,11 +38,7 @@ export type ActivityInput = {
     | 'import_job'
     | 'issue_template'
     | 'project_template'
-    | 'recurring_rule'
-    | 'integration'
-    | 'api_key'
-    | 'webhook'
-    | 'calendar_feed';
+    | 'recurring_rule';
   resourceId?: string | null;
   metadata?: Record<string, unknown>;
 };
@@ -53,24 +47,18 @@ export type ActivityInput = {
  * Call this with the same transaction client as the change it records,
  * so a change and its log entry either both happen or neither does.
  */
-export async function record(db: Db, input: ActivityInput) {
-  // Phase I1: entries made through the public API say so, with the key's prefix.
-  const source = requestSource.getStore();
-  const metadata = source ? { ...input.metadata, ...source } : input.metadata;
-  const entry = await repo.createActivity(
+export function record(db: Db, input: ActivityInput) {
+  return repo.createActivity(
     {
       organizationId: input.organizationId,
       actorId: input.actorId,
       action: input.action,
       resourceType: input.resourceType,
       resourceId: input.resourceId ?? null,
-      metadata: (metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+      metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
     },
     db,
   );
-  // Phase I2: queue webhooks in the same transaction as the change.
-  await capture(db, input);
-  return entry;
 }
 
 type Row = Awaited<ReturnType<typeof repo.listActivity>>['rows'][number];

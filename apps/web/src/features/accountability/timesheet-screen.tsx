@@ -5,7 +5,6 @@ import { formatHours, formatMinutes, nextWeek, previousWeek, type TimesheetDto }
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { EmptyState, LoadingState } from '@/components/layout/states';
 import { Alert } from '@/components/ui/alert';
@@ -142,25 +141,25 @@ function Sheet({
           <EmptyState title="No time logged this week" description="Time logged on issues or with the timer shows up here." />
         </Card>
       ) : (
-        <Card className="overflow-hidden p-0">
-          <Table className="w-full min-w-[40rem] text-[13px]">
-            <TableCaption className="sr-only">Hours per issue and day</TableCaption>
-            <TableHeader>
-              <TableRow className="border-b border-border text-left">
-                <TableHead scope="col" className="px-3 py-2 font-semibold">Issue</TableHead>
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full min-w-[40rem] text-[13px]">
+            <caption className="sr-only">Hours per issue and day</caption>
+            <thead>
+              <tr className="border-b border-border text-left">
+                <th scope="col" className="px-3 py-2 font-semibold">Issue</th>
                 {sheet.days.map((d) => (
-                  <TableHead key={d} scope="col" className="px-2 py-2 text-right font-semibold">
+                  <th key={d} scope="col" className="px-2 py-2 text-right font-semibold">
                     <span className="block">{weekday(d)}</span>
                     <span className="block text-xs font-normal text-muted-foreground">{dayOfMonth(d)}</span>
-                  </TableHead>
+                  </th>
                 ))}
-                <TableHead scope="col" className="px-3 py-2 text-right font-semibold">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-divider">
+                <th scope="col" className="px-3 py-2 text-right font-semibold">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-divider">
               {sheet.rows.map((r, i) => (
-                <TableRow key={r.issue?.id ?? `hidden-${i}`}>
-                  <TableHead scope="row" className="px-3 py-2 text-left font-normal">
+                <tr key={r.issue?.id ?? `hidden-${i}`}>
+                  <th scope="row" className="px-3 py-2 text-left font-normal">
                     {r.issue ? (
                       <Link
                         href={workspacePath(slug, `/issues/${r.issue.key}`)}
@@ -172,31 +171,31 @@ function Sheet({
                     ) : (
                       <span className="text-muted-foreground">Issues you cannot open</span>
                     )}
-                  </TableHead>
+                  </th>
                   {r.minutesByDay.map((m, idx) => (
-                    <TableCell key={idx} className="px-2 py-2 text-right tabular-nums">
+                    <td key={idx} className="px-2 py-2 text-right tabular-nums">
                       {m > 0 ? formatMinutes(m) : <span className="text-subtle">–</span>}
-                    </TableCell>
+                    </td>
                   ))}
-                  <TableCell className="px-3 py-2 text-right font-semibold tabular-nums">{formatMinutes(r.totalMinutes)}</TableCell>
-                </TableRow>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMinutes(r.totalMinutes)}</td>
+                </tr>
               ))}
-            </TableBody>
+            </tbody>
             <tfoot>
-              <TableRow className="border-t border-border-strong">
-                <TableHead scope="row" className="px-3 py-2 text-left font-semibold">Total</TableHead>
+              <tr className="border-t border-border-strong">
+                <th scope="row" className="px-3 py-2 text-left font-semibold">Total</th>
                 {sheet.dayTotals.map((m, idx) => (
-                  <TableCell key={idx} className="px-2 py-2 text-right font-semibold tabular-nums">
+                  <td key={idx} className="px-2 py-2 text-right font-semibold tabular-nums">
                     {m > 0 ? formatMinutes(m) : '–'}
-                  </TableCell>
+                  </td>
                 ))}
-                <TableCell className="px-3 py-2 text-right font-bold tabular-nums">
+                <td className="px-3 py-2 text-right font-bold tabular-nums">
                   {formatMinutes(sheet.totalMinutes)}
                   <Badge className="ml-2">{formatHours(sheet.totalMinutes)} h</Badge>
-                </TableCell>
-              </TableRow>
+                </td>
+              </tr>
             </tfoot>
-          </Table>
+          </table>
         </Card>
       )}
     </div>

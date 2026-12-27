@@ -1,38 +1,5 @@
 # Changelog
 
-## Team chat phase C2: channels and threads
-
-- Project, public and private channels, and threads.
-- People who leave a team keep its history read only; deleting a team keeps its chat.
-- Owners and admins can open every team chat and public channel.
-- Chat loads from the server first and makes far fewer requests.
-- Live updates for chat and notifications use Server-Sent Events, which work with web and API on
-  different domains. Socket.IO and both its packages are removed.
-- Deleting a message now has the same 15-minute limit as editing.
-- Migration `20273401000000_chat_channels_threads`. No new variables or packages.
-
-## Team chat phase C1: team chat and direct messages
-
-- A chat for every team, following team membership, and direct messages between two people.
-- Unread badge, mute, edit within 15 minutes, delete, live updates with polling as a fallback.
-- Migration `20273301000000_team_chat`. No new variables or packages.
-
-## Integrations phase I3: calendar feeds
-
-- Secret iCal links for due dates, time off and holidays, with their screen.
-- Migration `20273201000000_calendar_feeds`. No new variables or packages.
-
-## Integrations phase I2: outgoing webhooks
-
-- Signed webhooks with retries, a delivery log and internal-address protection, plus their screens.
-- Migration `20273101000000_webhooks`. No new variables or packages.
-
-## Integrations phase I0: foundation, and wiring for the I1 public API
-
-- Added the missing database models, routes and audit actions, and the Integrations screen.
-- New required production variable: `INTEGRATION_ENCRYPTION_KEY`.
-- Details and next steps: `docs/integrations-progress.md`.
-
 ## Phase 7, parts 2 to 5: board, quick create and shortcuts, command palette, dark mode
 
 - **Review and testing default to OFF until Phase 9** (migration `20261220000100_stages_default_off`; existing projects were switched off too). Nothing can write an approval before Phase 9, so Done would be unreachable. Phase 9 flips both defaults back to true. The `reviews` table is the one approval record; Phase 9 extends it.

@@ -1,4 +1,3 @@
-import { site } from '@/lib/seo/meta';
 const sections = [
   ['Features', '#features'],
   ['Screens', '#screens'],
@@ -7,11 +6,11 @@ const sections = [
   ['Workload', '#workload'],
   ['FAQ', '#faq'],
 ];
-const url = encodeURIComponent(site);
+const url = encodeURIComponent(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001');
 const share = [
   ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${url}`],
   ['X', `https://x.com/intent/post?url=${url}`],
-  ['Email', `mailto:?subject=Workhuddle&body=${url}`],
+  ['Email', `mailto:?subject=Workzen&body=${url}`],
 ];
 
 export function Rails() {

@@ -114,10 +114,9 @@ export function HolidaysScreen() {
       {calendars.isError && (
         <Alert variant="error">
           Could not load the holiday calendars.{' '}
-          <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void calendars.refetch()}>
+          <button type="button" className="underline" onClick={() => void calendars.refetch()}>
             Try again
-          </Button>
+          </button>
         </Alert>
       )}
 
@@ -183,10 +182,9 @@ export function HolidaysScreen() {
           {holidays.isError ? (
             <Alert variant="error">
               Could not load the holidays.{' '}
-              <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void holidays.refetch()}>
+              <button type="button" className="underline" onClick={() => void holidays.refetch()}>
                 Try again
-              </Button>
+              </button>
             </Alert>
           ) : (
             <Card>
@@ -219,21 +217,21 @@ export function HolidaysScreen() {
             {canManage && (
               <>
                 {' '}
-                <Button
-                  variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline"
+                <button
+                  type="button"
+                  className="underline"
                   onClick={() => setRenamingCalendar(true)}
                 >
                   Rename this calendar
-                </Button>
+                </button>
                 {' · '}
-                <Button
-                  variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline"
+                <button
+                  type="button"
+                  className="underline"
                   onClick={() => setRemovingCalendar(true)}
                 >
                   Delete this calendar
-                </Button>
+                </button>
               </>
             )}
           </p>

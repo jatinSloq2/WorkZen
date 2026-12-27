@@ -7,8 +7,8 @@ import { features } from '@/content/routes';
 import { featurePages } from '@/content/features';
 
 export const metadata = seo(
-  'Work management features',
-  'Projects, tasks, workload, blockers and reports in one Workhuddle workspace.',
+  'Features',
+  'Projects, tasks, workload, blockers and reports in one Workzen workspace.',
   '/features',
 );
 

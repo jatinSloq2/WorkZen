@@ -1,4 +1,3 @@
-import { assertWithinLimit } from '../billing/billing.service';
 import type { Prisma } from '@prisma/client';
 import type {
   AddProjectMemberInput,
@@ -266,8 +265,6 @@ export async function create(ctx: OrgContext, input: CreateProjectInput) {
     ? await resolveRunner(organization.id, input.managerId, 'managerId')
     : null;
 
-  await assertWithinLimit(organization.id, 'projects');
-
   try {
     const id = await prisma.$transaction(async (tx) => {
       const row = await repo.createProject(
@@ -474,8 +471,6 @@ export async function setArchived(ctx: OrgContext, projectId: string, archived: 
       archived ? 'This project is already archived' : 'This project is not archived',
     );
   }
-  // Restoring a project uses a project slot again.
-  if (!archived) await assertWithinLimit(organization.id, 'projects');
   await prisma.$transaction(async (tx) => {
     await repo.updateProject(row.id, { archivedAt: archived ? new Date() : null }, tx);
     await audit.record(tx, {

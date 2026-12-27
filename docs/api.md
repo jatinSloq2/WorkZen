@@ -307,7 +307,7 @@ Under `/organizations/:orgId/notifications`, all needing `notifications.use`. Ev
 
 Public, rate limited (30 an hour): `POST /api/v1/notifications/unsubscribe { token }` returns `{ result: { target, label } }`. The token is single use, valid 30 days, stored only as a SHA-256 hash, and turns off email for one kind (or the digest). A used, expired or unknown token gives the same 400.
 
-Server-Sent Events at `GET /api/v1/events`, opened on the web app's own address with the session cookie. Events: `notification:new` (`{ organizationId, notification }`), `notification:unread` (`{ organizationId, unread }`) and `chat:changed` (`{ organizationId, conversationId }`). Each person receives only their own, and access is checked again before each push. While the stream is down the web app polls.
+Socket.IO on the API origin, path `/socket.io`: the session cookie is the credential and the `Origin` must equal `WEB_ORIGIN`. A connection joins only the room `user:<userId>`. Events: `notification:new` (`{ organizationId, notification }`) and `notification:unread` (`{ organizationId, unread }`). The server re-checks access before each push. The web app polls the unread count every minute and on focus instead.
 
 ## Phase 13A: security and admin
 

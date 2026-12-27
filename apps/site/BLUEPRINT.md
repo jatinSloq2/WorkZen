@@ -1,4 +1,4 @@
-# Workhuddle site blueprint
+# Workzen site blueprint
 
 ## Design plan
 - Colour: the app's tokens (`src/styles/tokens.css`). Lime means action, violet means context. Paper sections break up the dark.

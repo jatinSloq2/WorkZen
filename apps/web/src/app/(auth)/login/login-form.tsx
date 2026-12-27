@@ -9,7 +9,7 @@ import {
   type TwoFactorChallengeDto,
 } from '@work/shared';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/ui/alert';
@@ -19,7 +19,6 @@ import { authApi } from '@/features/auth/api';
 import { applyApiError } from '@/features/auth/form-errors';
 import { ME_KEY } from '@/features/auth/hooks';
 import { ApiError } from '@/lib/api-client';
-import { busy } from '@/lib/busy';
 
 /** The second step: the code from an authenticator app, or a recovery code. */
 function TwoFactorStep({
@@ -113,16 +112,8 @@ function TwoFactorStep({
 /** Only follow same-site paths, never an address from the query string. */
 const safeNext = (next: string | null) => (next && /^\/(?![/\\])/.test(next) ? next : '/');
 
-/**
- * A full page load, not router.replace: the router can still hold the redirect to /login that
- * it cached before the session cookie existed, which left people on this screen.
- */
-function enterApp(path: string) {
-  busy.block('Opening your workspace…');
-  window.location.assign(path);
-}
-
 export function LoginForm() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const nextPath = safeNext(useSearchParams().get('next'));
   const [formError, setFormError] = useState<string>();
@@ -147,7 +138,7 @@ export function LoginForm() {
         return;
       }
       queryClient.setQueryData(ME_KEY, result.user);
-      enterApp(nextPath);
+      router.replace(nextPath);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') setUnverified(true);
       else setFormError(applyApiError(err, setError));
@@ -167,7 +158,7 @@ export function LoginForm() {
     return (
       <TwoFactorStep
         challenge={challenge}
-        onDone={() => enterApp(nextPath)}
+        onDone={() => router.replace(nextPath)}
         onExpired={() => {
           setChallenge(undefined);
           form.setValue('password', '');

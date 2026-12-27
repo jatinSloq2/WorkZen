@@ -1,2 +1,2 @@
-export const APP_NAME = 'Workhuddle';
-export const APP_TAGLINE = 'Everything your team needs to move forward.';
+export const APP_NAME = 'Workzen';
+export const APP_TAGLINE = 'Plan clearly. Execute boldly.';

@@ -221,10 +221,9 @@ export function DataExportScreen() {
       {list.isError && (
         <Alert variant="error" className="mb-4">
           Could not load your exports.{' '}
-          <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void list.refetch()}>
+          <button type="button" className="underline" onClick={() => void list.refetch()}>
             Try again
-          </Button>
+          </button>
         </Alert>
       )}
 

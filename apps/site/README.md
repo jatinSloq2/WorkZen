@@ -1,4 +1,4 @@
-# Workhuddle marketing site (`@work/site`)
+# Workzen marketing site (`@work/site`)
 
 The public website, separate from the product app in `apps/web`.
 

@@ -121,17 +121,6 @@ export const PERMISSIONS = {
     team_lead: 'all',
     employee: 'all',
   },
-  // Phase C1. Writing in a team chat or a direct message. Reading needs no permission: it follows
-  // from being in the team or the conversation, so owners and admins get no extra access.
-  'chat.post': {
-    owner: 'all',
-    admin: 'all',
-    manager: 'all',
-    team_lead: 'all',
-    employee: 'all',
-  },
-  // Phase C2. Creating public and private channels.
-  'chat.channels.create': { owner: 'all', admin: 'all', manager: 'all', team_lead: 'all' },
   'comments.moderate': { owner: 'all', admin: 'all', manager: 'own' },
   'reactions.create': {
     owner: 'all',
@@ -182,10 +171,6 @@ export const PERMISSIONS = {
     employee: 'self',
   },
   'billing.manage': { owner: 'all' },
-
-  // Phase I0. Connections to outside services. A project manager's narrower right (their own
-  // project's GitHub repositories and email-in address) arrives with those phases.
-  'integrations.manage': { owner: 'all', admin: 'all' },
 
   // Phase 9: accountability and time.
   // Asking for a review needs the same standing as editing the issue. Deciding is `work.approve`

@@ -55,10 +55,9 @@ export function TwoFactorCard() {
         {status.isError && (
           <Alert variant="error">
             We couldn’t load this.{' '}
-            <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => status.refetch()}>
+            <button className="underline" onClick={() => status.refetch()}>
               Try again
-            </Button>
+            </button>
           </Alert>
         )}
         {status.data && !enabled && (
@@ -173,10 +172,9 @@ export function SessionsCard() {
         {sessions.isError && (
           <Alert variant="error">
             We couldn’t load your sessions.{' '}
-            <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => sessions.refetch()}>
+            <button className="underline" onClick={() => sessions.refetch()}>
               Try again
-            </Button>
+            </button>
           </Alert>
         )}
         <ul className="divide-y divide-border rounded-card border border-border">

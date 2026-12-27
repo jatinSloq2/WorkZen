@@ -12,7 +12,6 @@ const columns: { label: string; links: [string, string][] }[] = [
       ['Changelog', '/changelog'],
       ['Roadmap', '/roadmap'],
       ['Comparisons', '/compare'],
-      ['Book a demo', '/demo'],
     ],
   },
   menus[1]!,
@@ -21,10 +20,7 @@ const columns: { label: string; links: [string, string][] }[] = [
     links: [
       ['All resources', '/resources'],
       ['Blog', '/blog'],
-      ['Getting started', '/getting-started'],
       ['Guides', '/guides'],
-      ['Playbooks', '/playbooks'],
-      ['Glossary', '/glossary'],
       ['Templates', '/templates'],
       ['Help center', '/help'],
       ['FAQ', '/faq'],
@@ -37,16 +33,11 @@ const columns: { label: string; links: [string, string][] }[] = [
       ['About', '/about'],
       ['Careers', '/careers'],
       ['Contact', '/contact'],
-      ['Partners', '/partners'],
-      ['Brand', '/brand'],
-      ['Site map', '/site-map'],
     ],
   },
   {
     label: 'Legal',
     links: [
-      ['Trust center', '/trust'],
-      ['Acceptable use', '/acceptable-use'],
       ['Privacy', '/privacy'],
       ['Terms', '/terms'],
       ['Cookies', '/cookies'],
@@ -83,7 +74,7 @@ export function Footer() {
         <a href="#main" className="btn">
           Back to top ↑
         </a>
-        <p className="text-sm opacity-70">© {new Date().getFullYear()} Workhuddle</p>
+        <p className="text-sm opacity-70">© {new Date().getFullYear()} Workzen</p>
       </div>
     </footer>
   );

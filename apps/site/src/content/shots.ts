@@ -1,22 +1,21 @@
 /**
  * Screenshots used on the home page.
- * `file` is the image name, saved twice: public/shots/light/<file>.png and public/shots/dark/<file>.png.
- * The site shows the opposite theme so the screen stands out. Leave `file` empty for a titled frame.
- * Use 16:9 images (1920 x 1080).
+ * To replace a placeholder: put the image in apps/site/public/shots/ and set `src`, e.g. src: '/shots/board.png'.
+ * Use 16:10 images (1600 x 1000). They are cropped from the bottom if taller.
  */
 export const shots = {
-  backlog: { title: 'Backlog', file: 'backlogs' },
-  board: { title: 'Kanban board', file: 'kanban' },
-  issue: { title: 'Issues', file: 'issues' },
-  reports: { title: 'Reports', file: 'reports' },
-  'my-issues': { title: 'My issues', file: 'my-issues' },
-  workload: { title: 'Workload', file: 'workload' },
-  'daily-updates': { title: 'Daily updates', file: 'daily-updates' },
-  timesheet: { title: 'Timesheet', file: 'timesheet' },
-  inbox: { title: 'Inbox', file: 'inbox' },
-  search: { title: 'Search', file: 'search' },
-  blockers: { title: 'Blockers', file: 'blockers' },
-  'time-off': { title: 'Time off', file: 'time-off' },
-} satisfies Record<string, { title: string; file: string }>;
+  backlog: { title: 'Backlog', src: '' },
+  board: { title: 'Kanban board', src: '' },
+  issue: { title: 'Issue page', src: '' },
+  reports: { title: 'Reports', src: '' },
+  'my-issues': { title: 'My issues', src: '' },
+  workload: { title: 'Workload', src: '' },
+  'daily-updates': { title: 'Daily updates', src: '' },
+  timesheet: { title: 'Timesheet', src: '' },
+  inbox: { title: 'Inbox', src: '' },
+  search: { title: 'Search', src: '' },
+  blockers: { title: 'Blockers', src: '' },
+  'time-off': { title: 'Time off', src: '' },
+} satisfies Record<string, { title: string; src: string }>;
 
 export type ShotId = keyof typeof shots;

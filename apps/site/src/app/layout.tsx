@@ -6,15 +6,16 @@ import '@fontsource-variable/jetbrains-mono';
 import '@/styles/globals.css';
 import { Header } from '@/components/navigation/header';
 import { Footer } from '@/components/footer/footer';
-import { allowIndexing, site, siteName } from '@/lib/seo/meta';
 
 export const metadata: Metadata = {
-  title: { default: 'Workhuddle', template: '%s | Workhuddle' },
-  description: 'Projects. People. Progress. All in one workspace.',
-  metadataBase: new URL(site),
-  openGraph: { siteName, type: 'website' },
+  title: { default: 'Workzen', template: '%s | Workzen' },
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3001'),
+  openGraph: { siteName: 'Workzen', type: 'website' },
   // Set NEXT_PUBLIC_ALLOW_INDEXING=true at launch.
-  robots: { index: allowIndexing, follow: allowIndexing },
+  robots:
+    process.env.NEXT_PUBLIC_ALLOW_INDEXING === 'true'
+      ? { index: true, follow: true }
+      : { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

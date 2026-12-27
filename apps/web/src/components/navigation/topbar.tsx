@@ -32,7 +32,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
-import { ChatButton } from '@/features/chat/chat-button';
 import { NotificationBell } from '@/features/notifications/notification-bell';
 import { OrgProvider } from '@/features/organizations/org-context';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -177,7 +176,6 @@ export function Topbar({
 
       {org && (
         <OrgProvider organization={org}>
-          <ChatButton />
           <NotificationBell />
         </OrgProvider>
       )}

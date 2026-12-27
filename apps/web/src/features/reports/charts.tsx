@@ -1,13 +1,10 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useId } from 'react';
 
 /*
  * Phase 11B: small SVG charts. The repo has no chart library, so these are drawn by hand. Every
- * chart is a picture of a table that sits under it in a collapsible, so the same figures can be read
+ * chart is a picture of a table that sits under it in a <details>, so the same figures can be read
  * with a keyboard or a screen reader. The picture itself is described by one sentence.
  */
 
@@ -57,37 +54,32 @@ function Legend({ series }: { series: ChartSeries[] }) {
 
 function DataTable({ labels, series, unit, caption }: { labels: string[]; series: ChartSeries[]; unit?: string; caption: string }) {
   return (
-    <Collapsible className="text-[13px]">
-      <CollapsibleTrigger className="group flex items-center gap-1 text-muted-foreground hover:text-foreground">
-        <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />
-        Show the figures as a table
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-      <div className="mt-2">
-        <Table className="w-full min-w-0">
-          <TableCaption className="sr-only">{caption}</TableCaption>
-          <TableHeader>
-            <TableRow className="border-b border-divider">
-              <TableHead scope="col" className="py-1 pl-0 pr-4 font-semibold">Period</TableHead>
+    <details className="text-[13px]">
+      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Show the figures as a table</summary>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr className="border-b border-divider">
+              <th scope="col" className="py-1 pr-4 font-semibold">Period</th>
               {series.map((s) => (
-                <TableHead key={s.name} scope="col" className="py-1 pl-0 pr-4 text-right font-semibold">{s.name}</TableHead>
+                <th key={s.name} scope="col" className="py-1 pr-4 text-right font-semibold">{s.name}</th>
               ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+            </tr>
+          </thead>
+          <tbody>
             {labels.map((l, i) => (
-              <TableRow key={l} className="border-b border-divider/60">
-                <TableHead scope="row" className="py-1 pl-0 pr-4 font-normal">{l}</TableHead>
+              <tr key={l} className="border-b border-divider/60">
+                <th scope="row" className="py-1 pr-4 font-normal">{l}</th>
                 {series.map((s) => (
-                  <TableCell key={s.name} className="py-1 pl-0 pr-4 text-right tabular-nums">{fmt(s.values[i] ?? null, unit)}</TableCell>
+                  <td key={s.name} className="py-1 pr-4 text-right tabular-nums">{fmt(s.values[i] ?? null, unit)}</td>
                 ))}
-              </TableRow>
+              </tr>
             ))}
-          </TableBody>
-        </Table>
+          </tbody>
+        </table>
       </div>
-    </CollapsibleContent>
-      </Collapsible>
+    </details>
   );
 }
 

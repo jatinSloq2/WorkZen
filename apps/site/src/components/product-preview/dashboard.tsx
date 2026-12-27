@@ -1,7 +1,5 @@
 'use client';
 
-import { Checkbox } from '@/components/ui/checkbox';
-
 import { useState, type KeyboardEvent } from 'react';
 
 type Task = { name: string; who: string; done: boolean; blocked?: boolean };
@@ -92,7 +90,7 @@ export function Dashboard() {
 
   return (
     <figure
-      aria-label="Interactive Workhuddle preview"
+      aria-label="Interactive Workzen preview"
       className="grid gap-3 text-sm lg:grid-cols-[11rem_1fr]"
     >
       <div
@@ -149,7 +147,12 @@ export function Dashboard() {
               {tasks.map((x) => (
                 <li key={x.name} className="border-t border-(--line)">
                   <label className="flex min-h-14 cursor-pointer items-center gap-3">
-                    <Checkbox checked={x.done} onCheckedChange={() => toggle(x.name)} />
+                    <input
+                      type="checkbox"
+                      checked={x.done}
+                      onChange={() => toggle(x.name)}
+                      className="size-4 accent-(--primary)"
+                    />
                     <span className={`flex-1 ${x.done ? 'line-through opacity-60' : ''}`}>
                       {x.name}
                       <span className="block text-xs opacity-70">{x.who}</span>

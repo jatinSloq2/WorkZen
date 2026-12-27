@@ -1,11 +1,13 @@
 import { seo } from '@/lib/seo/meta';
 import { Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
-import { TemplateStudio } from '@/components/sections/studio';
+import { Cta } from '@/components/sections/endmatter';
+import { CopyCards } from '@/components/sections/library-tools';
+import { templates } from '@/content/library';
 
 export const metadata = seo(
-  'Free task and project templates',
-  'Free outlines from Workhuddle that you can copy into a task, project or message for your team.',
+  'Templates',
+  'Copy a template into a task, project or message.',
   '/templates',
 );
 
@@ -16,9 +18,10 @@ export default function Page() {
       title="Start from a good outline."
       intro="Copy a template into a task, project or message."
     >
-      <Section eyebrow="COPY AND USE" title="Pick one, fill it in, copy it.">
-        <TemplateStudio />
+      <Section eyebrow="COPY AND USE" title="Six everyday templates.">
+        <CopyCards items={templates} />
       </Section>
+      <Cta title="Put it into practice." />
     </Shell>
   );
 }

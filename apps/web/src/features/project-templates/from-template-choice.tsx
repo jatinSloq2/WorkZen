@@ -45,10 +45,9 @@ export function FromTemplateChoice({ onDone }: { onDone: () => void }) {
     return (
       <p className="text-[13px] text-muted-foreground" role="status">
         Project templates could not be loaded.{' '}
-        <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void list.refetch()}>
+        <button type="button" className="underline" onClick={() => void list.refetch()}>
           Try again
-        </Button>
+        </button>
       </p>
     );
   }

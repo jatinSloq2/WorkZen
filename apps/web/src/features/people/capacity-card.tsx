@@ -15,7 +15,6 @@ import { toast } from 'sonner';
 import { BentoCard } from '@/components/layout/bento';
 import { EmptyState } from '@/components/layout/states';
 import { TextField } from '@/components/text-field';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -172,11 +171,13 @@ export function CapacityCard({ memberId, name }: { memberId: string; name: strin
                       const n = i + 1;
                       return (
                         <label key={day} className="flex items-center gap-1.5 text-[13px]">
-                          <Checkbox
+                          <input
+                            type="checkbox"
+                            className="size-4 rounded border-border"
                             checked={days.includes(n)}
-                            onCheckedChange={(v) =>
+                            onChange={(e) =>
                               setDays((cur) =>
-                                v === true ? [...cur, n].sort() : cur.filter((d) => d !== n),
+                                e.target.checked ? [...cur, n].sort() : cur.filter((d) => d !== n),
                               )
                             }
                           />

@@ -32,7 +32,7 @@ import { startSession } from '../auth/session.service';
 import { cancelOnSignIn as cancelResetOnSignIn } from '../two-factor-reset/two-factor-reset.service';
 import * as repo from './two-factor.repository';
 
-const ISSUER = 'Workhuddle';
+const ISSUER = 'Workzen';
 
 type Secret = NonNullable<Awaited<ReturnType<typeof repo.findSecret>>>;
 

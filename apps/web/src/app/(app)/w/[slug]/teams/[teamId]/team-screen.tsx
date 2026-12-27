@@ -30,7 +30,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { TeamChatButton } from '@/features/chat/team-chat-button';
 import { RoleBadge } from '@/features/members/role-badge';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
@@ -190,7 +189,6 @@ export function TeamScreen() {
         }
         actions={
           <>
-            {(t.isMember || organization.role === 'owner' || organization.role === 'admin') && <TeamChatButton teamId={t.id} />}
             {t.canManage && (
               <Button variant="secondary" onClick={() => setEditing(true)}>
                 <Pencil className="size-4" aria-hidden /> Edit

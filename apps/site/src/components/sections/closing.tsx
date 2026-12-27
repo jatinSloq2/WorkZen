@@ -1,9 +1,3 @@
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
 import { LogoPlay } from './logo-play';
 import Link from 'next/link';
 import { solutions } from '@/content/routes';
@@ -21,7 +15,7 @@ const cases: [keyof typeof solutions, string][] = [
 ];
 const faq = [
   [
-    'What is Workhuddle?',
+    'What is Workzen?',
     'A workspace to organize projects, coordinate teams and keep responsibilities clear.',
   ],
   [
@@ -71,16 +65,14 @@ export function Closing() {
       </Section>
 
       <Section id="faq" eyebrow="FAQ" title="Questions, answered.">
-        <Accordion type="multiple" className="max-w-3xl space-y-3">
+        <div className="max-w-3xl space-y-3">
           {faq.map(([q, a]) => (
-            <AccordionItem key={q} value={q!} data-reveal className="panel">
-              <AccordionTrigger className="min-h-11 font-bold" mark={<span aria-hidden>▾</span>}>
-                {q}
-              </AccordionTrigger>
-              <AccordionContent className="pt-2 opacity-80">{a}</AccordionContent>
-            </AccordionItem>
+            <details key={q} data-reveal className="panel">
+              <summary className="min-h-11 cursor-pointer content-center font-bold">{q}</summary>
+              <p className="pt-2 opacity-80">{a}</p>
+            </details>
           ))}
-        </Accordion>
+        </div>
       </Section>
 
       <section className="wrap pt-(--space-section)">

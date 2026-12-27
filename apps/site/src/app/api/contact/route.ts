@@ -1,7 +1,7 @@
-import { connect } from '@tidbcloud/serverless';
 import { NextResponse } from 'next/server';
+import { db } from '@/lib/prisma';
 
-const topics = ['Sales', 'Support', 'Security', 'Feedback', 'Careers', 'Meeting'];
+const topics = ['Sales', 'Support', 'Security', 'Feedback'];
 const hits = new Map<string, number[]>();
 const reply = (status: number, error?: string) => NextResponse.json({ error }, { status });
 
@@ -49,10 +49,9 @@ export async function POST(request: Request) {
     return reply(429, 'Too many messages. Try again later.');
 
   try {
-    await connect({ url: process.env.DATABASE_URL }).execute(
-      'INSERT INTO contact_messages (id, name, email, company, topic, message) VALUES (?, ?, ?, ?, ?, ?)',
-      [crypto.randomUUID(), name, email, company || null, topic, message],
-    );
+    await db().contactMessage.create({
+      data: { name, email, company: company || null, topic, message },
+    });
   } catch (error) {
     console.error('Contact message not saved', error instanceof Error ? error.name : error);
     return reply(503, 'The message was not saved. Try again later.');

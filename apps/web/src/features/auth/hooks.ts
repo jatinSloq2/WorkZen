@@ -1,9 +1,9 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 import { ApiError } from '@/lib/api-client';
-import { busy } from '@/lib/busy';
 import { authApi } from './api';
 
 export const ME_KEY = ['me'] as const;
@@ -25,19 +25,17 @@ export function useMe() {
   });
 }
 
-let signingOut = false;
-
-/** Ends the session and loads the sign-in page fresh, which also clears every cached query. */
+/** Ends the session, clears every cached query and returns to the sign-in page. */
 export function useSignOut() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   return useCallback(async () => {
-    if (signingOut) return;
-    signingOut = true;
-    busy.block('Signing out…');
     try {
       await authApi.logout();
     } finally {
-      // A full load drops cached data and cached redirects.
-      window.location.assign('/login');
+      queryClient.clear();
+      queryClient.setQueryData(ME_KEY, null);
+      router.replace('/login');
     }
-  }, []);
+  }, [router, queryClient]);
 }

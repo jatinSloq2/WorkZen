@@ -214,7 +214,7 @@ export async function deliverNotificationEmail(
         { label: `Stop ${NOTIFICATION_KIND_LABELS[kind].toLowerCase()} emails`, url: unsubscribeUrl },
       ),
       headers: mailHeaders(unsubscribeUrl),
-      messageId: `<${deliveryId}@workhuddle.mail>`,
+      messageId: `<${deliveryId}@workzen.mail>`,
     };
     await send(mail);
   } catch (err) {
@@ -310,7 +310,7 @@ export async function deliverDigestEmail(
       text: base.text.replace('\n\nOpen your inbox', `\n${listText}\n\nOpen your inbox`),
       html: base.html.replace('<p><a href=', `${listHtml}<p><a href=`),
       headers: mailHeaders(unsubscribeUrl),
-      messageId: `<${runId}@workhuddle.mail>`,
+      messageId: `<${runId}@workzen.mail>`,
     });
   } catch (err) {
     await settle('digest', runId, attempt, err, now);

@@ -14,7 +14,6 @@ import {
 } from '@work/shared';
 import { Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
@@ -38,12 +37,13 @@ function Check({
   const id = useId();
   return (
     <div className="flex items-start gap-2">
-      <Checkbox
+      <input
         id={id}
-                className="mt-0.5"
+        type="checkbox"
+        className="mt-0.5 size-4 accent-[var(--primary)]"
         checked={checked}
         disabled={disabled}
-        onCheckedChange={(v) => onChange(v === true)}
+        onChange={(e) => onChange(e.target.checked)}
       />
       <label htmlFor={id} className="text-[13px]">
         {children}

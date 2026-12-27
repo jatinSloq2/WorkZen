@@ -1,17 +1,10 @@
-import { ok } from './lib/http';
-import { razorpayWebhook } from './modules/billing/payments.service';
-import { listPlans } from './modules/billing/billing.service';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env';
-import { eventsHandler } from './realtime/sse';
 import { logger } from './lib/logger';
-import { scrubKeys } from './lib/scrub';
-import { createPublicApiRouter } from './modules/public-api/public-api.routes';
-import { createCalendarFeedRouter } from './modules/calendar/calendar.routes';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFound } from './middleware/error-handler';
 import { createLimiters, type RateLimitSettings } from './middleware/rate-limit';
@@ -24,11 +17,12 @@ import { createPlatformAdminRouter } from './modules/platform-admin/platform-adm
 import { healthRouter } from './modules/health/health.routes';
 
 export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
-  const rateLimit: RateLimitSettings = options.rateLimit ?? {
-    enabled: env.RATE_LIMIT_ENABLED && env.NODE_ENV !== 'test',
-    store: env.NODE_ENV === 'test' ? 'memory' : 'redis',
-  };
-  const limiters = createLimiters(rateLimit);
+  const limiters = createLimiters(
+    options.rateLimit ?? {
+      enabled: env.RATE_LIMIT_ENABLED && env.NODE_ENV !== 'test',
+      store: env.NODE_ENV === 'test' ? 'memory' : 'redis',
+    },
+  );
 
   const app = express();
   app.disable('x-powered-by');
@@ -37,16 +31,6 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
   app.use(
     pinoHttp({
       logger,
-      // Phase I1: an API key sent in a URL by mistake must not reach the logs.
-      serializers: {
-        req: (req: { url?: string; query?: unknown }) => ({
-          ...req,
-          url: scrubKeys(req.url),
-          query: scrubKeys(req.query),
-          // Phase I3: a calendar link is a secret and sits in the path.
-          params: scrubKeys((req as { params?: unknown }).params),
-        }),
-      },
       genReqId: (req, res) => {
         const id = String(req.headers['x-request-id'] ?? randomUUID());
         res.setHeader('x-request-id', id);
@@ -56,22 +40,12 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
     }),
   );
   app.use(helmet());
-  // Before the JSON parser and CSRF check: the signature covers the raw bytes Razorpay sent.
-  app.post('/api/v1/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }), razorpayWebhook);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-
-  // Phase I1: the public API authenticates with a key, not a cookie, so it has no CSRF check.
-  app.use('/api/public/v1', createPublicApiRouter(rateLimit));
-  // Phase I3: calendar apps read a secret link. No cookie, so no CSRF check.
-  app.use('/api/calendar', createCalendarFeedRouter(rateLimit));
 
   const api = express.Router();
   api.use(csrfProtection);
   api.use(healthRouter);
-  // Live updates as Server-Sent Events.
-  api.get('/events', eventsHandler);
-  api.get('/plans', async (_req, res) => ok(res, await listPlans()));
   api.use('/auth', createAuthRouter(limiters));
   api.use('/organizations', createOrganizationsRouter(limiters));
   api.use('/invitations', createInvitationsRouter(limiters));

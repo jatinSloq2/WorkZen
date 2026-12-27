@@ -1,8 +1,7 @@
-import { SOCKET_EVENT_CHAT, SOCKET_EVENT_NEW_NOTIFICATION, SOCKET_EVENT_UNREAD_COUNT } from '@work/shared';
+import { SOCKET_EVENT_NEW_NOTIFICATION, SOCKET_EVENT_UNREAD_COUNT } from '@work/shared';
 import {
   INITIAL_STATE,
   nextState,
-  parseChatPush,
   parseNewPush,
   parseUnreadPush,
   reconnectDelay,
@@ -28,7 +27,6 @@ export type ManagerDeps = {
   onStatus: (state: SocketState, previous: SocketState) => void;
   onUnread: (push: { organizationId: string; unread: number }) => void;
   onNew: (push: { organizationId: string }) => void;
-  onChat?: (push: { organizationId: string; conversationId: string }) => void;
   /** Called after repeated failures: a good moment to check that the session still exists. */
   onTrouble: (attempt: number) => void;
 };
@@ -103,11 +101,6 @@ export function createSocketManager(deps: ManagerDeps): SocketManager {
       if (!live()) return;
       const push = parseUnreadPush(payload);
       if (push) deps.onUnread(push);
-    });
-    current.on(SOCKET_EVENT_CHAT, (payload) => {
-      if (!live()) return;
-      const push = parseChatPush(payload);
-      if (push) deps.onChat?.(push);
     });
     current.on(SOCKET_EVENT_NEW_NOTIFICATION, (payload) => {
       if (!live()) return;

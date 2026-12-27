@@ -1,7 +1,10 @@
+import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addMember, client, createOrg, openRules, resetDatabase, signedInClient } from './helpers';
+import { app, ORIGIN, PASSWORD, addMember, client, createOrg, openRules, resetDatabase, signedInClient } from './helpers';
 import { prisma } from '../src/lib/prisma';
 import { handleOutboxEvent } from '../src/jobs/outbox';
+import { env } from '../src/config/env';
+import { authenticateSocket } from '../src/realtime/socket-auth';
 import { createDueDigests } from '../src/modules/notifications/notifications.digest';
 import { deliverDigestEmail, deliverNotificationEmail, type Mail } from '../src/modules/notifications/notifications.email';
 import { deliverPush, roomOf } from '../src/modules/notifications/notifications.realtime';
@@ -761,6 +764,37 @@ describe('digests', () => {
 });
 
 describe('live updates', () => {
+  async function cookieFor(email: string) {
+    const res = await request(app).post('/api/v1/auth/login').set({ Origin: ORIGIN }).send({ email, password: PASSWORD }).expect(200);
+    const raw = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith(`${env.SESSION_COOKIE_NAME}=`))!;
+    return raw.split(';')[0]!;
+  }
+
+  it('refuses an anonymous connection, a foreign origin and a signed-out session', async () => {
+    const s = await setup();
+    expect(await authenticateSocket(undefined, ORIGIN)).toBeNull();
+    expect(await authenticateSocket('', ORIGIN)).toBeNull();
+    expect(await authenticateSocket(`${env.SESSION_COOKIE_NAME}=not-a-session`, ORIGIN)).toBeNull();
+
+    const cookie = await cookieFor('eli@example.com');
+    expect(await authenticateSocket(cookie, ORIGIN)).toEqual({ userId: s.eli.userId });
+    expect(await authenticateSocket(cookie, 'https://evil.example')).toBeNull();
+    expect(await authenticateSocket(cookie, undefined)).toBeNull();
+
+    await prisma.session.updateMany({ data: { revokedAt: new Date() } });
+    expect(await authenticateSocket(cookie, ORIGIN)).toBeNull();
+  });
+
+  it('gives each connection its own person and nobody else', async () => {
+    const s = await setup();
+    const eli = await authenticateSocket(await cookieFor('eli@example.com'), ORIGIN);
+    const otto = await authenticateSocket(await cookieFor('otto@example.com'), ORIGIN);
+    expect(eli!.userId).toBe(s.eli.userId);
+    expect(otto!.userId).toBe(s.otto.userId);
+    expect(roomOf(eli!.userId)).not.toBe(roomOf(otto!.userId));
+    expect(roomOf(eli!.userId)).toBe(`user:${s.eli.userId}`);
+  });
+
   it('publishes a push for each new in-app notification, with ids only', async () => {
     const { s } = await withAssigned();
     expect(notificationPushes).toHaveLength(1);

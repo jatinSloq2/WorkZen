@@ -143,10 +143,9 @@ export function BlockerPanel({ issue }: { issue: IssueDetailDto }) {
       {q.isError ? (
         <Alert variant="error">
           Could not load blockers.{' '}
-          <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline font-semibold" onClick={() => q.refetch()}>
+          <button type="button" className="font-semibold underline" onClick={() => q.refetch()}>
             Try again
-          </Button>
+          </button>
         </Alert>
       ) : q.isPending || !data ? (
         <LoadingState label="Loading blockers" />

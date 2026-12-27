@@ -2,17 +2,17 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './lib/logger';
 import { prisma } from './lib/prisma';
-import { startPushRelay } from './realtime/push-relay';
+import { attachSocketServer } from './realtime/socket';
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'API listening');
 });
-const pushes = startPushRelay();
+const sockets = attachSocketServer(server);
 
 const shutdown = (signal: string) => {
   logger.info({ signal }, 'API shutting down');
-  pushes.close();
+  void sockets.close();
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);

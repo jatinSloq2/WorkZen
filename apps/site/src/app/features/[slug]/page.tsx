@@ -10,12 +10,7 @@ import { Section } from '@/components/sections/section';
 import { detail } from '@/content/details';
 import { Story, Shift } from '@/components/sections/story';
 import { seo, jsonLd, site } from '@/lib/seo/meta';
-import { features, searchTitles, solutions } from '@/content/routes';
-import { descriptions } from '@/content/meta';
-import { solutionPages } from '@/content/solutions';
-import { posts } from '@/content/library';
-import { postFeatures } from '@/content/links';
-import { ReadNext } from '@/components/sections/read-next';
+import { features } from '@/content/routes';
 import { featurePages } from '@/content/features';
 
 export const dynamicParams = false;
@@ -25,7 +20,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const slug = (await params).slug as keyof typeof features;
-  return seo(searchTitles[slug]!, descriptions[slug]!, `/features/${slug}`);
+  return seo(features[slug]!, featurePages[slug]!.intro, `/features/${slug}`);
 }
 
 export default async function Page({ params }: Props) {
@@ -86,20 +81,6 @@ export default async function Page({ params }: Props) {
       </Section>
       {slug === 'workflow-management' && <Workflow />}
       {slug === 'team-workload' && <Workload />}
-      <ReadNext
-        title="Teams and guides"
-        links={[
-          ...Object.entries(solutionPages)
-            .filter(([, p]) => p.related.includes(slug))
-            .slice(0, 3)
-            .map(([id]): [string, string] => [solutions[id]!, `/solutions/${id}`]),
-          ...Object.entries(posts)
-            .filter(([id]) => postFeatures[id]?.includes(slug))
-            .slice(0, 2)
-            .map(([id, post]): [string, string] => [post.title, `/blog/${id}`]),
-          ['Team work management guides', '/guides'],
-        ]}
-      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({

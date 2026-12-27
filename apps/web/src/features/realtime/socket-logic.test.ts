@@ -3,11 +3,11 @@ import {
   INITIAL_STATE,
   RECONNECT,
   nextState,
-  parseChatPush,
   parseNewPush,
   parseUnreadPush,
   pollingPlan,
   reconnectDelay,
+  resolveSocketUrl,
   shouldCheckSession,
   type SocketEvent,
   type SocketState,
@@ -106,6 +106,27 @@ describe('polling as a fallback', () => {
   });
 });
 
+describe('where to connect', () => {
+  it('uses the configured address, keeping only its origin', () => {
+    expect(resolveSocketUrl('http://localhost:4000', 'http://localhost:3000')).toBe('http://localhost:4000');
+    expect(resolveSocketUrl('  https://api.example.com/some/path?x=1 ', 'https://app.example.com')).toBe('https://api.example.com');
+    expect(resolveSocketUrl('wss://live.example.com', undefined)).toBe('wss://live.example.com');
+  });
+
+  it('falls back to the page’s own origin when nothing is configured', () => {
+    expect(resolveSocketUrl(undefined, 'https://app.example.com')).toBe('https://app.example.com');
+    expect(resolveSocketUrl('', 'https://app.example.com')).toBe('https://app.example.com');
+    expect(resolveSocketUrl('   ', 'http://localhost:3000')).toBe('http://localhost:3000');
+  });
+
+  it('gives nothing for an address that is not usable, so the bell stays on polling', () => {
+    expect(resolveSocketUrl('not a url', 'http://localhost:3000')).toBeNull();
+    expect(resolveSocketUrl('ftp://files.example.com', 'http://localhost:3000')).toBeNull();
+    expect(resolveSocketUrl('javascript:alert(1)', 'http://localhost:3000')).toBeNull();
+    expect(resolveSocketUrl(undefined, undefined)).toBeNull();
+  });
+});
+
 describe('what a push may say', () => {
   it('reads an unread count', () => {
     expect(parseUnreadPush({ organizationId: 'org-1', unread: 3 })).toEqual({ organizationId: 'org-1', unread: 3 });
@@ -151,13 +172,5 @@ describe('what a push may say', () => {
     for (const bad of [null, undefined, 'x', [], {}, { organizationId: '' }, { organizationId: 5 }]) {
       expect(parseNewPush(bad)).toBeNull();
     }
-  });
-});
-
-describe('a chat push', () => {
-  it('keeps only the two ids, never text', () => {
-    const push = { organizationId: 'org-1', conversationId: 'c1', body: 'private' };
-    expect(parseChatPush(push)).toEqual({ organizationId: 'org-1', conversationId: 'c1' });
-    expect(parseChatPush({ organizationId: 'org-1' })).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-# Workhuddle docs
+# Workzen docs
 
 | Document                             | Read it for                                                           |
 | ------------------------------------ | --------------------------------------------------------------------- |
@@ -13,6 +13,6 @@
 Two specs live at the repo root and are the source of truth for scope and look:
 
 - `project.md`: the plan, phases and business rules.
-- `DESIGN.md`: the Workhuddle design direction.
+- `DESIGN.md`: the Workzen design direction.
 
 Keep these docs in step with the code. A feature is not done until its endpoints, permissions and tables are documented here (see "A feature is done when" in `development.md`).

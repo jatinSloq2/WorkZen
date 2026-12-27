@@ -12,8 +12,6 @@ type LimiterOptions = {
   limit: number;
   /** Extra key part, e.g. the email in the body, so one address cannot be hammered from many IPs. */
   keyBy?: (req: Request) => string;
-  /** Count per signed-in person, whatever their address. Needs `keyBy` to return their id. */
-  perPerson?: boolean;
 };
 
 const MINUTE = 60_000;
@@ -41,10 +39,7 @@ export function createLimiters(settings: RateLimitSettings) {
       standardHeaders: 'draft-7',
       legacyHeaders: false,
       store,
-      keyGenerator: (req) =>
-        o.perPerson && o.keyBy
-          ? o.keyBy(req)
-          : `${ipKeyGenerator(req.ip ?? '')}${o.keyBy ? `|${o.keyBy(req)}` : ''}`,
+      keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}${o.keyBy ? `|${o.keyBy(req)}` : ''}`,
       handler: (_req, _res, next) =>
         next(
           new AppError(429, 'RATE_LIMITED', 'Too many attempts. Wait a few minutes and try again.'),
@@ -109,14 +104,6 @@ export function createLimiters(settings: RateLimitSettings) {
       windowMs: 5 * MINUTE,
       limit: 60,
       keyBy: (req) => req.auth?.user.id ?? '',
-    }),
-    // Phase C1: chat messages and edits.
-    chatPost: make({
-      name: 'chat-post',
-      windowMs: MINUTE,
-      limit: 30,
-      keyBy: (req) => req.auth?.user.id ?? '',
-      perPerson: true,
     }),
     recurringRunNow: make({
       name: 'recurring-run-now',

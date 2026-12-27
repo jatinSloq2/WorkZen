@@ -14,7 +14,6 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { TextareaField, TextField } from '@/components/text-field';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -167,16 +166,20 @@ export function ProjectTemplateFormDialog({
           </div>
           <div className="flex flex-wrap gap-6">
             <label className="flex items-center gap-2 text-[13px]">
-              <Checkbox
+              <input
+                type="checkbox"
+                className="size-4"
                 checked={review}
-                onCheckedChange={(v) => setReview(v === true)}
+                onChange={(e) => setReview(e.target.checked)}
               />
               Work needs a review
             </label>
             <label className="flex items-center gap-2 text-[13px]">
-              <Checkbox
+              <input
+                type="checkbox"
+                className="size-4"
                 checked={testing}
-                onCheckedChange={(v) => setTesting(v === true)}
+                onChange={(e) => setTesting(e.target.checked)}
               />
               Work needs testing
             </label>
@@ -242,11 +245,13 @@ export function ProjectTemplateFormDialog({
               {allFields.map((f) => (
                 <li key={f.id}>
                   <label className="flex items-center gap-2 text-[13px]">
-                    <Checkbox
+                    <input
+                      type="checkbox"
+                      className="size-4"
                       checked={fieldIds.includes(f.id)}
-                      onCheckedChange={(v) =>
+                      onChange={(e) =>
                         setFieldIds(
-                          v === true ? [...fieldIds, f.id] : fieldIds.filter((id) => id !== f.id),
+                          e.target.checked ? [...fieldIds, f.id] : fieldIds.filter((id) => id !== f.id),
                         )
                       }
                     />

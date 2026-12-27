@@ -1,73 +1,74 @@
 import { seo } from '@/lib/seo/meta';
-import { Shell } from '@/components/sections/page-kit';
+import { Cards, Shell } from '@/components/sections/page-kit';
 import { Section } from '@/components/sections/section';
 import { Cta } from '@/components/sections/cta';
-import { ProductTour, Roster } from '@/components/sections/about-board';
-import { beliefs } from '@/content/company-pages';
+import { Stats } from '@/components/sections/extras';
+import { team } from '@/content/team';
 
 export const metadata = seo(
   'About',
-  'What Workhuddle is, what is in the product, who looks after it and what we believe.',
+  'Workzen is one workspace for planning work, naming owners and seeing progress.',
   '/about',
-);
-
-const facts = [
-  ['What it is', 'A workspace for planning and following team work'],
-  ['Who it is for', 'Teams that need to see who owns what'],
-  ['What is inside', 'Projects, tasks, workflows, blockers, workload and reports'],
-  ['Pricing', 'Not published yet'],
-];
-
-const hero = (
-  <header className="wrap pt-14 lg:pt-24">
-    <p className="font-mono text-sm text-(--accent)">About Workhuddle</p>
-    <h1 className="display rise mt-4 max-w-5xl text-[clamp(2.8rem,7.5vw,7rem)] leading-[0.95]">
-      We make team work <span className="mark">easy to see.</span>
-    </h1>
-    <div className="mt-12 grid gap-10 lg:grid-cols-2">
-      <p className="text-2xl leading-10">
-        Work gets lost between chats, spreadsheets and memory. Workhuddle keeps the task, its owner and
-        its progress in one place, so a team can answer “where are we?” without a meeting.
-      </p>
-      <dl className="border-b-2 border-(--line)">
-        {facts.map(([term, value]) => (
-          <div
-            key={term}
-            className="grid grid-cols-[9rem_1fr] gap-4 border-t-2 border-(--line) py-4"
-          >
-            <dt className="font-mono text-sm text-(--accent)">{term}</dt>
-            <dd className="font-bold">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  </header>
 );
 
 export default function Page() {
   return (
-    <Shell hero={hero} eyebrow="ABOUT" title="About" intro="About Workhuddle.">
-      <Section eyebrow="THE PRODUCT" title="Four things it helps you do.">
-        <p className="max-w-2xl text-lg opacity-80">Pick one and try the screen.</p>
+    <Shell
+      eyebrow="ABOUT"
+      title="Work should be easy to see."
+      intro="Workzen is one workspace for planning work, naming owners and seeing progress."
+    >
+      <Section eyebrow="WHY" title="The problem we care about.">
+        <Cards
+          items={[
+            {
+              title: 'Scattered work',
+              text: 'Plans in one place and updates in another leave people guessing.',
+            },
+            { title: 'Unclear ownership', text: 'Work without one named owner tends to wait.' },
+            {
+              title: 'Late surprises',
+              text: 'Blockers found at the deadline are expensive to fix.',
+            },
+          ]}
+        />
       </Section>
-      <ProductTour />
-      <Section eyebrow="THE PEOPLE" title="Who looks after what.">
-        <Roster />
-      </Section>
-      <Section eyebrow="WHAT WE BELIEVE" title="Five rules we build by.">
-        <ol>
-          {beliefs.map(([title, text], i) => (
-            <li
-              key={title}
-              data-reveal
-              className="grid gap-3 py-8 md:grid-cols-[6rem_1fr_1fr] md:items-baseline"
-            >
-              <span className="display text-6xl text-(--primary-text)">{i + 1}</span>
-              <h3 className="display text-4xl">{title}</h3>
-              <p className="text-lg leading-8 opacity-80">{text}</p>
+      <Stats />
+      <Section eyebrow="PEOPLE" title="Who is behind Workzen.">
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {team.map((person) => (
+            <li key={person.role} data-reveal className="panel lift p-6!">
+              <span
+                aria-hidden
+                className="display grid size-16 place-items-center rounded-full border-2 border-(--line) text-2xl"
+              >
+                {(person.name || person.role)[0]}
+              </span>
+              <p className="mt-4 font-mono text-sm text-(--accent)">{person.role}</p>
+              <h3 className="display text-2xl">{person.name || 'Name to be added'}</h3>
+              {person.bio && <p className="mt-2">{person.bio}</p>}
+              <p className="mt-2 opacity-75">{person.owns}</p>
             </li>
           ))}
-        </ol>
+        </ul>
+      </Section>
+      <Section eyebrow="PRINCIPLES" title="How we decide.">
+        <Cards
+          items={[
+            { title: 'One owner', text: 'Every task should have a person answerable for it.' },
+            {
+              title: 'Visible, not watched',
+              text: 'Show the state of work without surveilling people.',
+            },
+            { title: 'Honest claims', text: 'We describe what exists and label what is planned.' },
+            { title: 'Plain screens', text: 'A new teammate should understand a page quickly.' },
+            { title: 'Access by role', text: 'People see what their role and projects allow.' },
+            {
+              title: 'Usable everywhere',
+              text: 'Layouts work with a keyboard, a phone and reduced motion.',
+            },
+          ]}
+        />
       </Section>
       <Cta title="Help shape what comes next." />
     </Shell>

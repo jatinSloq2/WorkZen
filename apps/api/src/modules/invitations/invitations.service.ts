@@ -1,4 +1,3 @@
-import { assertWithinLimit } from '../billing/billing.service';
 import type { Invitation } from '@prisma/client';
 import type {
   InvitationDto,
@@ -60,8 +59,6 @@ export async function invite(ctx: OrgContext, input: InviteMemberInput): Promise
       email: ['That person is already in this workspace'],
     });
   }
-
-  await assertWithinLimit(organization.id, 'members', { ignoreEmail: input.email });
 
   const token = generateToken();
   const now = new Date();
@@ -213,8 +210,6 @@ export async function accept(user: User, token: string) {
       'This invitation was sent to a different email address. Sign in with that address to accept it',
     );
   }
-
-  await assertWithinLimit(row.organizationId, 'members');
 
   try {
     return await prisma.$transaction(async (tx) => {

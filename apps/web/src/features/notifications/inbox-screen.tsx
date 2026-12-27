@@ -81,10 +81,9 @@ export function InboxScreen() {
           <div className="p-4">
             <Alert variant="error">
               Could not load your notifications.{' '}
-              <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void query.refetch()}>
+              <button type="button" className="underline" onClick={() => void query.refetch()}>
                 Try again
-              </Button>
+              </button>
             </Alert>
           </div>
         ) : query.data.items.length === 0 ? (

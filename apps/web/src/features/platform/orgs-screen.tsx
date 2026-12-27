@@ -4,8 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { PLATFORM_PAGE_SIZE, type PlatformOrgStatus } from '@work/shared';
 import Link from 'next/link';
 import * as React from 'react';
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { SelectField } from '@/components/ui/select';
 import { PageHeader } from '@/components/layout/page';
 import { EmptyState } from '@/components/layout/states';
 import { Badge } from '@/components/ui/badge';
@@ -56,44 +54,42 @@ export function OrganizationsScreen() {
           onChange={setText}
           className="w-full max-w-sm"
         />
-        <div className="flex items-center gap-2 text-[13px]">
-          <span aria-hidden>Status</span>
-          <SelectField
-            aria-label="Status"
+        <label className="flex items-center gap-2 text-[13px]">
+          Status
+          <select
             value={status}
-            onValueChange={(v) => setStatus(v as '' | PlatformOrgStatus)}
-            options={[
-              { value: '', label: 'All' },
-              { value: 'active', label: 'Active' },
-              { value: 'suspended', label: 'Suspended' },
-            ]}
-            className="w-40"
-          />
-        </div>
+            onChange={(e) => setStatus(e.target.value as '' | PlatformOrgStatus)}
+            className="h-9 rounded-button border border-border bg-surface px-2"
+          >
+            <option value="">All</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </label>
       </div>
       <QueryBoundary query={query}>
         {query.data && query.data.items.length === 0 ? (
           <EmptyState title="No organizations match" description="Try a different search or status." />
         ) : (
           query.data && (
-            <div className="overflow-hidden rounded-card border border-border bg-surface">
-              <Table>
-                <TableCaption className="sr-only">Organizations</TableCaption>
-                <TableHeader className="border-b border-border text-muted-foreground">
-                  <TableRow>
-                    <TableHead scope="col" className="px-4 py-2">Organization</TableHead>
-                    <TableHead scope="col" className="px-4 py-2">Owner</TableHead>
-                    <TableHead scope="col" className="px-4 py-2 text-right">Members</TableHead>
-                    <TableHead scope="col" className="px-4 py-2 text-right">Projects</TableHead>
-                    <TableHead scope="col" className="px-4 py-2 text-right">Issues</TableHead>
-                    <TableHead scope="col" className="px-4 py-2">Last activity</TableHead>
-                    <TableHead scope="col" className="px-4 py-2">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+            <div className="overflow-x-auto rounded-card border border-border bg-surface">
+              <table className="w-full text-left text-[13px]">
+                <caption className="sr-only">Organizations</caption>
+                <thead className="border-b border-border text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-4 py-2">Organization</th>
+                    <th scope="col" className="px-4 py-2">Owner</th>
+                    <th scope="col" className="px-4 py-2 text-right">Members</th>
+                    <th scope="col" className="px-4 py-2 text-right">Projects</th>
+                    <th scope="col" className="px-4 py-2 text-right">Issues</th>
+                    <th scope="col" className="px-4 py-2">Last activity</th>
+                    <th scope="col" className="px-4 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {query.data.items.map((org) => (
-                    <TableRow key={org.id} className="border-b border-divider last:border-0">
-                      <TableCell className="px-4 py-2">
+                    <tr key={org.id} className="border-b border-divider last:border-0">
+                      <td className="px-4 py-2">
                         <Link
                           href={`/platform/organizations/${org.id}`}
                           className="font-semibold text-link hover:underline"
@@ -101,21 +97,21 @@ export function OrganizationsScreen() {
                           {org.name}
                         </Link>
                         <div className="text-muted-foreground">{org.slug}</div>
-                      </TableCell>
-                      <TableCell className="px-4 py-2">{org.owner ? org.owner.email : 'none'}</TableCell>
-                      <TableCell className="px-4 py-2 text-right tabular-nums">{org.memberCount}</TableCell>
-                      <TableCell className="px-4 py-2 text-right tabular-nums">{org.projectCount}</TableCell>
-                      <TableCell className="px-4 py-2 text-right tabular-nums">{org.issueCount}</TableCell>
-                      <TableCell className="px-4 py-2">
+                      </td>
+                      <td className="px-4 py-2">{org.owner ? org.owner.email : 'none'}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{org.memberCount}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{org.projectCount}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{org.issueCount}</td>
+                      <td className="px-4 py-2">
                         {org.lastActivityAt ? formatDateTime(org.lastActivityAt) : 'none'}
-                      </TableCell>
-                      <TableCell className="px-4 py-2">
+                      </td>
+                      <td className="px-4 py-2">
                         <StatusBadge status={org.status} />
-                      </TableCell>
-                    </TableRow>
+                      </td>
+                    </tr>
                   ))}
-                </TableBody>
-              </Table>
+                </tbody>
+              </table>
               <Pagination
                 page={query.data.page}
                 pageSize={query.data.pageSize || PLATFORM_PAGE_SIZE}

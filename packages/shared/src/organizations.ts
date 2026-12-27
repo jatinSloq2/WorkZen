@@ -153,17 +153,6 @@ export type InvitationPreviewDto = {
 // ---------- Activity log ----------
 
 export const ACTIVITY_ACTIONS = {
-  // Phase I2
-  'webhook.settings_changed': 'Changed the webhook settings',
-  'webhook.created': 'Created a webhook',
-  'webhook.updated': 'Updated a webhook',
-  'webhook.paused': 'Stopped a webhook',
-  'webhook.resumed': 'Resumed a webhook',
-  'webhook.deleted': 'Deleted a webhook',
-  // Phase I3: calendar feeds
-  'calendar.settings_changed': 'Changed the calendar feed setting',
-  'calendar.feed_created': 'Created a calendar feed link',
-  'calendar.feed_revoked': 'Revoked a calendar feed link',
   'organization.created': 'Created the workspace',
   'organization.updated': 'Changed workspace settings',
   'member.invited': 'Invited a member',
@@ -294,16 +283,6 @@ export const ACTIVITY_ACTIONS = {
   'recurring.run_now': 'Ran a recurring task now',
   'recurring.auto_paused': 'A recurring task was paused after repeated problems',
   'recurring.assignee_skipped': 'A recurring task left out an assignee or reviewer',
-  // Phase I0: integrations
-  'integration.enabled': 'Turned an integration on',
-  'integration.disabled': 'Turned an integration off',
-  'integration.connected': 'Connected an integration',
-  'integration.connection_disabled': 'An integration connection was disabled',
-  'integration.disconnected': 'Disconnected an integration',
-  // Phase I1: public API
-  'api.settings_changed': 'Changed the public API settings',
-  'api_key.created': 'Created an API key',
-  'api_key.revoked': 'An API key was revoked',
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

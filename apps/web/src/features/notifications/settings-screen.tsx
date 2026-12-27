@@ -16,10 +16,8 @@ import {
 } from '@work/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageContainer, PageHeader, SectionHeader } from '@/components/layout/page';
 import { LoadingState } from '@/components/layout/states';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -93,10 +91,9 @@ export function NotificationSettingsScreen() {
         <PageHeader title="Notifications" />
         <Alert variant="error">
           Could not load your settings.{' '}
-          <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline" onClick={() => void query.refetch()}>
+          <button type="button" className="underline" onClick={() => void query.refetch()}>
             Try again
-          </Button>
+          </button>
         </Alert>
       </PageContainer>
     );
@@ -118,42 +115,44 @@ export function NotificationSettingsScreen() {
 
       <section className="space-y-3">
         <SectionHeader title="What to send" />
-        <Card className="overflow-hidden p-0">
-          <Table className="w-full text-sm">
-            <TableHeader>
-              <TableRow className="border-b border-divider text-left text-[13px] text-muted-foreground">
-                <TableHead scope="col" className="px-4 py-2 font-medium">
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-divider text-left text-[13px] text-muted-foreground">
+                <th scope="col" className="px-4 py-2 font-medium">
                   Kind
-                </TableHead>
+                </th>
                 {NOTIFICATION_CHANNELS.map((c) => (
-                  <TableHead key={c} scope="col" className="w-24 px-4 py-2 font-medium">
+                  <th key={c} scope="col" className="w-24 px-4 py-2 font-medium">
                     {NOTIFICATION_CHANNEL_LABELS[c]}
-                  </TableHead>
+                  </th>
                 ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody className="divide-y divide-divider">
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-divider">
               {NOTIFICATION_KINDS.map((kind) => (
-                <TableRow key={kind}>
-                  <TableHead scope="row" className="px-4 py-3 text-left font-normal">
+                <tr key={kind}>
+                  <th scope="row" className="px-4 py-3 text-left font-normal">
                     <span className="block font-medium">{NOTIFICATION_KIND_LABELS[kind]}</span>
                     <span className="block text-[13px] text-muted-foreground">
                       {NOTIFICATION_KIND_HINTS[kind]}
                     </span>
-                  </TableHead>
+                  </th>
                   {NOTIFICATION_CHANNELS.map((c) => (
-                    <TableCell key={c} className="px-4 py-3">
-                      <Checkbox
+                    <td key={c} className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[var(--primary)]"
                         checked={draft.kinds[kind][c]}
-                        onCheckedChange={(v) => toggle(kind, c, v === true)}
+                        onChange={(e) => toggle(kind, c, e.target.checked)}
                         aria-label={`${NOTIFICATION_KIND_LABELS[kind]} by ${NOTIFICATION_CHANNEL_LABELS[c]}`}
                       />
-                    </TableCell>
+                    </td>
                   ))}
-                </TableRow>
+                </tr>
               ))}
-            </TableBody>
-          </Table>
+            </tbody>
+          </table>
         </Card>
       </section>
 
@@ -164,9 +163,11 @@ export function NotificationSettingsScreen() {
         />
         <Card className="space-y-4 p-4">
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox
+            <input
+              type="checkbox"
+              className="size-4 accent-[var(--primary)]"
               checked={quiet.enabled}
-              onCheckedChange={(v) => setQuiet({ enabled: v === true })}
+              onChange={(e) => setQuiet({ enabled: e.target.checked })}
             />
             Pause emails during quiet hours
           </label>

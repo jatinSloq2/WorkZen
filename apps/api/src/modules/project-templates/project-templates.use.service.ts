@@ -1,4 +1,3 @@
-import { assertWithinLimit } from '../billing/billing.service';
 import type { Prisma } from '@prisma/client';
 import type {
   CreateProjectFromTemplateInput,
@@ -62,7 +61,6 @@ export async function createProject(
 ): Promise<CreatedFromProjectTemplateDto> {
   const { organization, user } = ctx;
   const orgId = organization.id;
-  await assertWithinLimit(orgId, 'projects');
 
   // ----- 1. Plan.
   const row = await service.load(ctx, templateId);

@@ -6,7 +6,6 @@ import { Download } from 'lucide-react';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/layout/states';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useOrg } from '@/features/organizations/org-context';
@@ -78,10 +77,11 @@ export function ConfirmStep({
         <p>An import cannot be undone as a whole. You can cancel it while it runs, but issues already created stay.</p>
       </Alert>
       <label className="flex items-start gap-2 text-sm">
-        <Checkbox
-                    className="mt-0.5"
+        <input
+          type="checkbox"
+          className="mt-1"
           checked={understood}
-          onCheckedChange={(v) => setUnderstood(v === true)}
+          onChange={(e) => setUnderstood(e.target.checked)}
         />
         <span>I understand that the issues created cannot be removed together.</span>
       </label>

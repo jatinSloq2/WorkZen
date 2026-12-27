@@ -202,10 +202,9 @@ export function DailyUpdatesScreen() {
             ) : mine.isError ? (
               <Alert variant="error">
                 Could not load your update.{' '}
-                <Button variant="link"
-            className="h-auto p-0 align-baseline text-[length:inherit] underline font-semibold" onClick={() => mine.refetch()}>
+                <button type="button" className="font-semibold underline" onClick={() => mine.refetch()}>
                   Try again
-                </Button>
+                </button>
               </Alert>
             ) : mine.data.canWrite ? (
               <Form key={mine.data.update?.updatedAt ?? 'new'} date={mine.data.date} existing={mine.data.update} />

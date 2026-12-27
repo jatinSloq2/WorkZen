@@ -15,7 +15,6 @@ import { pageOf, skipTake } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
 import type { OrgContext } from '../../middleware/organization';
 import * as audit from '../audit/audit.service';
-import * as chat from '../chat/chat.lifecycle';
 import * as departments from '../departments/departments.repository';
 import { findMember } from '../members/members.repository';
 import * as repo from './teams.repository';
@@ -272,9 +271,7 @@ export async function remove(ctx: OrgContext, teamId: string) {
   const team = await repo.findTeamPlain(organization.id, teamId);
   if (!team) throw notFound();
   if (!can(ctx.membership.role, 'teams.administer')) throw forbidden();
-  const closed = await prisma.$transaction(async (tx) => {
-    // Phase C2: the team's chat and its messages are kept, closed for writing.
-    const kept = await chat.closeTeamChat(tx, organization.id, team.id, team.name);
+  await prisma.$transaction(async (tx) => {
     await repo.deleteTeam(team.id, tx);
     await audit.record(tx, {
       organizationId: organization.id,
@@ -284,9 +281,7 @@ export async function remove(ctx: OrgContext, teamId: string) {
       resourceId: team.id,
       metadata: { name: team.name },
     });
-    return kept;
   });
-  chat.announce(organization.id, closed);
 }
 
 // ---------- Team membership ----------
@@ -397,10 +392,8 @@ export async function removeMember(ctx: OrgContext, teamId: string, memberId: st
   if (row.role === 'lead' && !access.administer) {
     throw new AppError(403, 'TEAM_LEAD_LIMIT', 'Only an owner or admin can remove a team lead');
   }
-  const left = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     if ((await repo.removeTeamMember(row.id, row.role, tx)) !== 1) throw changedByOther();
-    // Phase C2: they keep the history up to now.
-    const kept = await chat.leaveTeamChat(tx, organization.id, team.id, memberId, row.member.userId);
     await audit.record(tx, {
       organizationId: organization.id,
       actorId: user.id,
@@ -409,7 +402,5 @@ export async function removeMember(ctx: OrgContext, teamId: string, memberId: st
       resourceId: team.id,
       metadata: { team: team.name, name: row.member.user.name, memberId, role: row.role },
     });
-    return kept;
   });
-  chat.announce(organization.id, left);
 }

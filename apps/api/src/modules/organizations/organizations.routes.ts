@@ -1,9 +1,3 @@
-import { checkoutSchema, verifyPaymentSchema } from '@work/shared';
-import * as payments from '../billing/payments.service';
-import type { VerifyPayment } from '../billing/payments.service';
-import { ok } from '../../lib/http';
-import { orgContext } from '../../middleware/organization';
-import * as billing from '../billing/billing.service';
 import { Router } from 'express';
 import {
   auditListQuerySchema,
@@ -55,15 +49,6 @@ import { createIssueWorkLogsRouter, createWorkLogsRouter } from '../work-logs/wo
 import * as invitations from '../invitations/invitations.controller';
 import * as members from '../members/members.controller';
 import * as c from './organizations.controller';
-// Phases I0 and I1
-import { createApiKeysRouter } from '../api-keys/api-keys.routes';
-// Phase I2
-import { createWebhooksRouter } from '../webhooks/webhooks.routes';
-// Phase I3
-import { createCalendarFeedsRouter } from '../calendar/calendar.routes';
-import { createIntegrationsRouter } from '../integrations/integrations.routes';
-// Phase C1
-import { createChatRouter } from '../chat/chat.routes';
 // Phase 11A
 import { issueFilteredListRoute } from '../issue-filter/issue-filter.routes';
 import { createSearchRouter } from '../search/search.routes';
@@ -88,26 +73,6 @@ export function createOrganizationsRouter(limit: Limiters) {
     c.update,
   );
   org.get('/overview', c.overview);
-  org.post(
-    '/billing/checkout',
-    requirePermission('billing.manage'),
-    validateBody(checkoutSchema),
-    async (req, res) =>
-      ok(res, await payments.checkout(orgContext(req).organization.id, req.body.planId, req.body.cycle)),
-  );
-  org.post(
-    '/billing/verify',
-    requirePermission('billing.manage'),
-    validateBody(verifyPaymentSchema),
-    async (req, res) => {
-      const id = orgContext(req).organization.id;
-      await payments.verify(id, req.body as VerifyPayment);
-      ok(res, await billing.overview(id));
-    },
-  );
-  org.get('/billing', requirePermission('billing.manage'), async (req, res) =>
-    ok(res, await billing.overview(orgContext(req).organization.id)),
-  );
 
   org.get(
     '/members',
@@ -212,19 +177,6 @@ export function createOrganizationsRouter(limit: Limiters) {
   org.use('/recurring', createRecurringRouter(limit));
   org.use('/projects/:projectId/imports', createCsvImportRouter(limit));
   org.use('/exports/issues', createIssueExportRouter(limit));
-
-  // Phases I0 and I1. Session routes: the public API itself is mounted in app.ts.
-  org.use('/integrations', createIntegrationsRouter());
-  org.use('/api-keys', createApiKeysRouter());
-
-  // Phase I2: outgoing webhooks.
-  org.use('/webhooks', createWebhooksRouter());
-
-  // Phase I3: calendar feeds.
-  org.use('/calendar-feeds', createCalendarFeedsRouter());
-
-  // Phase C1: team chat and direct messages.
-  org.use('/chat', createChatRouter(limit));
 
   r.use('/:orgId', requireOrgMember, org);
   return r;

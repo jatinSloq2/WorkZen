@@ -1,7 +1,6 @@
 'use client';
 
 import type { CustomFieldDto, CustomFieldValue, IssueCustomValueDto } from '@work/shared';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { SelectField } from '@/components/ui/select';
@@ -109,10 +108,12 @@ export function FieldInput({
     case 'checkbox':
       return (
         <label className="flex items-center gap-2 text-[13px]" htmlFor={id}>
-          <Checkbox
+          <input
             id={id}
+            type="checkbox"
+            className="size-4 rounded border-border"
             checked={value === true}
-            onCheckedChange={(v) => onChange(v === true)}
+            onChange={(e) => onChange(e.target.checked)}
           />
           <span className="font-semibold">{field.name}</span>
         </label>
