@@ -18,10 +18,24 @@ export const CHAT_LIMITS = {
   previewChars: 200,
 } as const;
 
-/** "Something changed in a conversation". Ids only: the client asks the API for the content. */
+/**
+ * "Something changed in a conversation". A new, edited or deleted message travels with the push,
+ * built for the person who receives it, so their screen needs no request. Other changes (members,
+ * mute, archive) carry ids only.
+ */
 export const SOCKET_EVENT_CHAT = 'chat:changed';
 /** `seq` is set when an older message was edited or deleted, so that one can be read again. */
-export type SocketChatPush = { organizationId: string; conversationId: string; seq?: number };
+export type SocketChatPush = {
+  organizationId: string;
+  conversationId: string;
+  /** Set when an older message was edited or deleted. */
+  seq?: number;
+  message?: ChatMessageDto;
+  /** The message is new, not an edit or deletion. */
+  created?: boolean;
+  /** Whether it adds to this person's unread badge (they take part and have not muted it). */
+  counts?: boolean;
+};
 
 /** Sanitized rich text for a chat message. Chat has no mentions or images yet. */
 export function sanitizeChatBody(input: unknown): { doc: RichDoc; text: string } {

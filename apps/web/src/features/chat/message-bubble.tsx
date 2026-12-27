@@ -181,7 +181,9 @@ export function MessageBubble({
           style={swipe ? { transform: `translateX(${swipe}px)` } : undefined}
           className={cn(
             'group/msg relative max-w-full rounded-card border px-3 py-1.5',
-            m.mine ? 'border-primary/40 bg-primary/20' : 'border-border bg-elevated',
+            m.mine
+              ? 'border-primary/40 bg-[color-mix(in_srgb,var(--primary)_18%,var(--surface))]'
+              : 'border-border bg-surface',
             '[@media(hover:none)]:select-none [@media(hover:none)]:[-webkit-touch-callout:none]',
           )}
         >

@@ -8,9 +8,18 @@ import { LoadingState } from '@/components/layout/states';
 import { Button } from '@/components/ui/button';
 import { useOrg } from '@/features/organizations/org-context';
 import { useMounted } from './hooks';
+import { ChatAvatar } from './chat-avatar';
 import { MessageBubble, type Bubble } from './message-bubble';
 import { dayKey, dayLabel, startsGroup, textToDoc, unreadStart } from './model';
 import type { Outgoing } from './store';
+
+const ABOUT: Record<ChatConversationDto['kind'], string> = {
+  team: 'Everyone in this team can read and reply here.',
+  project: 'People on this project talk here.',
+  public: 'A public channel. Anyone in the workspace can join.',
+  private: 'A private channel, only for the people added to it.',
+  direct: 'Only the two of you can read this.',
+};
 
 /** Closer to the end than this counts as being at the end. */
 const BOTTOM_PX = 60;
@@ -273,7 +282,7 @@ export function MessageList({
   });
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:22px_22px]">
       {!placed && <LoadingState label="Loading messages" className="absolute inset-0" />}
       <div
         ref={scroller}
@@ -287,7 +296,8 @@ export function MessageList({
           placed ? '' : 'invisible'
         }`}
       >
-        <ul ref={content}>
+        {/* Short conversations sit at the bottom, next to the message box. */}
+        <ul ref={content} className="flex min-h-full flex-col justify-end">
           {hasOlder && (
             <li className="flex h-12 items-center justify-center">
               <Button variant="ghost" size="sm" loading={loadingOlder} onClick={loadOlder}>
@@ -295,9 +305,16 @@ export function MessageList({
               </Button>
             </li>
           )}
-          {items.length === 0 && pending.length === 0 && (
-            <li className="px-3 py-10 text-center text-[13px] text-muted-foreground">
-              {c.canPost ? 'No messages yet. Write the first one.' : 'No messages yet.'}
+          {!hasOlder && (
+            <li className="mx-auto mt-6 flex max-w-sm flex-col items-center gap-2 rounded-card border border-border bg-surface px-6 py-5 text-center">
+              <ChatAvatar kind={c.kind} title={c.title} className="size-14" />
+              <p className="max-w-full truncate font-semibold">{c.title}</p>
+              <p className="text-[13px] text-muted-foreground">{ABOUT[c.kind]}</p>
+              {items.length === 0 && pending.length === 0 && (
+                <p className="text-[13px] text-muted-foreground">
+                  {c.canPost ? 'No messages yet. Write the first one.' : 'No messages yet.'}
+                </p>
+              )}
             </li>
           )}
           {sent}

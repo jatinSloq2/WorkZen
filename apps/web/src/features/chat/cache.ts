@@ -1,6 +1,11 @@
 /** Keeps what is on screen current with as few requests as possible. */
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
-import type { ChatConversationDto, ChatMessageDto, ChatMessagePageDto } from '@work/shared';
+import type {
+  ChatConversationDto,
+  ChatMessageDto,
+  ChatMessagePageDto,
+  SocketChatPush,
+} from '@work/shared';
 import { chatApi, chatKey } from './api';
 import { quoteOf } from './model';
 
@@ -80,6 +85,85 @@ export function refreshChat(
     client.invalidateQueries({ queryKey: [...all, 'members', ...one] }),
     conversationId ? pullLatest(client, orgId, conversationId, seq) : Promise.resolve(),
   ]);
+}
+
+const byNewest = (a: ChatConversationDto, b: ChatConversationDto) =>
+  (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '');
+
+const lastOf = (m: ChatMessageDto) => ({
+  authorName: m.authorName,
+  mine: m.mine,
+  text: m.deleted ? null : quoteOf(m).text,
+  createdAt: m.createdAt,
+});
+
+/** Conversations a push named that the list did not have, so each is asked for only once. */
+const unlisted = new Set<string>();
+
+/**
+ * A new, edited or deleted message that arrived over the live stream. Everything on screen is
+ * updated from the push itself. A request is made only if messages were missed, or for a
+ * conversation that is not in the list yet.
+ */
+export function applyMessage(
+  client: QueryClient,
+  push: SocketChatPush & { message: ChatMessageDto },
+) {
+  const { organizationId: orgId, conversationId: id, message, counts } = push;
+  const created = Boolean(push.created);
+
+  const pages = client.getQueryData<Pages>(messagesKey(orgId, id));
+  if (pages) {
+    const all = pages.pages.flatMap((p) => p.items);
+    const existing = all.find((m) => m.id === message.id);
+    const newest = all.reduce((max, m) => Math.max(max, m.seq), 0);
+    if (created && !existing && newest > 0 && message.seq > newest + 1) {
+      void pullLatest(client, orgId, id);
+    } else {
+      const next = existing ? { ...message, authorLeft: existing.authorLeft } : message;
+      client.setQueryData<Pages>(
+        messagesKey(orgId, id),
+        (data) => data && merge(data, [next], created),
+      );
+    }
+  }
+
+  const list = client.getQueryData<ChatConversationDto[]>(listKey(orgId));
+  const entry = list?.find((c) => c.id === id);
+  if (list && !entry) {
+    if (unlisted.has(id)) return;
+    unlisted.add(id);
+    void client.invalidateQueries({ queryKey: listKey(orgId) });
+    void client.invalidateQueries({ queryKey: [...chatKey(orgId), 'unread'] });
+    return;
+  }
+
+  const isNew = created && (!entry || message.seq > entry.lastSeq);
+  const adds = isNew && !message.mine && Boolean(counts);
+  const update = (c: ChatConversationDto): ChatConversationDto =>
+    message.seq < c.lastSeq
+      ? c
+      : {
+          ...c,
+          lastSeq: message.seq,
+          lastMessageAt: message.createdAt,
+          lastMessage: lastOf(message),
+          unread: c.unread + (adds && message.seq > c.lastSeq ? 1 : 0),
+        };
+  client.setQueryData<ChatConversationDto[]>(listKey(orgId), (rows) =>
+    rows?.map((c) => (c.id === id ? update(c) : c)).sort(byNewest),
+  );
+  client.setQueryData<ChatConversationDto>(
+    [...chatKey(orgId), 'conversation', id],
+    (c) => c && update(c),
+  );
+  client.setQueryData<{ unread: number; changes: number }>(
+    [...chatKey(orgId), 'unread'],
+    (s) =>
+      s && isNew
+        ? { unread: s.unread + (adds && !entry?.muted ? 1 : 0), changes: s.changes + 1 }
+        : s,
+  );
 }
 
 /** Puts a message the person just sent or edited on screen without asking for it again. */

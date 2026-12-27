@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ME_KEY, useMe } from '@/features/auth/hooks';
-import { refreshChat } from '@/features/chat/cache';
+import { applyMessage, refreshChat } from '@/features/chat/cache';
 import { notificationsKey, unreadKey } from '@/features/notifications/api';
 import { createEventConnection } from './event-source';
 import { createSocketManager, type SocketManager } from './socket-manager';
@@ -56,8 +56,10 @@ export function LiveNotifications() {
           predicate: (q) => q.queryKey[2] !== 'unread',
         });
       },
-      onChat: ({ organizationId, conversationId, seq }) => {
-        void refreshChat(queryClient, organizationId, conversationId, seq);
+      onChat: (push) => {
+        const { organizationId, conversationId, seq, message } = push;
+        if (message) applyMessage(queryClient, { ...push, message });
+        else void refreshChat(queryClient, organizationId, conversationId, seq);
       },
       onTrouble: () => {
         // Refused again and again: check the session. If it is gone, `me` becomes null and this stops.

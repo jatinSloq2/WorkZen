@@ -7,7 +7,10 @@
  * count (and, for a new notification, the notification itself); the client uses the count and throws
  * the rest away, then asks the API for the inbox again. So no issue title or other private text ever
  * sits in client state because of a push.
+ *
+ * Chat is the exception: a new or changed message travels with its push and is shown from it.
  */
+import type { SocketChatPush } from '@work/shared';
 
 // ---------- Reconnecting ----------
 
@@ -91,15 +94,23 @@ export function parseUnreadPush(payload: unknown): { organizationId: string; unr
  * "A chat changed": two ids, and the number of an older message when one was edited or deleted.
  * Nothing else is read.
  */
-export function parseChatPush(
-  payload: unknown,
-): { organizationId: string; conversationId: string; seq?: number } | null {
+export function parseChatPush(payload: unknown): SocketChatPush | null {
   if (!isRecord(payload) || !isId(payload.organizationId) || !isId(payload.conversationId)) {
     return null;
   }
-  const push = { organizationId: payload.organizationId, conversationId: payload.conversationId };
-  const { seq } = payload;
-  return typeof seq === 'number' && Number.isInteger(seq) && seq > 0 ? { ...push, seq } : push;
+  const push: SocketChatPush = {
+    organizationId: payload.organizationId,
+    conversationId: payload.conversationId,
+  };
+  const { seq, message } = payload;
+  if (typeof seq === 'number' && Number.isInteger(seq) && seq > 0) push.seq = seq;
+  // Comes from our own server over the same origin; checked only for the parts that place it.
+  if (isRecord(message) && isId(message.id) && typeof message.seq === 'number') {
+    push.message = message as SocketChatPush['message'];
+    push.created = payload.created === true;
+    push.counts = payload.counts === true;
+  }
+  return push;
 }
 
 /**

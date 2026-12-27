@@ -98,6 +98,9 @@ export type ChatPush = {
   onlyUserId?: string;
   /** The older message that was edited or deleted. */
   seq?: number;
+  /** The message that changed. Its content is read on delivery and never goes through Redis. */
+  messageId?: string;
+  created?: boolean;
 };
 
 export async function publishChatPush(push: ChatPush): Promise<void> {

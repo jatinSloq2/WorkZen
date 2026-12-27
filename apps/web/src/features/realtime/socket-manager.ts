@@ -1,4 +1,9 @@
-import { SOCKET_EVENT_CHAT, SOCKET_EVENT_NEW_NOTIFICATION, SOCKET_EVENT_UNREAD_COUNT } from '@work/shared';
+import {
+  SOCKET_EVENT_CHAT,
+  SOCKET_EVENT_NEW_NOTIFICATION,
+  SOCKET_EVENT_UNREAD_COUNT,
+  type SocketChatPush,
+} from '@work/shared';
 import {
   INITIAL_STATE,
   nextState,
@@ -28,7 +33,7 @@ export type ManagerDeps = {
   onStatus: (state: SocketState, previous: SocketState) => void;
   onUnread: (push: { organizationId: string; unread: number }) => void;
   onNew: (push: { organizationId: string }) => void;
-  onChat?: (push: { organizationId: string; conversationId: string; seq?: number }) => void;
+  onChat?: (push: SocketChatPush) => void;
   /** Called after repeated failures: a good moment to check that the session still exists. */
   onTrouble: (attempt: number) => void;
 };

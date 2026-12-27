@@ -440,8 +440,19 @@ export async function setMuted(
 
 // ---------- Realtime ----------
 
-/** Who should hear about a change, worked out at the moment of the push. */
-export async function audienceUserIds(organizationId: string, conversationId: string) {
+export type Reader = {
+  userId: string;
+  memberId: string;
+  role: string;
+  /** Takes part, as opposed to an owner or admin who may only look. Only they have unread counts. */
+  takesPart: boolean;
+  muted: boolean;
+};
+
+const person = { id: true, userId: true, role: true } as const;
+
+/** Who may hear about a change, worked out at the moment of the push. */
+export async function audience(organizationId: string, conversationId: string): Promise<Reader[]> {
   const row = await prisma.chatConversation.findFirst({
     where: { id: conversationId, organizationId },
     include: {
@@ -474,9 +485,15 @@ export async function audienceUserIds(organizationId: string, conversationId: st
     if (p.visibility === 'public') {
       const all = await prisma.organizationMember.findMany({
         where: { organizationId },
-        select: { userId: true },
+        select: person,
       });
-      return all.map((m) => m.userId);
+      const inProject = new Set([
+        p.ownerId,
+        p.managerId,
+        ...p.members.map((m) => m.memberId),
+        ...p.teams.flatMap((t) => t.team.members.map((m) => m.memberId)),
+      ]);
+      return readers(organizationId, conversationId, all, inProject);
     }
     ids = [
       p.ownerId,
@@ -491,7 +508,27 @@ export async function audienceUserIds(organizationId: string, conversationId: st
 
   const people = await prisma.organizationMember.findMany({
     where: { organizationId, OR: [{ id: { in: ids } }, { role: { in: roles } }] },
-    select: { userId: true },
+    select: person,
   });
-  return people.map((m) => m.userId);
+  return readers(organizationId, conversationId, people, new Set(ids));
+}
+
+async function readers(
+  organizationId: string,
+  conversationId: string,
+  people: { id: string; userId: string; role: string }[],
+  takingPart: Set<string | null>,
+): Promise<Reader[]> {
+  const muted = await prisma.chatParticipant.findMany({
+    where: { organizationId, conversationId, muted: true },
+    select: { memberId: true },
+  });
+  const silent = new Set(muted.map((m) => m.memberId));
+  return people.map((m) => ({
+    userId: m.userId,
+    memberId: m.id,
+    role: m.role,
+    takesPart: takingPart.has(m.id),
+    muted: silent.has(m.id),
+  }));
 }

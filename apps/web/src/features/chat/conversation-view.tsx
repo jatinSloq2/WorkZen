@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, LoadingState } from '@/components/layout/states';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { ConfirmationDialog } from '@/components/ui/dialog';
 import {
@@ -179,7 +180,8 @@ export function ConversationView({ id }: { id: string }) {
   }
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-divider bg-surface px-2 sm:px-4">
         <Button asChild variant="ghost" size="icon-sm" className="md:hidden">
           <Link href={back} aria-label="Back to conversations">
@@ -288,6 +290,34 @@ export function ConversationView({ id }: { id: string }) {
         )}
       </div>
 
+      </div>
+
+      {hasMembers && members.data && (
+        <aside
+          aria-label="Members"
+          className="hidden w-64 shrink-0 flex-col border-l border-divider xl:flex"
+        >
+          <header className="flex h-14 shrink-0 items-center justify-between border-b border-divider px-4">
+            <h3 className="font-semibold">Members ({members.data.length})</h3>
+            {c.canManage && (
+              <Button variant="ghost" size="sm" onClick={() => setShowMembers(true)}>
+                Manage
+              </Button>
+            )}
+          </header>
+          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
+            {members.data.map((m) => (
+              <li key={m.memberId} className="flex items-center gap-2.5 px-1 py-1">
+                <Avatar name={m.name} />
+                <span className="min-w-0 truncate text-[13px]">
+                  {m.memberId === organization.memberId ? `${m.name} (you)` : m.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+
       <MembersDialog conversation={c} open={showMembers} onOpenChange={setShowMembers} />
       <ConfirmationDialog
         open={deleting !== null}
@@ -316,6 +346,6 @@ export function ConversationView({ id }: { id: string }) {
           await refresh();
         }}
       />
-    </>
+    </div>
   );
 }

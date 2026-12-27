@@ -119,27 +119,27 @@ async function readable(ctx: OrgContext) {
   return { loaded, counts };
 }
 
-function toQuote(ctx: OrgContext, q: repo.MessageRow['parent']) {
+function toQuote(viewerId: string, q: repo.MessageRow['parent']) {
   if (!q) return null;
   const deleted = q.deletedAt !== null;
   return {
     id: q.id,
     seq: q.seq,
     authorName: q.author?.user.name ?? null,
-    mine: q.authorId === ctx.membership.id,
+    mine: q.authorId === viewerId,
     // The text of a deleted message is never sent, in a quote or anywhere else.
     text: deleted ? null : preview(q.bodyText),
     deleted,
   };
 }
 
-function toMessage(
-  ctx: OrgContext,
+export function toMessage(
+  viewerId: string,
   row: repo.MessageRow,
   present: Set<string> | null,
   writable: boolean,
 ): ChatMessageDto {
-  const mine = row.authorId === ctx.membership.id;
+  const mine = row.authorId === viewerId;
   const until = row.createdAt.getTime() + EDIT_MS;
   const deleted = row.deletedAt !== null;
   return {
@@ -155,7 +155,7 @@ function toMessage(
     deleted,
     editableUntil:
       writable && mine && !deleted && until > Date.now() ? new Date(until).toISOString() : null,
-    replyTo: deleted ? null : toQuote(ctx, row.parent),
+    replyTo: deleted ? null : toQuote(viewerId, row.parent),
   };
 }
 
@@ -163,7 +163,7 @@ function toMessage(
 function push(
   organizationId: string,
   conversationId: string,
-  only: { onlyUserId?: string; seq?: number } = {},
+  only: { onlyUserId?: string; seq?: number; messageId?: string; created?: boolean } = {},
 ) {
   void publishChatPush({ organizationId, conversationId, ...only }).catch((err) =>
     logger.warn({ err }, 'Chat push failed'),
@@ -259,7 +259,7 @@ export async function messages(
   const present = await repo.presentMemberIds(ctx.organization.id, row);
   const writable = access.status === 'active' && can(ctx.membership.role, 'chat.post');
   return {
-    items: items.map((m) => toMessage(ctx, m, present, writable)),
+    items: items.map((m) => toMessage(ctx.membership.id, m, present, writable)),
     nextBefore: rows.length > CHAT_LIMITS.pageSize ? items[0]!.seq : null,
   };
 }
@@ -294,7 +294,7 @@ export async function post(ctx: OrgContext, id: string, input: ChatMessageInput)
     const found = clientId && (await repo.findMessage(ctx.organization.id, row.id, clientId));
     if (!found) return null;
     if (found.authorId !== ctx.membership.id) throw idTaken();
-    return toMessage(ctx, found, null, true);
+    return toMessage(ctx.membership.id, found, null, true);
   };
   const before = await sent();
   if (before) return before;
@@ -315,8 +315,8 @@ export async function post(ctx: OrgContext, id: string, input: ChatMessageInput)
       body: doc as unknown as Prisma.InputJsonValue,
       bodyText: text,
     });
-    push(ctx.organization.id, row.id);
-    return toMessage(ctx, message, null, true);
+    push(ctx.organization.id, row.id, { messageId: message.id, created: true });
+    return toMessage(ctx.membership.id, message, null, true);
   } catch (err) {
     if (!clientId || !isUniqueViolation(err)) throw err;
     // Two tries at the same moment, or an id that belongs to a message somewhere else.
@@ -353,9 +353,9 @@ export async function edit(ctx: OrgContext, id: string, messageId: string, input
     editedAt: new Date(),
   });
   if (changed.count !== 1) throw messageNotFound();
-  push(ctx.organization.id, row.id, { seq: message.seq });
+  push(ctx.organization.id, row.id, { seq: message.seq, messageId: message.id });
   const next = await repo.findMessage(ctx.organization.id, row.id, message.id);
-  return toMessage(ctx, next!, null, true);
+  return toMessage(ctx.membership.id, next!, null, true);
 }
 
 /**
@@ -365,7 +365,7 @@ export async function edit(ctx: OrgContext, id: string, messageId: string, input
 export async function remove(ctx: OrgContext, id: string, messageId: string) {
   const { row, message } = await loadOwnMessage(ctx, id, messageId);
   await repo.updateMessage(message.id, { deletedAt: new Date() });
-  push(ctx.organization.id, row.id, { seq: message.seq });
+  push(ctx.organization.id, row.id, { seq: message.seq, messageId: message.id });
 }
 
 export async function markRead(ctx: OrgContext, id: string, seq: number) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Chat: live messages and layout
+
+- A new, edited or deleted message now arrives with its live event, so screens no longer refetch.
+- Chat layout: framed panes, search, sections, a home panel and a members panel on wide screens.
+- No new migrations, packages or variables. Deploy the API and web app together.
+
 ## Team chat UI1: chat that works like a messaging app
 
 - Bubbles, date separators, unread divider, "new messages" button and a plain message box, on

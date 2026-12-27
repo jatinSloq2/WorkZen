@@ -225,10 +225,12 @@ describe('messages', () => {
     expect(await unread(w, w.lead.client)).toBe(0);
   });
 
-  it('pushes ids only, to current members only', async () => {
+  it('pushes the message, built for each reader, to current members only', async () => {
     const w = await world();
     const id = await teamChat(w);
-    await say(w, id, w.ann.client, 'do not push me');
+    await say(w, id, w.ann.client, 'live hello');
+    // The queue carries ids only; the text is read when it is delivered.
+    expect(JSON.stringify(chatPushes[0])).not.toContain('live hello');
     const sent: { room: string; payload: unknown }[] = [];
     await deliverChatPush(
       { to: (room) => ({ emit: (_e, payload) => sent.push({ room, payload }) }) },
@@ -240,7 +242,13 @@ describe('messages', () => {
     expect(sent.map((s) => s.room).sort()).toEqual(
       [w.ann.userId, w.lead.userId, owner.userId, w.admin.userId].map((u) => `user:${u}`).sort(),
     );
-    expect(sent[0]!.payload).toEqual({ organizationId: w.org.id, conversationId: id });
+    const to = (userId: string) => sent.find((s) => s.room === `user:${userId}`)!.payload;
+    expect(to(w.ann.userId)).toMatchObject({ created: true, message: { mine: true } });
+    expect(to(w.lead.userId)).toMatchObject({
+      counts: true,
+      message: { mine: false, editableUntil: null },
+    });
+    expect(JSON.stringify(to(w.lead.userId))).toContain('live hello');
   });
 
   it('limits how fast one person can post', async () => {
@@ -439,14 +447,14 @@ describe('sending again', () => {
     expect((await say(w, elsewhere, w.bob.client)).seq).toBe(1);
   });
 
-  it('names an edited or deleted message in the push, by number only', async () => {
+  it('names an edited or deleted message in the push, without its text', async () => {
     const w = await world();
     const id = await teamChat(w);
     const m = await say(w, id, w.ann.client, 'first');
     chatPushes.length = 0;
     await w.ann.client.patch(url(w, id, `/messages/${m.id}`), { body: doc('second') }).expect(200);
     await w.ann.client.delete(url(w, id, `/messages/${m.id}`)).expect(200);
-    const push = { organizationId: w.org.id, conversationId: id, seq: m.seq };
+    const push = { organizationId: w.org.id, conversationId: id, seq: m.seq, messageId: m.id };
     expect(chatPushes).toEqual([push, push]);
   });
 });

@@ -1,13 +1,15 @@
 'use client';
 
 import type { ChatConversationDto } from '@work/shared';
-import { BellOff, Hash, MessageSquarePlus, MessagesSquare } from 'lucide-react';
+import { BellOff, Hash, MessageSquarePlus, MessagesSquare, SearchX } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EmptyState, LoadingState } from '@/components/layout/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SearchInput } from '@/components/ui/search-input';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { cn } from '@/lib/utils';
@@ -65,8 +67,8 @@ function Row({ c, href, open }: { c: ChatConversationDto; href: string; open: bo
         href={href}
         aria-current={open ? 'page' : undefined}
         className={cn(
-          'flex h-16 items-center gap-3 rounded-card px-2.5 hover:bg-hover',
-          open && 'bg-hover',
+          'flex h-16 items-center gap-3 rounded-card border border-transparent px-2.5 hover:bg-hover',
+          open && 'border-border bg-hover',
         )}
       >
         <ChatAvatar kind={c.kind} title={c.title} />
@@ -110,6 +112,91 @@ function Row({ c, href, open }: { c: ChatConversationDto; href: string; open: bo
   );
 }
 
+const SECTIONS = [
+  { label: 'Teams', kinds: ['team'] },
+  { label: 'Projects and channels', kinds: ['project', 'public', 'private'] },
+  { label: 'Direct messages', kinds: ['direct'] },
+] as const;
+
+/** The conversations under their headings, newest first inside each. */
+function Sections({
+  conversations,
+  href,
+  openId,
+}: {
+  conversations: ChatConversationDto[];
+  href: (id: string) => string;
+  openId?: string;
+}) {
+  return SECTIONS.map((section) => {
+    const rows = conversations.filter((c) => (section.kinds as readonly string[]).includes(c.kind));
+    if (rows.length === 0) return null;
+    return (
+      <section key={section.label} aria-label={section.label} className="pb-2">
+        <h2 className="px-2.5 pb-1 pt-2 text-xs font-semibold text-subtle">{section.label}</h2>
+        <ul className="space-y-0.5">
+          {rows.map((c) => (
+            <Row key={c.id} c={c} href={href(c.id)} open={c.id === openId} />
+          ))}
+        </ul>
+      </section>
+    );
+  });
+}
+
+/** What the right side shows before a conversation is chosen. */
+function ChatHome({
+  unread,
+  href,
+  onMessage,
+  onChannels,
+}: {
+  unread: ChatConversationDto[];
+  href: (id: string) => string;
+  /** Absent for people who may only read. */
+  onMessage?: () => void;
+  onChannels: () => void;
+}) {
+  return (
+    <div className="m-auto w-full max-w-xl space-y-4 overflow-y-auto p-6">
+      <EmptyState
+        icon={MessagesSquare}
+        title="Your team conversations"
+        description="Open a conversation on the left, or start something new."
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            {onMessage && (
+              <Button onClick={onMessage}>
+                <MessageSquarePlus className="size-4" aria-hidden /> New message
+              </Button>
+            )}
+            <Button variant="secondary" onClick={onChannels}>
+              <Hash className="size-4" aria-hidden /> Browse channels
+            </Button>
+          </div>
+        }
+      />
+      <Card>
+        <CardHeader>
+          <CardTitle>Waiting for you</CardTitle>
+          <CardDescription>
+            {unread.length === 0 ? 'You are all caught up.' : 'Conversations with new messages.'}
+          </CardDescription>
+        </CardHeader>
+        {unread.length > 0 && (
+          <CardContent className="p-2">
+            <ul className="space-y-0.5">
+              {unread.slice(0, 5).map((c) => (
+                <Row key={c.id} c={c} href={href(c.id)} open={false} />
+              ))}
+            </ul>
+          </CardContent>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 /**
  * The list on the left and the open conversation on the right. On a phone they take turns, and an
  * open conversation covers the whole screen.
@@ -120,18 +207,28 @@ export function ChatScreen({ children }: { children: ReactNode }) {
   const conversations = useConversations();
   const [starting, setStarting] = useState(false);
   const [browsing, setBrowsing] = useState(false);
+  const [search, setSearch] = useState('');
+  const [onlyUnread, setOnlyUnread] = useState(false);
   useFixedScreen();
+
+  const all = conversations.data ?? [];
+  const words = search.trim().toLowerCase();
+  const shown = all.filter(
+    (c) => (!onlyUnread || c.unread > 0) && c.title.toLowerCase().includes(words),
+  );
+  const href = (id: string) => workspacePath(organization.slug, `/chat/${id}`);
 
   return (
     <>
       <div
         className={cn(
           // The top bar is 3.5rem high.
-          'flex h-[calc(var(--chat-height,100dvh)-3.5rem)] min-h-0 overflow-hidden bg-surface',
+          'flex h-[calc(var(--chat-height,100dvh)-3.5rem)] min-h-0 md:p-4',
           conversationId &&
             'max-md:fixed max-md:inset-x-0 max-md:top-[var(--chat-top,0px)] max-md:z-40 max-md:h-[var(--chat-height,100dvh)]',
         )}
       >
+        <div className="flex min-h-0 w-full min-w-0 overflow-hidden bg-surface md:rounded-card md:border md:border-border">
         <aside
           className={cn(
             'w-full min-w-0 shrink-0 flex-col border-r border-divider md:flex md:w-80',
@@ -154,6 +251,27 @@ export function ChatScreen({ children }: { children: ReactNode }) {
               </Button>
             )}
           </header>
+          <div className="shrink-0 space-y-2 border-b border-divider p-3">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              label="Search conversations"
+              placeholder="Search conversations"
+            />
+            <div className="flex gap-2">
+              {[false, true].map((unreadOnly) => (
+                <Button
+                  key={String(unreadOnly)}
+                  size="sm"
+                  variant={onlyUnread === unreadOnly ? 'secondary' : 'ghost'}
+                  aria-pressed={onlyUnread === unreadOnly}
+                  onClick={() => setOnlyUnread(unreadOnly)}
+                >
+                  {unreadOnly ? 'Unread' : 'All'}
+                </Button>
+              ))}
+            </div>
+          </div>
           <nav
             aria-label="Conversations"
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
@@ -165,21 +283,16 @@ export function ChatScreen({ children }: { children: ReactNode }) {
                 title="We couldn’t load your conversations"
                 action={<Button onClick={() => conversations.refetch()}>Try again</Button>}
               />
-            ) : conversations.data.length === 0 ? (
-              <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
-                You have no conversations yet. Join a team or a channel.
-              </p>
+            ) : all.length === 0 ? (
+              <EmptyState
+                icon={MessagesSquare}
+                title="No conversations yet"
+                description="Join a team or a channel to start talking."
+              />
+            ) : shown.length === 0 ? (
+              <EmptyState icon={SearchX} title={words ? 'Nothing matches' : 'Nothing unread'} />
             ) : (
-              <ul className="space-y-0.5">
-                {conversations.data.map((c) => (
-                  <Row
-                    key={c.id}
-                    c={c}
-                    href={workspacePath(organization.slug, `/chat/${c.id}`)}
-                    open={c.id === conversationId}
-                  />
-                ))}
-              </ul>
+              <Sections conversations={shown} href={href} openId={conversationId} />
             )}
           </nav>
         </aside>
@@ -193,14 +306,15 @@ export function ChatScreen({ children }: { children: ReactNode }) {
           {conversationId ? (
             children
           ) : (
-            <EmptyState
-              icon={MessagesSquare}
-              title="Choose a conversation"
-              description="Pick a team or a person on the left."
-              className="m-auto"
+            <ChatHome
+              unread={all.filter((c) => c.unread > 0 && !c.muted)}
+              href={href}
+              onMessage={can('chat.post') ? () => setStarting(true) : undefined}
+              onChannels={() => setBrowsing(true)}
             />
           )}
         </section>
+        </div>
       </div>
 
       <NewMessageDialog open={starting} onOpenChange={setStarting} />
