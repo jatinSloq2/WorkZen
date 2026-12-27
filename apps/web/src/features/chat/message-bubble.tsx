@@ -94,8 +94,7 @@ function FileBlock({ file, url }: { file: ChatFileDto; url: string }) {
   if (file.isImage) {
     return (
       <a href={url} target="_blank" rel="noreferrer" className="block">
-        {/* A signed redirect to private storage, which the image optimiser cannot fetch. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* A plain img: this is a signed redirect to private storage, which the image optimiser cannot fetch. */}
         <img src={url} alt={file.name} className="h-48 max-w-full rounded-input object-cover" />
       </a>
     );
