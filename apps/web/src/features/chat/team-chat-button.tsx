@@ -1,5 +1,6 @@
 'use client';
 
+import type { ChatConversationDto } from '@work/shared';
 import { MessagesSquare } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -9,8 +10,7 @@ import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { chatApi } from './api';
 
-/** Opens a team's chat from the team page. Show it to the team's members only. */
-export function TeamChatButton({ teamId }: { teamId: string }) {
+function OpenChatButton({ load }: { load: (orgId: string) => Promise<ChatConversationDto> }) {
   const { organization } = useOrg();
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -18,7 +18,7 @@ export function TeamChatButton({ teamId }: { teamId: string }) {
   async function open() {
     setPending(true);
     try {
-      const chat = await chatApi.openTeam(organization.id, teamId);
+      const chat = await load(organization.id);
       router.push(workspacePath(organization.slug, `/chat/${chat.id}`));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not open the chat');
@@ -31,4 +31,14 @@ export function TeamChatButton({ teamId }: { teamId: string }) {
       <MessagesSquare className="size-4" aria-hidden /> Chat
     </Button>
   );
+}
+
+/** Opens a team's chat. Show it to the team's members and the workspace owner. */
+export function TeamChatButton({ teamId }: { teamId: string }) {
+  return <OpenChatButton load={(orgId) => chatApi.openTeam(orgId, teamId)} />;
+}
+
+/** Opens a project's channel. Anyone who can see the project can see it. */
+export function ProjectChatButton({ projectId }: { projectId: string }) {
+  return <OpenChatButton load={(orgId) => chatApi.openProject(orgId, projectId)} />;
 }

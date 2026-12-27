@@ -11,7 +11,8 @@ Last updated 26 December 2026.
 | I2 | Outgoing webhooks | Code complete, waiting for your testing |
 | I3 | Calendar feed (iCal) | Code complete, waiting for your testing |
 | C1 | Team chat and direct messages | Code written, not run or tested |
-| C2 to C4 | Channels, threads and the rest of chat | Not started |
+| C2 | Project, public and private channels, threads | Code written, not run or tested |
+| C3, C4 | The rest of chat | Not started |
 | I4 to I7 | GitHub, Slack, Google sign-in, email-in | Not started |
 
 The full test suite is **not** confirmed green. Do that before tagging main.
@@ -126,12 +127,31 @@ A link works in Google or Outlook only when the site is on a public https addres
 - Direct messages, cursor paging, edit for 15 minutes, delete with a marker, unread badge, mute,
   30 messages or edits a minute per person, polling when the socket is down.
 - Screens at `/w/<workspace>/chat`, a Chat button on the team page and in the top bar.
-- Deleting a team deletes its chat and messages. The workspace export holds no chat.
+- The workspace export holds no chat.
+- Changed in C2: nothing is wiped when someone leaves or a team is deleted (see below).
 - No new packages or variables.
 
 Not checked: type check, lint, tests, build, the migration and the screens.
 
-## Next: C2, project, public and private channels, and threads
+## Done in C2
+
+- Migration `20273401000000_chat_channels_threads` (no new tables).
+- Owners and admins read and write every team chat and public channel. Private channels and direct
+  messages are only for the people in them. Nothing in chat is ever destroyed: a deleted message is
+  hidden, not erased.
+- Loading: server components prefetch the list and the open conversation. With a live stream there
+  is no polling. Without it, one `/chat/unread` request every 20s on the chat screen, 60s elsewhere.
+- Leaving a team or channel: read only, up to that moment, marked Left. Team deleted or channel
+  archived: read only, marked Closed. Leaving the workspace ends all access.
+- Project channel follows project access exactly. No history is kept after losing access.
+- Public channels (join to read) and private channels. Owners, admins, managers and team leads
+  create them (`chat.channels.create`); the creator or the owner manages them.
+- Threads, one level. Edit and delete by the author only, within 15 minutes.
+- Screens use the existing components unchanged.
+- Live updates use Server-Sent Events (`GET /api/v1/events`), for chat and notifications.
+  Socket.IO has been removed.
+
+## Next: I4
 
 ## Decisions still open
 

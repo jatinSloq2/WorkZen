@@ -184,6 +184,7 @@ model OrganizationMember {
   chatsAsB         ChatConversation[] @relation("ChatMemberB")
   chatMessages     ChatMessage[]      @relation("ChatAuthor")
   chatParticipants ChatParticipant[]
+  chatsCreated     ChatConversation[] @relation("ChatCreator")
 
   // Phase I3
   calendarFeeds CalendarFeed[]
@@ -475,6 +476,9 @@ enum ProjectVisibility {
 }
 
 model Project {
+  // Phase C2
+  chat ChatConversation?
+
   // Phase I2
   projectWebhooks WebhookSubscription[]
 
@@ -2326,7 +2330,15 @@ model ApiKey {
   lastUsedAt     DateTime? @map("last_used_at")
   revokedAt      DateTime? @map("revoked_at")
   createdAt      DateTime  @default(now()) @map("created_at")
+  // Phase C2
+  projectId      String?   @map("project_id") @db.Char(36)
+  name           String?   @db.VarChar(80)
+  channelKey     String?   @map("channel_key") @db.VarChar(80)
+  createdById    String?   @map("created_by_id") @db.Char(36)
+  closedAt       DateTime? @map("closed_at")
 
+  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  createdBy    OrganizationMember? @relation("ChatCreator", fields: [createdById], references: [id], onDelete: SetNull)
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    OrganizationMember? @relation(fields: [createdById], references: [id], onDelete: SetNull)
   project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "api_keys_project_fkey")
@@ -2454,6 +2466,9 @@ model CalendarFeed {
 enum ChatKind {
   team
   direct
+  project
+  public
+  private
 }
 
 model ChatConversation {
@@ -2478,6 +2493,9 @@ model ChatConversation {
   @@unique([organizationId, id])
   @@unique([organizationId, teamId])
   @@unique([organizationId, directKey])
+  @@unique([organizationId, projectId])
+  @@unique([organizationId, channelKey])
+  @@index([createdById])
   @@index([memberAId])
   @@index([memberBId])
   @@map("chat_conversations")
@@ -2494,11 +2512,16 @@ model ChatMessage {
   editedAt       DateTime? @map("edited_at")
   deletedAt      DateTime? @map("deleted_at")
   createdAt      DateTime  @default(now()) @map("created_at")
+  parentId       String?   @map("parent_id") @db.Char(36)
 
+  parent       ChatMessage?        @relation("ChatThread", fields: [organizationId, conversationId, parentId], references: [organizationId, conversationId, id], onDelete: Cascade, map: "chat_messages_parent_fkey")
+  replies      ChatMessage[]       @relation("ChatThread")
   conversation ChatConversation    @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
   author       OrganizationMember? @relation("ChatAuthor", fields: [authorId], references: [id], onDelete: SetNull)
 
   @@unique([conversationId, seq])
+  @@unique([organizationId, conversationId, id])
+  @@index([organizationId, conversationId, parentId, seq])
   @@index([organizationId, conversationId, seq])
   @@index([authorId])
   @@map("chat_messages")
@@ -2511,6 +2534,10 @@ model ChatParticipant {
   memberId       String  @map("member_id") @db.Char(36)
   lastReadSeq    Int     @default(0) @map("last_read_seq")
   muted          Boolean @default(false)
+  // Phase C2. `joinedAt` is channel membership. `leftSeq` is how far someone who left may read.
+  joinedAt       DateTime? @map("joined_at")
+  leftAt         DateTime? @map("left_at")
+  leftSeq        Int?      @map("left_seq")
 
   conversation ChatConversation   @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
   member       OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade)

@@ -1,57 +1,119 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { belongsTo, visibleProjects } from '../projects/projects.repository';
 
-/** The one rule of who may read a conversation. Workspace owners and admins get no exception. */
-export const accessibleTo = (memberId: string): Prisma.ChatConversationWhereInput => ({
-  OR: [
-    { kind: 'team', team: { members: { some: { memberId } } } },
-    { kind: 'direct', OR: [{ memberAId: memberId }, { memberBId: memberId }] },
-  ],
-});
+export type Viewer = { id: string; role: string };
 
-const include = {
-  team: { select: { name: true } },
-  memberA: { select: { user: { select: { name: true } } } },
-  memberB: { select: { user: { select: { name: true } } } },
-} satisfies Prisma.ChatConversationInclude;
+/** Owners and admins always see team chats and public channels, never private ones. */
+export const isTopRole = (role: string) => role === 'owner' || role === 'admin';
 
-export type ConversationRow = Prisma.ChatConversationGetPayload<{ include: typeof include }>;
+/**
+ * Which conversations a person may read at all. The service then decides how much of each.
+ * Private channels and direct messages are only for the people in them, whatever their role.
+ */
+export function accessibleTo(viewer: Viewer): Prisma.ChatConversationWhereInput {
+  const any: Prisma.ChatConversationWhereInput[] = [
+    { kind: 'direct', OR: [{ memberAId: viewer.id }, { memberBId: viewer.id }] },
+    { kind: 'team', team: { members: { some: { memberId: viewer.id } } } },
+    {
+      kind: { in: ['team', 'public', 'private'] },
+      participants: {
+        some: {
+          memberId: viewer.id,
+          OR: [{ joinedAt: { not: null } }, { leftSeq: { not: null } }],
+        },
+      },
+    },
+    { kind: 'project', project: visibleProjects(viewer.role, viewer.id) },
+  ];
+  if (isTopRole(viewer.role)) any.push({ kind: { in: ['team', 'public'] } });
+  return { OR: any };
+}
 
-export const findAccessible = (organizationId: string, memberId: string, id: string) =>
+const include = (memberId: string) =>
+  ({
+    team: { select: { name: true, members: { where: { memberId }, select: { id: true } } } },
+    project: {
+      select: {
+        name: true,
+        visibility: true,
+        ownerId: true,
+        managerId: true,
+        archivedAt: true,
+        members: { where: { memberId }, select: { id: true } },
+        teams: { where: { team: { members: { some: { memberId } } } }, select: { id: true } },
+      },
+    },
+    memberA: { select: { user: { select: { name: true } } } },
+    memberB: { select: { user: { select: { name: true } } } },
+    participants: { where: { memberId } },
+  }) satisfies Prisma.ChatConversationInclude;
+
+export type ConversationRow = Prisma.ChatConversationGetPayload<{
+  include: ReturnType<typeof include>;
+}>;
+
+export const findAccessible = (organizationId: string, viewer: Viewer, id: string) =>
   prisma.chatConversation.findFirst({
-    where: { id, organizationId, ...accessibleTo(memberId) },
-    include,
+    where: { id, organizationId, AND: [accessibleTo(viewer)] },
+    include: include(viewer.id),
   });
 
-export const listAccessible = (organizationId: string, memberId: string) =>
+export const listAccessible = (organizationId: string, viewer: Viewer) =>
   prisma.chatConversation.findMany({
     where: {
       organizationId,
       AND: [
-        accessibleTo(memberId),
+        accessibleTo(viewer),
         // An empty direct chat is not listed until somebody writes in it.
-        { OR: [{ kind: 'team' }, { lastSeq: { gt: 0 } }] },
+        { OR: [{ kind: { not: 'direct' } }, { lastSeq: { gt: 0 } }] },
       ],
     },
-    include,
+    include: include(viewer.id),
     orderBy: [{ lastMessageAt: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
   });
 
-/** Creates the chat of any of the person's teams that does not have one yet. Safe to repeat. */
-export async function ensureTeamChats(organizationId: string, memberId: string) {
-  const missing = await prisma.teamMember.findMany({
-    where: { organizationId, memberId, team: { chat: { is: null } } },
-    select: { teamId: true },
-  });
-  if (missing.length === 0) return;
-  await prisma.chatConversation.createMany({
-    data: missing.map((m) => ({ organizationId, kind: 'team' as const, teamId: m.teamId })),
-    skipDuplicates: true,
-  });
+/** Creates any missing chats for the person's teams and projects. Safe to repeat. */
+export async function ensureChats(organizationId: string, viewer: Viewer) {
+  const [teams, projects] = await Promise.all([
+    prisma.team.findMany({
+      where: {
+        organizationId,
+        chat: { is: null },
+        ...(isTopRole(viewer.role) ? {} : { members: { some: { memberId: viewer.id } } }),
+      },
+      select: { id: true },
+    }),
+    prisma.project.findMany({
+      where: { organizationId, archivedAt: null, chat: { is: null }, ...belongsTo(viewer.id) },
+      select: { id: true },
+    }),
+  ]);
+  const data = [
+    ...teams.map((t) => ({ organizationId, kind: 'team' as const, teamId: t.id })),
+    ...projects.map((p) => ({ organizationId, kind: 'project' as const, projectId: p.id })),
+  ];
+  if (data.length > 0) await prisma.chatConversation.createMany({ data, skipDuplicates: true });
 }
 
 export const findTeamChat = (organizationId: string, teamId: string) =>
   prisma.chatConversation.findFirst({ where: { organizationId, teamId }, select: { id: true } });
+
+export async function ensureProjectChat(organizationId: string, viewer: Viewer, projectId: string) {
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, organizationId, AND: [visibleProjects(viewer.role, viewer.id)] },
+    select: { id: true },
+  });
+  if (!project) return null;
+  await prisma.chatConversation.createMany({
+    data: [{ organizationId, kind: 'project', projectId }],
+    skipDuplicates: true,
+  });
+  return prisma.chatConversation.findFirst({
+    where: { organizationId, projectId },
+    select: { id: true },
+  });
+}
 
 export async function ensureDirect(organizationId: string, one: string, two: string) {
   const [memberAId, memberBId] = [one, two].sort() as [string, string];
@@ -66,57 +128,168 @@ export async function ensureDirect(organizationId: string, one: string, two: str
   });
 }
 
-export type ViewerState = { unread: number; muted: boolean };
+// ---------- Channels ----------
+
+export const createChannel = (
+  organizationId: string,
+  creatorId: string,
+  name: string,
+  kind: 'public' | 'private',
+) =>
+  prisma.$transaction(async (tx) => {
+    const chat = await tx.chatConversation.create({
+      data: {
+        organizationId,
+        kind,
+        name,
+        // Only public names must be unique: a clash on a private name would reveal the channel.
+        channelKey: kind === 'public' ? name.toLowerCase() : null,
+        createdById: creatorId,
+      },
+      select: { id: true },
+    });
+    await tx.chatParticipant.create({
+      data: { organizationId, conversationId: chat.id, memberId: creatorId, joinedAt: new Date() },
+    });
+    return chat;
+  });
+
+export const listPublicChannels = (organizationId: string, memberId: string) =>
+  prisma.chatConversation.findMany({
+    where: { organizationId, kind: 'public', closedAt: null },
+    select: {
+      id: true,
+      name: true,
+      participants: {
+        where: { joinedAt: { not: null }, leftAt: null },
+        select: { memberId: true },
+      },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
+
+export const findOpenPublic = (organizationId: string, id: string) =>
+  prisma.chatConversation.findFirst({
+    where: { id, organizationId, kind: 'public', closedAt: null },
+    select: { id: true },
+  });
+
+export async function joinChannel(
+  organizationId: string,
+  conversationId: string,
+  memberId: string,
+) {
+  await ensureParticipant(organizationId, conversationId, memberId);
+  // Someone already in keeps their original join time.
+  await prisma.chatParticipant.updateMany({
+    where: { conversationId, memberId, OR: [{ joinedAt: null }, { leftAt: { not: null } }] },
+    data: { joinedAt: new Date(), leftAt: null, leftSeq: null },
+  });
+}
+
+/** Returns false when the person was not in the channel. */
+export async function leaveChannel(conversationId: string, memberId: string, lastSeq: number) {
+  const { count } = await prisma.chatParticipant.updateMany({
+    where: { conversationId, memberId, joinedAt: { not: null }, leftAt: null },
+    data: { leftAt: new Date(), leftSeq: lastSeq },
+  });
+  return count > 0;
+}
+
+export const channelMembers = (organizationId: string, conversationId: string) =>
+  prisma.chatParticipant.findMany({
+    where: { organizationId, conversationId, joinedAt: { not: null }, leftAt: null },
+    select: { memberId: true, member: { select: { user: { select: { name: true } } } } },
+    orderBy: { member: { user: { name: 'asc' } } },
+  });
+
+export const archiveChannel = (id: string) =>
+  prisma.chatConversation.update({
+    where: { id },
+    data: { closedAt: new Date(), channelKey: null },
+  });
+
+/** Who is in the team or channel now, plus those who always have access. Others are shown as having left. */
+export async function presentMemberIds(organizationId: string, row: ConversationRow) {
+  if (row.kind === 'direct' || row.kind === 'project' || row.closedAt) return null;
+  const [current, top] = await Promise.all([
+    row.kind === 'team'
+      ? prisma.teamMember.findMany({
+          where: { organizationId, teamId: row.teamId! },
+          select: { memberId: true },
+        })
+      : channelMembers(organizationId, row.id),
+    row.kind === 'private'
+      ? []
+      : prisma.organizationMember.findMany({
+          where: { organizationId, role: { in: ['owner', 'admin'] } },
+          select: { id: true },
+        }),
+  ]);
+  return new Set([...current.map((m) => m.memberId), ...top.map((o) => o.id)]);
+}
+
+// ---------- Unread ----------
 
 /**
- * Unread and mute for every conversation the person can read (or just one). A message counts when
- * it is after their read position, not their own and not deleted. In a team chat, messages from
- * before they joined the team do not count.
+ * Unread counts for the chats the person takes part in. A message counts when it is after their
+ * read position, not their own, not deleted and not from before they joined.
  */
-export async function viewerState(
+export async function unreadCounts(
   organizationId: string,
   memberId: string,
-  conversationId?: string,
-): Promise<Map<string, ViewerState>> {
-  const only = conversationId ? Prisma.sql`AND c.id = ${conversationId}` : Prisma.empty;
-  const rows = await prisma.$queryRaw<
-    { id: string; unread: bigint | number; muted: number | boolean | null }[]
-  >`
-    SELECT c.id AS id, COUNT(m.id) AS unread, MAX(p.muted) AS muted
+  conversationIds: string[],
+): Promise<Map<string, number>> {
+  if (conversationIds.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<{ id: string; unread: bigint | number }[]>`
+    SELECT c.id AS id, COUNT(m.id) AS unread
     FROM chat_conversations c
     LEFT JOIN team_members tm
       ON tm.organization_id = c.organization_id AND tm.team_id = c.team_id AND tm.member_id = ${memberId}
+    LEFT JOIN project_members pm
+      ON pm.organization_id = c.organization_id AND pm.project_id = c.project_id AND pm.member_id = ${memberId}
     LEFT JOIN chat_participants p ON p.conversation_id = c.id AND p.member_id = ${memberId}
     LEFT JOIN chat_messages m
       ON m.organization_id = c.organization_id AND m.conversation_id = c.id
       AND m.seq > COALESCE(p.last_read_seq, 0)
       AND m.deleted_at IS NULL
       AND (m.author_id IS NULL OR m.author_id <> ${memberId})
-      AND (c.kind = 'direct' OR m.created_at >= tm.added_at)
-    WHERE c.organization_id = ${organizationId}
-      AND (tm.id IS NOT NULL OR c.member_a_id = ${memberId} OR c.member_b_id = ${memberId})
-      ${only}
+      AND (c.kind = 'direct'
+           OR m.created_at >= COALESCE(tm.added_at, pm.added_at, p.joined_at, c.created_at))
+    WHERE c.organization_id = ${organizationId} AND c.id IN (${Prisma.join(conversationIds)})
     GROUP BY c.id`;
-  return new Map(
-    rows.map((r) => [r.id, { unread: Number(r.unread), muted: Boolean(Number(r.muted ?? 0)) }]),
-  );
+  return new Map(rows.map((r) => [r.id, Number(r.unread)]));
 }
 
-const authorInclude = {
-  author: { select: { user: { select: { name: true } } } },
-} satisfies Prisma.ChatMessageInclude;
+// ---------- Messages ----------
 
-export type MessageRow = Prisma.ChatMessageGetPayload<{ include: typeof authorInclude }>;
+/** `cap` is the last sequence number a person who left may read. */
+const messageInclude = (cap: number | null) =>
+  ({
+    author: { select: { user: { select: { name: true } } } },
+    _count: { select: { replies: { where: cap === null ? {} : { seq: { lte: cap } } } } },
+  }) satisfies Prisma.ChatMessageInclude;
+
+export type MessageRow = Prisma.ChatMessageGetPayload<{
+  include: ReturnType<typeof messageInclude>;
+}>;
 
 export const listMessages = (
   organizationId: string,
   conversationId: string,
+  parentId: string | null,
+  cap: number | null,
   before: number | undefined,
   take: number,
 ) =>
   prisma.chatMessage.findMany({
-    where: { organizationId, conversationId, ...(before ? { seq: { lt: before } } : {}) },
-    include: authorInclude,
+    where: {
+      organizationId,
+      conversationId,
+      parentId,
+      AND: [before ? { seq: { lt: before } } : {}, cap === null ? {} : { seq: { lte: cap } }],
+    },
+    include: messageInclude(cap),
     orderBy: { seq: 'desc' },
     take,
   });
@@ -124,40 +297,35 @@ export const listMessages = (
 export const findMessage = (organizationId: string, conversationId: string, id: string) =>
   prisma.chatMessage.findFirst({
     where: { id, organizationId, conversationId },
-    include: authorInclude,
+    include: messageInclude(null),
   });
 
 /** The counter update locks the conversation row, so sequence numbers follow commit order. */
-export const createMessage = (
-  organizationId: string,
-  conversationId: string,
-  authorId: string,
-  body: Prisma.InputJsonValue,
-  bodyText: string,
-) =>
+export const createMessage = (input: {
+  organizationId: string;
+  conversationId: string;
+  authorId: string;
+  parentId: string | null;
+  body: Prisma.InputJsonValue;
+  bodyText: string;
+}) =>
   prisma.$transaction(async (tx) => {
     const now = new Date();
     const { lastSeq } = await tx.chatConversation.update({
-      where: { id: conversationId },
+      where: { id: input.conversationId },
       data: { lastSeq: { increment: 1 }, lastMessageAt: now },
       select: { lastSeq: true },
     });
     return tx.chatMessage.create({
-      data: {
-        organizationId,
-        conversationId,
-        seq: lastSeq,
-        authorId,
-        body,
-        bodyText,
-        createdAt: now,
-      },
-      include: authorInclude,
+      data: { ...input, seq: lastSeq, createdAt: now },
+      include: messageInclude(null),
     });
   });
 
 export const updateMessage = (id: string, data: Prisma.ChatMessageUpdateManyMutationInput) =>
   prisma.chatMessage.updateMany({ where: { id, deletedAt: null }, data });
+
+// ---------- Read position and mute ----------
 
 async function ensureParticipant(organizationId: string, conversationId: string, memberId: string) {
   await prisma.chatParticipant.createMany({
@@ -193,17 +361,60 @@ export async function setMuted(
   });
 }
 
+// ---------- Realtime ----------
+
 /** Who should hear about a change, worked out at the moment of the push. */
 export async function audienceUserIds(organizationId: string, conversationId: string) {
   const row = await prisma.chatConversation.findFirst({
     where: { id: conversationId, organizationId },
-    select: {
-      memberA: { select: { userId: true } },
-      memberB: { select: { userId: true } },
-      team: { select: { members: { select: { member: { select: { userId: true } } } } } },
+    include: {
+      project: {
+        select: {
+          visibility: true,
+          ownerId: true,
+          managerId: true,
+          members: { select: { memberId: true } },
+          teams: { select: { team: { select: { members: { select: { memberId: true } } } } } },
+        },
+      },
     },
   });
   if (!row) return [];
-  if (row.team) return row.team.members.map((m) => m.member.userId);
-  return [row.memberA?.userId, row.memberB?.userId].filter((id): id is string => Boolean(id));
+
+  let ids: string[] = [];
+  let roles: ('owner' | 'admin')[] = ['owner', 'admin'];
+  if (row.kind === 'direct') {
+    ids = [row.memberAId, row.memberBId].filter((id): id is string => Boolean(id));
+    roles = [];
+  } else if (row.kind === 'team' && row.teamId) {
+    const members = await prisma.teamMember.findMany({
+      where: { organizationId, teamId: row.teamId },
+      select: { memberId: true },
+    });
+    ids = members.map((m) => m.memberId);
+  } else if (row.kind === 'project' && row.project) {
+    const p = row.project;
+    if (p.visibility === 'public') {
+      const all = await prisma.organizationMember.findMany({
+        where: { organizationId },
+        select: { userId: true },
+      });
+      return all.map((m) => m.userId);
+    }
+    ids = [
+      p.ownerId,
+      p.managerId,
+      ...p.members.map((m) => m.memberId),
+      ...p.teams.flatMap((t) => t.team.members.map((m) => m.memberId)),
+    ].filter((id): id is string => Boolean(id));
+  } else if (row.kind === 'public' || row.kind === 'private') {
+    if (row.kind === 'private') roles = [];
+    ids = (await channelMembers(organizationId, row.id)).map((m) => m.memberId);
+  }
+
+  const people = await prisma.organizationMember.findMany({
+    where: { organizationId, OR: [{ id: { in: ids } }, { role: { in: roles } }] },
+    select: { userId: true },
+  });
+  return people.map((m) => m.userId);
 }

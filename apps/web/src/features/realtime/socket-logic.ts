@@ -1,12 +1,12 @@
 /**
- * The rules of the live bell, without a socket and without React, so they can be tested:
+ * The rules of the live connection, without a network and without React, so they can be tested:
  * how long to wait before reconnecting, which state a connection is in, when polling is still
- * needed, where to connect, and what a push may contain.
+ * needed, and what a push may contain.
  *
  * Nothing here keeps what a push says. The server's push carries an organization id and an unread
  * count (and, for a new notification, the notification itself); the client uses the count and throws
  * the rest away, then asks the API for the inbox again. So no issue title or other private text ever
- * sits in client state because of the socket.
+ * sits in client state because of a push.
  */
 
 // ---------- Reconnecting ----------
@@ -71,25 +71,6 @@ export function pollingPlan(status: SocketStatus): { refetchInterval: number | f
   return status === 'connected'
     ? { refetchInterval: false, refetchOnWindowFocus: false }
     : { refetchInterval: 60_000, refetchOnWindowFocus: true };
-}
-
-// ---------- Where to connect ----------
-
-/**
- * The address of the socket server: `configured` (NEXT_PUBLIC_SOCKET_URL) if it is a usable
- * http, https, ws or wss address, otherwise the page's own origin, which is right when a proxy
- * sends /socket.io to the API (production). Only the origin is kept. Returns null when there is
- * nothing usable, and the bell then stays on polling.
- */
-export function resolveSocketUrl(configured: string | undefined, pageOrigin: string | undefined): string | null {
-  const pick = configured?.trim() ? configured.trim() : pageOrigin;
-  if (!pick) return null;
-  try {
-    const url = new URL(pick);
-    return ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) ? url.origin : null;
-  } catch {
-    return null;
-  }
 }
 
 // ---------- What a push may say ----------

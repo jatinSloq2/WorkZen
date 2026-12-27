@@ -40,37 +40,46 @@ const direct = async (w: World, from: Client, to: Person) =>
     .conversation.id as string;
 
 describe('team chat', () => {
-  it('gives an existing team a chat for its members only, owners and admins included', async () => {
+  it('gives an existing team a chat for its members, owners and admins', async () => {
     const w = await world();
-    expect((await conversations(w, w.ann.client)).map((c) => c.title)).toEqual(['Alpha']);
+    expect((await conversations(w, w.ann.client)).map((c) => c.title).sort()).toEqual(['Alpha', 'Website']);
     const id = await teamChat(w);
     await say(w, id, w.ann.client);
-    for (const who of [w.owner, w.admin.client, w.bob.client]) {
-      expect(await conversations(w, who)).toEqual([]);
+    for (const who of [w.bob.client, w.dan.client]) {
       await who.get(url(w, id)).expect(404);
       await who.get(url(w, id, '/messages')).expect(404);
       await who.post(url(w, id, '/messages'), { body: doc('x') }).expect(404);
       await who.get(`${chat(w)}/teams/${w.team.id}`).expect(404);
     }
+    await w.owner.get(url(w, id, '/messages')).expect(200);
+    await say(w, id, w.owner);
+    await w.admin.client.get(url(w, id, '/messages')).expect(200);
   });
 
-  it('follows the team at once when people are added, removed or leave the workspace', async () => {
+  it('keeps history for someone who leaves the team, read only and only up to then', async () => {
     const w = await world();
     const id = await teamChat(w);
     await say(w, id, w.ann.client, 'before Bob');
     await addToTeam(w, w.bob);
-    await w.bob.client.get(url(w, id, '/messages')).expect(200);
-    // History from before they joined is readable but not counted as unread.
     expect(await unread(w, w.bob.client)).toBe(0);
-    await say(w, id, w.ann.client, 'after Bob');
+    await say(w, id, w.ann.client, 'with Bob');
     expect(await unread(w, w.bob.client)).toBe(1);
 
-    await w.owner
-      .delete(`${w.base}/teams/${w.team.id}/members/${w.bob.membershipId}`)
-      .expect(200);
-    await w.bob.client.get(url(w, id, '/messages')).expect(404);
+    await w.owner.delete(`${w.base}/teams/${w.team.id}/members/${w.bob.membershipId}`).expect(200);
+    await say(w, id, w.ann.client, 'after Bob');
+    const page = (await w.bob.client.get(url(w, id, '/messages')).expect(200)).body.data;
+    expect(page.items).toHaveLength(2);
+    expect(JSON.stringify(page)).not.toContain('after Bob');
+    const info = (await w.bob.client.get(url(w, id)).expect(200)).body.data.conversation;
+    expect(info).toMatchObject({ status: 'left', canPost: false, unread: 0 });
+    await w.bob.client.post(url(w, id, '/messages'), { body: doc('x') }).expect(409);
     expect(await unread(w, w.bob.client)).toBe(0);
+  });
 
+  it('removes access when someone leaves the workspace, keeping their messages', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    await say(w, id, w.ann.client);
     await w.owner.delete(`${w.base}/members/${w.ann.membershipId}`).expect(200);
     await w.ann.client.get(url(w, id)).expect(404);
     const page = await w.lead.client.get(url(w, id, '/messages')).expect(200);
@@ -99,12 +108,19 @@ describe('team chat', () => {
       .expect(403);
   });
 
-  it('closes when the team is deleted', async () => {
+  it('keeps the messages when the team is deleted', async () => {
     const w = await world();
     const id = await teamChat(w);
-    await say(w, id, w.ann.client);
+    await say(w, id, w.ann.client, 'keep me');
     await w.owner.delete(`${w.base}/teams/${w.team.id}`).expect(200);
-    await w.ann.client.get(url(w, id)).expect(404);
+    for (const who of [w.ann.client, w.owner, w.admin.client]) {
+      const info = (await who.get(url(w, id)).expect(200)).body.data.conversation;
+      expect(info).toMatchObject({ title: 'Alpha', status: 'closed', canPost: false });
+      const page = await who.get(url(w, id, '/messages')).expect(200);
+      expect(JSON.stringify(page.body)).toContain('keep me');
+    }
+    await w.ann.client.post(url(w, id, '/messages'), { body: doc('x') }).expect(409);
+    await w.bob.client.get(url(w, id)).expect(404);
   });
 });
 
@@ -118,7 +134,7 @@ describe('direct messages', () => {
       await who.get(url(w, id, '/messages')).expect(404);
     }
     await w.owner.delete(`${w.base}/members/${w.ann.membershipId}`).expect(200);
-    const [row] = await conversations(w, w.bob.client);
+    const row = (await conversations(w, w.bob.client)).find((c) => c.id === id);
     expect(row).toMatchObject({ title: 'Former member', canPost: false });
     await w.bob.client.post(url(w, id, '/messages'), { body: doc('x') }).expect(409);
   });
@@ -168,7 +184,7 @@ describe('messages', () => {
     expect(rest.nextBefore).toBeNull();
   });
 
-  it('lets only the author edit, for 15 minutes, and delete, leaving an empty marker', async () => {
+  it('lets only the author edit and delete, for 15 minutes, leaving a marker', async () => {
     const w = await world();
     const id = await teamChat(w);
     const m = await say(w, id, w.ann.client, 'secret words');
@@ -176,17 +192,22 @@ describe('messages', () => {
     await w.lead.client.patch(one, { body: doc('x') }).expect(403);
     await w.lead.client.delete(one).expect(403);
     await w.ann.client.patch(one, { body: doc('edited') }).expect(200);
+    await w.owner.delete(one).expect(403);
+    await w.ann.client.delete(one).expect(200);
+    const old = await say(w, id, w.ann.client, 'old');
+    const late = url(w, id, `/messages/${old.id}`);
     await prisma.chatMessage.update({
-      where: { id: m.id },
+      where: { id: old.id },
       data: { createdAt: new Date(Date.now() - 16 * 60_000) },
     });
-    await w.ann.client.patch(one, { body: doc('late') }).expect(403);
-    await w.ann.client.delete(one).expect(200);
+    await w.ann.client.patch(late, { body: doc('late') }).expect(403);
+    await w.ann.client.delete(late).expect(403);
     const row = await prisma.chatMessage.findUniqueOrThrow({ where: { id: m.id } });
-    expect(row.bodyText).toBe('');
-    expect(JSON.stringify(row.body)).not.toContain('edited');
+    // Kept in the database, never returned.
+    expect(row.bodyText).toBe('edited');
     const page = await w.lead.client.get(url(w, id, '/messages')).expect(200);
     expect(page.body.data.items[0]).toMatchObject({ deleted: true, body: null });
+    expect(JSON.stringify(page.body)).not.toContain('edited');
   });
 
   it('counts unread, moves the position only forward and leaves muted chats off the badge', async () => {
@@ -213,8 +234,11 @@ describe('messages', () => {
       { to: (room) => ({ emit: (_e, payload) => sent.push({ room, payload }) }) },
       chatPushes[0]!,
     );
+    const owner = await prisma.organizationMember.findFirstOrThrow({
+      where: { organizationId: w.org.id, role: 'owner' },
+    });
     expect(sent.map((s) => s.room).sort()).toEqual(
-      [`user:${w.ann.userId}`, `user:${w.lead.userId}`].sort(),
+      [w.ann.userId, w.lead.userId, owner.userId, w.admin.userId].map((u) => `user:${u}`).sort(),
     );
     expect(sent[0]!.payload).toEqual({ organizationId: w.org.id, conversationId: id });
   });
@@ -228,5 +252,84 @@ describe('messages', () => {
       .expect(200);
     for (let i = 0; i < 30; i++) await say(w, id, limited);
     await limited.post(url(w, id, '/messages'), { body: doc('x') }).expect(429);
+  });
+});
+
+describe('channels', () => {
+  const create = async (w: World, visibility: 'public' | 'private', name = 'Plans') =>
+    (await w.manager.client.post(`${chat(w)}/channels`, { name, visibility }).expect(201)).body.data
+      .conversation.id as string;
+  const addTo = (w: World, id: string, who: Person) =>
+    w.manager.client.post(url(w, id, '/members'), { memberId: who.membershipId }).expect(200);
+
+  it('keeps a private channel to its members, whatever their role', async () => {
+    const w = await world();
+    const id = await create(w, 'private');
+    for (const who of [w.owner, w.admin.client, w.ann.client]) {
+      await who.get(url(w, id)).expect(404);
+    }
+    await w.ann.client.post(url(w, id, '/join')).expect(404);
+    const listed = await w.ann.client.get(`${chat(w)}/channels`).expect(200);
+    expect(listed.body.data.channels).toEqual([]);
+    await w.ann.client.post(`${chat(w)}/channels`, { name: 'x', visibility: 'private' }).expect(403);
+  });
+
+  it('lets people join a public channel and keeps their history when removed', async () => {
+    const w = await world();
+    const id = await create(w, 'public');
+    await w.ann.client.get(url(w, id)).expect(404);
+    await w.ann.client.post(url(w, id, '/join')).expect(200);
+    await say(w, id, w.ann.client, 'mine');
+    await w.ann.client.post(url(w, id, '/archive')).expect(403);
+    await w.manager.client.delete(url(w, id, `/members/${w.ann.membershipId}`)).expect(200);
+    await say(w, id, w.manager.client, 'later');
+    const page = await w.ann.client.get(url(w, id, '/messages')).expect(200);
+    expect(page.body.data.items).toHaveLength(1);
+    await w.ann.client.post(url(w, id, '/messages'), { body: doc('x') }).expect(409);
+  });
+
+  it('stops writing once archived and keeps the messages', async () => {
+    const w = await world();
+    const id = await create(w, 'private');
+    await addTo(w, id, w.ann);
+    await say(w, id, w.ann.client);
+    await w.manager.client.post(url(w, id, '/archive')).expect(200);
+    await w.ann.client.get(url(w, id, '/messages')).expect(200);
+    await w.ann.client.post(url(w, id, '/messages'), { body: doc('x') }).expect(409);
+  });
+
+  it('keeps a private project channel to the people who can open the project', async () => {
+    const w = await world();
+    await w.owner.patch(`${w.base}/projects/${w.web.id}`, { visibility: 'private' }).expect(200);
+    const open = `${chat(w)}/projects/${w.web.id}`;
+    const id = (await w.ann.client.get(open).expect(200)).body.data.conversation.id as string;
+    await w.dan.client.get(open).expect(404);
+    await w.dan.client.get(url(w, id)).expect(404);
+    await w.owner.delete(`${w.base}/projects/${w.web.id}/members/${w.ann.membershipId}`).expect(200);
+    await w.ann.client.get(url(w, id)).expect(404);
+  });
+});
+
+describe('threads', () => {
+  it('keeps replies one level deep and out of the main list', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    const parent = await say(w, id, w.ann.client, 'question');
+    const reply = (
+      await w.lead.client
+        .post(url(w, id, '/messages'), { body: doc('answer'), parentId: parent.id })
+        .expect(201)
+    ).body.data.message;
+    await w.lead.client
+      .post(url(w, id, '/messages'), { body: doc('deeper'), parentId: reply.id })
+      .expect(404);
+    const main = (await w.ann.client.get(url(w, id, '/messages')).expect(200)).body.data.items;
+    expect(main).toHaveLength(1);
+    expect(main[0].replyCount).toBe(1);
+    const thread = await w.ann.client
+      .get(url(w, id, `/messages/${parent.id}/replies`))
+      .expect(200);
+    expect(thread.body.data.items.map((m: { id: string }) => m.id)).toEqual([reply.id]);
+    await w.bob.client.get(url(w, id, `/messages/${parent.id}/replies`)).expect(404);
   });
 });

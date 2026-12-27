@@ -1,5 +1,16 @@
 # Changelog
 
+## Team chat phase C2: channels and threads
+
+- Project, public and private channels, and threads.
+- People who leave a team keep its history read only; deleting a team keeps its chat.
+- Owners and admins can open every team chat and public channel.
+- Chat loads from the server first and makes far fewer requests.
+- Live updates for chat and notifications use Server-Sent Events, which work with web and API on
+  different domains. Socket.IO and both its packages are removed.
+- Deleting a message now has the same 15-minute limit as editing.
+- Migration `20273401000000_chat_channels_threads`. No new variables or packages.
+
 ## Team chat phase C1: team chat and direct messages
 
 - A chat for every team, following team membership, and direct messages between two people.

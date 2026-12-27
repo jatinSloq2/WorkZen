@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env';
+import { eventsHandler } from './realtime/sse';
 import { logger } from './lib/logger';
 import { scrubKeys } from './lib/scrub';
 import { createPublicApiRouter } from './modules/public-api/public-api.routes';
@@ -68,6 +69,8 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
   const api = express.Router();
   api.use(csrfProtection);
   api.use(healthRouter);
+  // Live updates as Server-Sent Events.
+  api.get('/events', eventsHandler);
   api.get('/plans', async (_req, res) => ok(res, await listPlans()));
   api.use('/auth', createAuthRouter(limiters));
   api.use('/organizations', createOrganizationsRouter(limiters));

@@ -130,6 +130,8 @@ export const PERMISSIONS = {
     team_lead: 'all',
     employee: 'all',
   },
+  // Phase C2. Creating public and private channels.
+  'chat.channels.create': { owner: 'all', admin: 'all', manager: 'all', team_lead: 'all' },
   'comments.moderate': { owner: 'all', admin: 'all', manager: 'own' },
   'reactions.create': {
     owner: 'all',

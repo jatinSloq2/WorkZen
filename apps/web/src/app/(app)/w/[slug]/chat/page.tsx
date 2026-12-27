@@ -1,8 +1,4 @@
-import type { Metadata } from 'next';
-import { ChatScreen } from '@/features/chat/chat-screen';
-
-export const metadata: Metadata = { title: 'Chat' };
-
+/** The layout draws the screen; nothing is chosen yet. */
 export default function ChatPage() {
-  return <ChatScreen />;
+  return null;
 }

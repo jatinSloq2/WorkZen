@@ -36,7 +36,6 @@
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
     "rate-limit-redis": "^4.2.0",
-    "socket.io": "^4.8.1",
     "zod": "^3.25.0"
   },
   "devDependencies": {

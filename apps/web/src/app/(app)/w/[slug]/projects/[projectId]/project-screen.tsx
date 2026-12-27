@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { Board } from '@/features/board/board';
+import { ProjectChatButton } from '@/features/chat/team-chat-button';
 import { ExportCsvButton } from '@/features/issues/export-csv-button';
 import { IssueList } from '@/features/issues/issue-list';
 import { projectsApi } from '@/features/projects/api';
@@ -80,6 +81,7 @@ export function ProjectScreen() {
         <ArrowLeft className="size-4" aria-hidden /> All projects
       </Link>
       <PageHeader
+        actions={<ProjectChatButton projectId={projectId} />}
         title={
           <span className="flex min-w-0 items-center gap-3">
             <span className="min-w-0 truncate">{p.name}</span>

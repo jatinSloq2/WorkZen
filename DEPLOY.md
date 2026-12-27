@@ -57,7 +57,8 @@ Render free sleeps after 15 idle minutes, which also stops the worker. Ping
 - Redis on Render free is in memory only: queued jobs can be lost on a restart.
 - File attachments are off. To add them use Cloudflare R2 (asks for a payment method), then set
   S3_BUCKET, S3_ENDPOINT, S3_REGION=auto, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY on Render.
-- Live notifications fall back to polling because web and API are on different domains.
+- Live updates use Server-Sent Events through the web app's `/api` path, so web and API can be on
+  different domains.
 - Cloudflare free allows 10 ms CPU per request. If pages show "Error 1102", that limit was hit.
 
 ## 7. Marketing site (apps/site)

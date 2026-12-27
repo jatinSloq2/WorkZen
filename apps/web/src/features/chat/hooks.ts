@@ -1,23 +1,54 @@
 'use client';
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useOrg } from '@/features/organizations/org-context';
 import { useSocketStatus } from '@/features/realtime/socket-status';
 import { chatApi, chatKey } from './api';
+import { refreshChat } from './cache';
 
-/** No polling while the live socket is up. Without it, poll every `ms`. */
-function usePolling(ms: number) {
-  const connected = useSocketStatus() === 'connected';
-  return { refetchInterval: connected ? (false as const) : ms, refetchOnWindowFocus: true };
-}
+/** Without a live socket, the one and only timed request. */
+const FALLBACK_MS = 60_000;
+const FAST_FALLBACK_MS = 20_000;
 
-export function useChatUnread() {
+/**
+ * Chat data stays fresh until something says it changed (a socket push, or the check below), so
+ * moving between screens does not fetch it again.
+ */
+const cached = { staleTime: Infinity, refetchOnWindowFocus: false } as const;
+
+/**
+ * The badge. Mounted once, in the top bar. When the socket is not connected this is the only poll:
+ * if it reports new messages, the screens that are open reload. It runs faster on the chat screen.
+ */
+export function useChatUnread(onChatScreen: boolean) {
   const { organization } = useOrg();
-  return useQuery({
+  const client = useQueryClient();
+  const connected = useSocketStatus() === 'connected';
+  const query = useQuery({
     queryKey: [...chatKey(organization.id), 'unread'],
     queryFn: () => chatApi.unread(organization.id),
-    ...usePolling(30_000),
+    ...cached,
+    refetchInterval: connected ? false : onChatScreen ? FAST_FALLBACK_MS : FALLBACK_MS,
   });
+
+  const changes = query.data?.changes;
+  const seen = useRef<{ org: string; changes: number }>(undefined);
+  useEffect(() => {
+    if (changes === undefined) return;
+    const before = seen.current;
+    seen.current = { org: organization.id, changes };
+    if (connected || !before || before.org !== organization.id || before.changes === changes) return;
+    // Which conversation moved is not known, so reload the open one.
+    const open = client
+      .getQueryCache()
+      .findAll({ queryKey: [...chatKey(organization.id), 'messages'], type: 'active' });
+    for (const id of new Set(open.map((q) => String(q.queryKey[3])))) {
+      void refreshChat(client, organization.id, id);
+    }
+  }, [changes, connected, client, organization.id]);
+
+  return query.data?.unread ?? 0;
 }
 
 export function useConversations() {
@@ -25,18 +56,24 @@ export function useConversations() {
   return useQuery({
     queryKey: [...chatKey(organization.id), 'list'],
     queryFn: () => chatApi.list(organization.id),
-    ...usePolling(20_000),
+    ...cached,
   });
 }
 
+/** Read from the list. Only one that is not listed (an empty direct chat) is asked for. */
 export function useConversation(id: string) {
   const { organization } = useOrg();
-  return useQuery({
+  const list = useConversations();
+  const listed = list.data?.find((c) => c.id === id);
+  const single = useQuery({
     queryKey: [...chatKey(organization.id), 'conversation', id],
     queryFn: () => chatApi.get(organization.id, id),
+    enabled: !listed && !list.isPending,
     retry: false,
-    ...usePolling(10_000),
+    ...cached,
   });
+  const data = listed ?? single.data;
+  return { data, isError: !data && single.isError };
 }
 
 export function useMessages(id: string) {
@@ -47,6 +84,18 @@ export function useMessages(id: string) {
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => last.nextBefore ?? undefined,
     retry: false,
-    ...usePolling(5_000),
+    ...cached,
+  });
+}
+
+export function useReplies(id: string, messageId: string) {
+  const { organization } = useOrg();
+  return useInfiniteQuery({
+    queryKey: [...chatKey(organization.id), 'messages', id, messageId],
+    queryFn: ({ pageParam }) => chatApi.replies(organization.id, id, messageId, pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
+    retry: false,
+    ...cached,
   });
 }

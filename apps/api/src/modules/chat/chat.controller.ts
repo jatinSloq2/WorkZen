@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { ChatMessagesQuery } from '@work/shared';
+import type { ChatMessagesQuery, CreateChannelInput } from '@work/shared';
 import { ok } from '../../lib/http';
 import { orgContext } from '../../middleware/organization';
 import { parsedQuery } from '../../middleware/validate';
@@ -12,7 +12,7 @@ export async function list(req: Request, res: Response) {
   ok(res, { conversations: await service.list(orgContext(req)) });
 }
 export async function unread(req: Request, res: Response) {
-  ok(res, { unread: await service.unreadTotal(orgContext(req)) });
+  ok(res, await service.unreadSummary(orgContext(req)));
 }
 export async function openTeam(req: Request, res: Response) {
   ok(res, {
@@ -30,7 +30,9 @@ export async function messages(req: Request, res: Response) {
   ok(res, await service.messages(orgContext(req), id(req), before));
 }
 export async function post(req: Request, res: Response) {
-  ok(res, { message: await service.post(orgContext(req), id(req), req.body.body) }, 201);
+  ok(res, {
+    message: await service.post(orgContext(req), id(req), req.body.body, req.body.parentId),
+  }, 201);
 }
 export async function edit(req: Request, res: Response) {
   ok(res, {
@@ -47,5 +49,44 @@ export async function markRead(req: Request, res: Response) {
 }
 export async function mute(req: Request, res: Response) {
   await service.mute(orgContext(req), id(req), req.body.muted);
+  ok(res, {});
+}
+
+export async function openProject(req: Request, res: Response) {
+  ok(res, {
+    conversation: await service.openProject(orgContext(req), String(req.params.projectId)),
+  });
+}
+export async function replies(req: Request, res: Response) {
+  const { before } = parsedQuery<ChatMessagesQuery>(req);
+  ok(res, await service.replies(orgContext(req), id(req), messageId(req), before));
+}
+export async function publicChannels(req: Request, res: Response) {
+  ok(res, { channels: await service.publicChannels(orgContext(req)) });
+}
+export async function createChannel(req: Request, res: Response) {
+  const input = req.body as CreateChannelInput;
+  ok(res, { conversation: await service.createChannel(orgContext(req), input) }, 201);
+}
+export async function join(req: Request, res: Response) {
+  ok(res, { conversation: await service.join(orgContext(req), id(req)) });
+}
+export async function leave(req: Request, res: Response) {
+  await service.leave(orgContext(req), id(req));
+  ok(res, {});
+}
+export async function members(req: Request, res: Response) {
+  ok(res, { members: await service.members(orgContext(req), id(req)) });
+}
+export async function addChannelMember(req: Request, res: Response) {
+  await service.addChannelMember(orgContext(req), id(req), req.body.memberId);
+  ok(res, {});
+}
+export async function removeChannelMember(req: Request, res: Response) {
+  await service.removeChannelMember(orgContext(req), id(req), String(req.params.memberId));
+  ok(res, {});
+}
+export async function archive(req: Request, res: Response) {
+  await service.archive(orgContext(req), id(req));
   ok(res, {});
 }

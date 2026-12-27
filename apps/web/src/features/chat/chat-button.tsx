@@ -2,6 +2,7 @@
 
 import { MessagesSquare } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
@@ -10,7 +11,8 @@ import { useChatUnread } from './hooks';
 /** The chat shortcut in the top bar, with the unread badge. */
 export function ChatButton() {
   const { organization } = useOrg();
-  const count = useChatUnread().data ?? 0;
+  const pathname = usePathname();
+  const count = useChatUnread(pathname.startsWith(workspacePath(organization.slug, '/chat')));
   return (
     <Button asChild variant="ghost" size="icon-sm" className="relative">
       <Link

@@ -1,13 +1,12 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import type { ChatMessageDto } from '@work/shared';
-import { ArrowLeft, Bell, BellOff, Pencil, Trash2 } from 'lucide-react';
+import type { ChatConversationDto, ChatMessageDto } from '@work/shared';
+import { Archive, ArrowLeft, Bell, BellOff, LogOut, Users } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState, LoadingState } from '@/components/layout/states';
-import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { ConfirmationDialog } from '@/components/ui/dialog';
 import { CommentComposer } from '@/features/collaboration/comment-composer';
@@ -15,56 +14,102 @@ import { RichTextView } from '@/features/collaboration/rich-text-view';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { chatApi, chatKey } from './api';
-import { useConversation, useMessages } from './hooks';
+import { countReply, showMessage, showRead } from './cache';
+import { useConversation, useMessages, useReplies } from './hooks';
+import { MembersDialog } from './members-dialog';
+import { MessageList, noImage } from './message-list';
 
-/** Chat messages hold no images. */
-const noImage = () => '';
+/** Pages arrive newest first; each page is already in reading order. */
+const inOrder = (pages: { items: ChatMessageDto[] }[] | undefined) =>
+  [...(pages ?? [])].reverse().flatMap((p) => p.items);
 
-const timeOf = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function closedNote(c: ChatConversationDto) {
+  if (c.status === 'left') return 'You left. You can read the messages up to then.';
+  if (c.status === 'closed') return 'This conversation is closed. Its messages are kept.';
+  return 'You can read this conversation but not write in it.';
+}
+
+function Composer({ c, parentId }: { c: ChatConversationDto; parentId?: string }) {
+  const { organization } = useOrg();
+  const queryClient = useQueryClient();
+  return (
+    <div className="border-t border-divider p-2 sm:px-5 sm:py-3">
+      {c.canPost ? (
+        <CommentComposer
+          label={parentId ? 'Reply' : 'Message'}
+          placeholder={parentId ? 'Reply in thread' : `Message ${c.title}`}
+          submitLabel="Send"
+          imageUrl={noImage}
+          onSubmit={async (doc) => {
+            const { message } = await chatApi.post(organization.id, c.id, doc, parentId);
+            showMessage(queryClient, organization.id, c.id, message, parentId);
+            if (parentId) countReply(queryClient, organization.id, c.id, parentId);
+          }}
+        />
+      ) : (
+        <p className="py-1 text-center text-[13px] text-muted-foreground">{closedNote(c)}</p>
+      )}
+    </div>
+  );
+}
+
+function Replies({ c, parent }: { c: ChatConversationDto; parent: ChatMessageDto }) {
+  const replies = useReplies(c.id, parent.id);
+  if (replies.isPending) return <LoadingState label="Loading replies" className="m-auto" />;
+  return (
+    <>
+      <MessageList
+        conversationId={c.id}
+        items={inOrder(replies.data?.pages)}
+        hasOlder={replies.hasNextPage}
+        loadingOlder={replies.isFetchingNextPage}
+        onOlder={() => void replies.fetchNextPage()}
+        parentId={parent.id}
+        empty="No replies yet."
+        head={
+          <div className="mb-4 border-b border-divider pb-3">
+            <p className="text-[13px] font-semibold">{parent.authorName ?? 'Former member'}</p>
+            {parent.body ? (
+              <RichTextView doc={parent.body} imageUrl={noImage} />
+            ) : (
+              <p className="text-[13px] italic text-subtle">This message was deleted</p>
+            )}
+          </div>
+        }
+      />
+      {/* No new replies under a deleted message. */}
+      {!parent.deleted && <Composer c={c} parentId={parent.id} />}
+    </>
+  );
+}
 
 export function Thread({ id }: { id: string }) {
   const { organization } = useOrg();
   const queryClient = useQueryClient();
   const conversation = useConversation(id);
   const messages = useMessages(id);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const olderFrom = useRef<number | null>(null);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [showMembers, setShowMembers] = useState(false);
+  const [confirm, setConfirm] = useState<'leave' | 'archive' | null>(null);
   const marked = useRef(0);
 
-  // Pages arrive newest first; each page is already in reading order.
-  const items = [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.items);
-  const firstSeq = items[0]?.seq;
-  const lastSeq = items.at(-1)?.seq ?? 0;
-  const unread = conversation.data?.unread ?? 0;
+  const current = conversation.data;
+  // The newest message on screen can be ahead of the conversation's own counter.
+  const lastSeq = Math.max(
+    current?.lastSeq ?? 0,
+    ...(messages.data?.pages[0]?.items.map((m) => m.seq) ?? []),
+  );
+  const unread = current?.unread ?? 0;
   const refresh = () => queryClient.invalidateQueries({ queryKey: chatKey(organization.id) });
-
-  // Keep the reader's place when older messages are added, and follow new ones at the bottom.
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    if (olderFrom.current !== null) {
-      el.scrollTop += el.scrollHeight - olderFrom.current;
-      olderFrom.current = null;
-    } else if (atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [firstSeq, lastSeq]);
 
   useEffect(() => {
     const read = () => {
       if (document.visibilityState !== 'visible') return;
-      if (lastSeq === 0 || unread === 0 || marked.current >= lastSeq) return;
+      if (!current || lastSeq === 0 || unread === 0 || marked.current >= lastSeq) return;
       marked.current = lastSeq;
       chatApi
         .markRead(organization.id, id, lastSeq)
-        .then(() => queryClient.invalidateQueries({ queryKey: chatKey(organization.id) }))
+        .then(() => showRead(queryClient, organization.id, current))
         .catch(() => {
           marked.current = 0;
         });
@@ -72,7 +117,7 @@ export function Thread({ id }: { id: string }) {
     read();
     document.addEventListener('visibilitychange', read);
     return () => document.removeEventListener('visibilitychange', read);
-  }, [organization.id, id, lastSeq, unread, queryClient]);
+  }, [organization.id, id, lastSeq, unread, current, queryClient]);
 
   const back = workspacePath(organization.slug, '/chat');
 
@@ -80,7 +125,7 @@ export function Thread({ id }: { id: string }) {
     return (
       <EmptyState
         title="This conversation is not available"
-        description="It may have been closed, or you are no longer part of it."
+        description="You do not have access to it."
         action={
           <Button asChild variant="secondary">
             <Link href={back}>Back to chat</Link>
@@ -90,100 +135,87 @@ export function Thread({ id }: { id: string }) {
       />
     );
   }
-  if (conversation.isPending || messages.isPending) {
+  if (!conversation.data || messages.isPending) {
     return <LoadingState label="Loading messages" className="m-auto" />;
   }
   const c = conversation.data;
+  const items = inOrder(messages.data.pages);
+  // Looked up each time, so edits and deletion of the parent show up in its thread.
+  const parent = items.find((m) => m.id === threadId);
+  const isChannel = c.kind === 'public' || c.kind === 'private';
 
-  async function toggleMute() {
+  async function run(action: () => Promise<unknown>) {
     try {
-      await chatApi.mute(organization.id, id, !c.muted);
+      await action();
       await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong');
     }
   }
 
-  function loadOlder() {
-    olderFrom.current = scroller.current?.scrollHeight ?? null;
-    void messages.fetchNextPage();
-  }
-
-  const row = (m: ChatMessageDto) => {
-    const name = m.mine ? 'You' : (m.authorName ?? 'Former member');
-    const canEdit = m.editableUntil !== null && Date.parse(m.editableUntil) > Date.now();
-    return (
-      <li key={m.id} className="group flex gap-3">
-        <Avatar name={m.authorName ?? 'Former member'} />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-h-8 flex-wrap items-center gap-x-2">
-            <span className="truncate text-[13px] font-semibold">{name}</span>
-            <time dateTime={m.createdAt} className="text-xs text-subtle">
-              {timeOf(m.createdAt)}
-            </time>
-            {m.editedAt && !m.deleted && <span className="text-xs text-subtle">edited</span>}
-            {m.mine && !m.deleted && c.canPost && (
-              <span className="ml-auto flex gap-1 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
-                {canEdit && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Edit message"
-                    onClick={() => setEditing(m.id)}
-                  >
-                    <Pencil className="size-3.5" aria-hidden />
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Delete message"
-                  onClick={() => setDeleting(m.id)}
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                </Button>
-              </span>
-            )}
-          </div>
-          {m.deleted ? (
-            <p className="text-[13px] italic text-subtle">This message was deleted</p>
-          ) : editing === m.id ? (
-            <CommentComposer
-              label="Edit message"
-              initialContent={m.body}
-              submitLabel="Save"
-              autoFocus
-              imageUrl={noImage}
-              onCancel={() => setEditing(null)}
-              onSubmit={async (doc) => {
-                await chatApi.edit(organization.id, id, m.id, doc);
-                setEditing(null);
-                await refresh();
-              }}
-            />
-          ) : (
-            <RichTextView doc={m.body} imageUrl={noImage} />
-          )}
-        </div>
-      </li>
-    );
-  };
-
   return (
     <>
-      <header className="flex items-center gap-2 border-b border-divider px-3 py-2 sm:px-5">
-        <Button asChild variant="ghost" size="icon-sm" className="md:hidden">
-          <Link href={back} aria-label="Back to conversations">
+      <header className="flex items-center gap-1 border-b border-divider px-3 py-2 sm:px-5">
+        {parent ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Back to the conversation"
+            onClick={() => setThreadId(null)}
+          >
             <ArrowLeft className="size-4" aria-hidden />
-          </Link>
-        </Button>
-        <h2 className="min-w-0 flex-1 truncate font-semibold">{c.title}</h2>
+          </Button>
+        ) : (
+          <Button asChild variant="ghost" size="icon-sm" className="md:hidden">
+            <Link href={back} aria-label="Back to conversations">
+              <ArrowLeft className="size-4" aria-hidden />
+            </Link>
+          </Button>
+        )}
+        <h2 className="min-w-0 flex-1 truncate font-semibold">
+          {parent ? `Thread in ${c.title}` : c.title}
+        </h2>
+        {c.canJoin && (
+          <Button size="sm" onClick={() => void run(() => chatApi.join(organization.id, id))}>
+            Join
+          </Button>
+        )}
+        {isChannel && c.status !== 'left' && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Channel members"
+            onClick={() => setShowMembers(true)}
+          >
+            <Users className="size-4" aria-hidden />
+          </Button>
+        )}
+        {c.canLeave && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Leave channel"
+            onClick={() => setConfirm('leave')}
+          >
+            <LogOut className="size-4" aria-hidden />
+          </Button>
+        )}
+        {c.canManage && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Archive channel"
+            onClick={() => setConfirm('archive')}
+          >
+            <Archive className="size-4" aria-hidden />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label={c.muted ? 'Unmute conversation' : 'Mute conversation'}
           aria-pressed={c.muted}
-          onClick={() => void toggleMute()}
+          onClick={() => void run(() => chatApi.mute(organization.id, id, !c.muted))}
         >
           {c.muted ? (
             <BellOff className="size-4" aria-hidden />
@@ -193,63 +225,36 @@ export function Thread({ id }: { id: string }) {
         </Button>
       </header>
 
-      <div
-        ref={scroller}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        }}
-        className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5"
-      >
-        {messages.hasNextPage && (
-          <div className="mb-4 text-center">
-            <Button
-              variant="ghost"
-              size="sm"
-              loading={messages.isFetchingNextPage}
-              onClick={loadOlder}
-            >
-              Show older messages
-            </Button>
-          </div>
-        )}
-        {items.length === 0 ? (
-          <p className="py-10 text-center text-[13px] text-muted-foreground">
-            No messages yet.{c.canPost ? ' Write the first one.' : ''}
-          </p>
-        ) : (
-          <ul className="space-y-4">{items.map(row)}</ul>
-        )}
-      </div>
-
-      <div className="border-t border-divider p-3 sm:px-5">
-        {c.canPost ? (
-          <CommentComposer
-            label="Message"
-            placeholder={`Message ${c.title}`}
-            submitLabel="Send"
-            imageUrl={noImage}
-            onSubmit={async (doc) => {
-              await chatApi.post(organization.id, id, doc);
-              atBottom.current = true;
-              await refresh();
-            }}
+      {parent ? (
+        <Replies key={parent.id} c={c} parent={parent} />
+      ) : (
+        <>
+          <MessageList
+            conversationId={id}
+            items={items}
+            hasOlder={messages.hasNextPage}
+            loadingOlder={messages.isFetchingNextPage}
+            onOlder={() => void messages.fetchNextPage()}
+            onThread={(m) => setThreadId(m.id)}
+            empty={c.canPost ? 'No messages yet. Write the first one.' : 'No messages yet.'}
           />
-        ) : (
-          <p className="text-center text-[13px] text-muted-foreground">
-            You can read this conversation but not write in it.
-          </p>
-        )}
-      </div>
+          <Composer c={c} />
+        </>
+      )}
 
+      <MembersDialog conversation={c} open={showMembers} onOpenChange={setShowMembers} />
       <ConfirmationDialog
-        open={deleting !== null}
-        onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this message?"
-        description="The text is removed for everyone. A note that it was deleted stays."
-        confirmLabel="Delete message"
+        open={confirm !== null}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={confirm === 'archive' ? 'Archive this channel?' : 'Leave this channel?'}
+        description={
+          confirm === 'archive'
+            ? 'Nobody can write in it any more. Its messages are kept.'
+            : 'You keep the messages up to now and get no new ones.'
+        }
+        confirmLabel={confirm === 'archive' ? 'Archive channel' : 'Leave channel'}
         onConfirm={async () => {
-          await chatApi.remove(organization.id, id, deleting!);
+          await (confirm === 'archive' ? chatApi.archive : chatApi.leave)(organization.id, id);
           await refresh();
         }}
       />

@@ -190,7 +190,7 @@ export function TeamScreen() {
         }
         actions={
           <>
-            {t.isMember && <TeamChatButton teamId={t.id} />}
+            {(t.isMember || organization.role === 'owner' || organization.role === 'admin') && <TeamChatButton teamId={t.id} />}
             {t.canManage && (
               <Button variant="secondary" onClick={() => setEditing(true)}>
                 <Pencil className="size-4" aria-hidden /> Edit
