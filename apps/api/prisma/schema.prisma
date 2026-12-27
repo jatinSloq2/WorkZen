@@ -2330,15 +2330,7 @@ model ApiKey {
   lastUsedAt     DateTime? @map("last_used_at")
   revokedAt      DateTime? @map("revoked_at")
   createdAt      DateTime  @default(now()) @map("created_at")
-  // Phase C2
-  projectId      String?   @map("project_id") @db.Char(36)
-  name           String?   @db.VarChar(80)
-  channelKey     String?   @map("channel_key") @db.VarChar(80)
-  createdById    String?   @map("created_by_id") @db.Char(36)
-  closedAt       DateTime? @map("closed_at")
 
-  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  createdBy    OrganizationMember? @relation("ChatCreator", fields: [createdById], references: [id], onDelete: SetNull)
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    OrganizationMember? @relation(fields: [createdById], references: [id], onDelete: SetNull)
   project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "api_keys_project_fkey")
@@ -2482,8 +2474,16 @@ model ChatConversation {
   lastSeq        Int       @default(0) @map("last_seq")
   lastMessageAt  DateTime? @map("last_message_at")
   createdAt      DateTime  @default(now()) @map("created_at")
+  // Phase C2
+  projectId      String?   @map("project_id") @db.Char(36)
+  name           String?   @db.VarChar(80)
+  channelKey     String?   @map("channel_key") @db.VarChar(80)
+  createdById    String?   @map("created_by_id") @db.Char(36)
+  closedAt       DateTime? @map("closed_at")
 
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  createdBy    OrganizationMember? @relation("ChatCreator", fields: [createdById], references: [id], onDelete: SetNull)
   team         Team?               @relation(fields: [organizationId, teamId], references: [organizationId, id], onDelete: Cascade)
   memberA      OrganizationMember? @relation("ChatMemberA", fields: [memberAId], references: [id], onDelete: SetNull)
   memberB      OrganizationMember? @relation("ChatMemberB", fields: [memberBId], references: [id], onDelete: SetNull)
