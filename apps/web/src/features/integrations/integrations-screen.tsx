@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmationDialog } from '@/components/ui/dialog';
 import { ApiKeysCard } from '@/features/api-keys/api-keys-card';
+import { GithubCard } from '@/features/github/github-card';
 import { useOrg } from '@/features/organizations/org-context';
 import { WebhooksCard } from '@/features/webhooks/webhooks-card';
 import { CalendarFeedsCard } from '@/features/calendar-feeds/calendar-feeds-card';
@@ -24,7 +25,7 @@ const INTEGRATIONS: Record<IntegrationKind, { name: string; summary: string; ava
     github: {
       name: 'GitHub',
       summary: 'Show the branches and pull requests of each issue.',
-      available: false,
+      available: true,
     },
     slack: {
       name: 'Slack',
@@ -98,6 +99,7 @@ export function IntegrationsScreen() {
     <PageContainer>
       <PageHeader title="Integrations" />
 
+      <GithubCard />
       <ApiKeysCard />
       <WebhooksCard />
       <CalendarFeedsCard />

@@ -1,5 +1,10 @@
 # Changelog
 
+## Integrations I4: GitHub link
+
+- Connect a GitHub App, link repositories to projects, and see branches and pull requests on issues.
+- Migration `20273701000000_github`. New variables: the six `GITHUB_*` in `.env.example`.
+
 ## Chat C3: mentions, notifications, reactions, files and issue cards
 
 - @mention people who can read the conversation; notifications for direct messages, mentions

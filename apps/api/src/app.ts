@@ -11,6 +11,7 @@ import { eventsHandler } from './realtime/sse';
 import { logger } from './lib/logger';
 import { scrubKeys } from './lib/scrub';
 import { createPublicApiRouter } from './modules/public-api/public-api.routes';
+import { githubWebhook } from './modules/github/github.events';
 import { createCalendarFeedRouter } from './modules/calendar/calendar.routes';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFound } from './middleware/error-handler';
@@ -58,6 +59,8 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
   app.use(helmet());
   // Before the JSON parser and CSRF check: the signature covers the raw bytes Razorpay sent.
   app.post('/api/v1/webhooks/razorpay', express.raw({ type: '*/*', limit: '200kb' }), razorpayWebhook);
+  // Phase I4: signed by GitHub over the raw bytes, so also before the JSON parser and CSRF check.
+  app.post('/api/v1/webhooks/github', express.raw({ type: '*/*', limit: '5mb' }), githubWebhook);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

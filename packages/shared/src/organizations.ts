@@ -164,6 +164,11 @@ export const ACTIVITY_ACTIONS = {
   'calendar.settings_changed': 'Changed the calendar feed setting',
   'calendar.feed_created': 'Created a calendar feed link',
   'calendar.feed_revoked': 'Revoked a calendar feed link',
+  // Phase I4: GitHub
+  'github.repository_linked': 'Linked a repository to a project',
+  'github.repository_unlinked': 'Unlinked a repository from a project',
+  'github.branch_linked': 'Linked a branch to an issue',
+  'github.branch_unlinked': 'Unlinked a branch from an issue',
   'organization.created': 'Created the workspace',
   'organization.updated': 'Changed workspace settings',
   'member.invited': 'Invited a member',

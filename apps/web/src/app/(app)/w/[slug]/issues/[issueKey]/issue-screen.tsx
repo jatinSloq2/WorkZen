@@ -44,6 +44,7 @@ import { useStatusChange } from '@/features/issues/status-change';
 import { ActiveIssue } from '@/features/workspace/actions';
 import { LabelsPicker } from '@/features/issues/labels-picker';
 import { DiscussionPanel } from '@/features/collaboration/discussion-panel';
+import { DevelopmentPanel } from '@/features/github/development-panel';
 import { LinksPanel } from '@/features/issues/links-panel';
 import { ParentField } from '@/features/issues/parent-field';
 import { SubtasksPanel } from '@/features/issues/subtasks-panel';
@@ -353,6 +354,7 @@ function IssueView({ issue, requestedRef }: { issue: IssueDetailDto; requestedRe
             <IssueFieldsCard issue={issue} />
             <SubtasksPanel issue={issue} />
             <LinksPanel issue={issue} />
+            <DevelopmentPanel issueKey={issue.key} />
             <ReviewPanel issue={issue} />
             <BlockerPanel issue={issue} />
             <WorkLogPanel issue={issue} />

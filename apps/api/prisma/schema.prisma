@@ -110,6 +110,9 @@ enum OrganizationRole {
 }
 
 model Organization {
+  // Phase I4
+  githubDeliveries GithubWebhookDelivery[]
+
   // Phase C1
   chatConversations ChatConversation[]
 
@@ -181,6 +184,9 @@ model Organization {
 
 // An organization has exactly one owner. Ownership moves only through a transfer.
 model OrganizationMember {
+  // Phase I4
+  repositoriesLinked ProjectRepository[]
+
   // Chat reactions
   chatReactions ChatReaction[]
 
@@ -481,6 +487,9 @@ enum ProjectVisibility {
 }
 
 model Project {
+  // Phase I4
+  repositories ProjectRepository[]
+
   // Phase C2
   chat ChatConversation?
 
@@ -705,6 +714,10 @@ model Label {
 }
 
 model Issue {
+  // Phase I4
+  branches     IssueBranch[]
+  pullRequests IssuePullRequest[]
+
   id             String        @id @default(uuid()) @db.Char(36)
   organizationId String        @map("organization_id") @db.Char(36)
   projectId      String        @map("project_id") @db.Char(36)
@@ -2288,6 +2301,8 @@ model IntegrationSetting {
 }
 
 model IntegrationConnection {
+  githubInstallations GithubInstallation[]
+
   id             String            @id @default(uuid()) @db.Char(36)
   organizationId String            @map("organization_id") @db.Char(36)
   kind           IntegrationKind
@@ -2575,4 +2590,121 @@ model ChatReaction {
   @@index([organizationId, conversationId, messageId], map: "chat_reactions_org_conversation_message_idx")
   @@index([memberId])
   @@map("chat_reactions")
+}
+
+// Phase I4: GitHub link.
+
+enum IssueBranchSource {
+  manual
+  automatic
+}
+
+enum PullRequestState {
+  open
+  draft
+  merged
+  closed
+}
+
+model GithubInstallation {
+  id             String   @id @default(uuid()) @db.Char(36)
+  organizationId String   @map("organization_id") @db.Char(36)
+  connectionId   String   @map("connection_id") @db.Char(36)
+  installationId BigInt   @unique @map("installation_id")
+  accountLogin   String   @map("account_login") @db.VarChar(100)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  connection   IntegrationConnection @relation(fields: [organizationId, connectionId], references: [organizationId, id], onDelete: Cascade, map: "github_installations_connection_fkey")
+  repositories GithubRepository[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, connectionId])
+  @@map("github_installations")
+}
+
+model GithubRepository {
+  id                String  @id @default(uuid()) @db.Char(36)
+  organizationId    String  @map("organization_id") @db.Char(36)
+  installationRowId String  @map("installation_row_id") @db.Char(36)
+  githubId          BigInt  @map("github_id")
+  fullName          String  @map("full_name") @db.VarChar(200)
+  private           Boolean @default(true)
+
+  installation GithubInstallation  @relation(fields: [organizationId, installationRowId], references: [organizationId, id], onDelete: Cascade, map: "github_repositories_installation_fkey")
+  projects     ProjectRepository[]
+  branches     IssueBranch[]
+  pullRequests IssuePullRequest[]
+
+  @@unique([organizationId, githubId])
+  @@unique([organizationId, id])
+  @@index([organizationId, installationRowId], map: "github_repositories_org_installation_idx")
+  @@map("github_repositories")
+}
+
+model ProjectRepository {
+  organizationId String   @map("organization_id") @db.Char(36)
+  projectId      String   @map("project_id") @db.Char(36)
+  repositoryId   String   @map("repository_id") @db.Char(36)
+  linkedById     String?  @map("linked_by_id") @db.Char(36)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  project    Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "project_repositories_project_fkey")
+  repository GithubRepository    @relation(fields: [organizationId, repositoryId], references: [organizationId, id], onDelete: Cascade, map: "project_repositories_repository_fkey")
+  linkedBy   OrganizationMember? @relation(fields: [linkedById], references: [id])
+
+  @@id([projectId, repositoryId])
+  @@index([organizationId, projectId])
+  @@index([organizationId, repositoryId])
+  @@index([linkedById])
+  @@map("project_repositories")
+}
+
+model IssueBranch {
+  id             String            @id @default(uuid()) @db.Char(36)
+  organizationId String            @map("organization_id") @db.Char(36)
+  issueId        String            @map("issue_id") @db.Char(36)
+  repositoryId   String            @map("repository_id") @db.Char(36)
+  name           String            @db.VarChar(200)
+  source         IssueBranchSource
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  issue      Issue            @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade, map: "issue_branches_issue_fkey")
+  repository GithubRepository @relation(fields: [organizationId, repositoryId], references: [organizationId, id], onDelete: Cascade, map: "issue_branches_repository_fkey")
+
+  @@unique([issueId, repositoryId, name])
+  @@index([organizationId, issueId])
+  @@index([organizationId, repositoryId])
+  @@map("issue_branches")
+}
+
+model IssuePullRequest {
+  id             String           @id @default(uuid()) @db.Char(36)
+  organizationId String           @map("organization_id") @db.Char(36)
+  issueId        String           @map("issue_id") @db.Char(36)
+  repositoryId   String           @map("repository_id") @db.Char(36)
+  number         Int
+  title          String           @db.VarChar(300)
+  authorLogin    String           @map("author_login") @db.VarChar(100)
+  state          PullRequestState
+  url            String           @db.VarChar(500)
+  changedAt      DateTime         @map("changed_at")
+
+  issue      Issue            @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade, map: "issue_pull_requests_issue_fkey")
+  repository GithubRepository @relation(fields: [organizationId, repositoryId], references: [organizationId, id], onDelete: Cascade, map: "issue_pull_requests_repository_fkey")
+
+  @@unique([issueId, repositoryId, number])
+  @@index([organizationId, issueId])
+  @@index([organizationId, repositoryId, number], map: "issue_pull_requests_org_repository_number_idx")
+  @@map("issue_pull_requests")
+}
+
+model GithubWebhookDelivery {
+  deliveryId     String   @id @map("delivery_id") @db.VarChar(64)
+  organizationId String   @map("organization_id") @db.Char(36)
+  receivedAt     DateTime @default(now()) @map("received_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("github_webhook_deliveries")
 }

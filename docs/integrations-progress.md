@@ -193,4 +193,18 @@ Code written, not type checked or tested. Migration `20273601000000_chat_mention
 Known limits: a mention added by editing does not notify; chat notifications are not marked read
 by opening the chat; files stay in storage after a message or workspace is deleted.
 
-Next: I4 (GitHub), which needs a registered GitHub App. Then I5, I6, I7 and C4.
+## I4: GitHub link
+
+Code written, not type checked or tested. Board cards do not show a pull request marker yet.
+
+### Register the GitHub App (github.com, Settings, Developer settings, GitHub Apps)
+
+- Callback URL: `<web address>/github/callback`
+- Tick "Request user authorization (OAuth) during installation".
+- Webhook URL: `<API address>/api/v1/webhooks/github`, content type JSON, with a secret.
+- Repository permissions, read only: Metadata, Contents (GitHub needs it for push events; no code
+  is read or stored) and Pull requests.
+- Events: Push, Pull request.
+- Generate a client secret and a private key.
+
+Next: I5 (Slack), then I6, I7 and C4.
