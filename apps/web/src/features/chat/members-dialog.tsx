@@ -18,7 +18,7 @@ import { useOrg } from '@/features/organizations/org-context';
 import { MemberPicker } from '@/features/teams/member-picker';
 import { chatApi, chatKey } from './api';
 
-/** Who is in a public or private channel. The creator and the owner can change it. */
+/** Who is in a conversation. A channel can be changed by its creator and the owner. */
 export function MembersDialog({
   conversation,
   open,
@@ -51,7 +51,9 @@ export function MembersDialog({
         <DialogHeader>
           <DialogTitle>Members of {conversation.title}</DialogTitle>
           <DialogDescription>
-            People who are removed keep the earlier messages but get no new ones.
+            {conversation.canManage
+              ? 'People who are removed keep the earlier messages but get no new ones.'
+              : 'The people in this conversation.'}
           </DialogDescription>
         </DialogHeader>
         {members.isPending ? (

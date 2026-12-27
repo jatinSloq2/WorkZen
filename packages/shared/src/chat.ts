@@ -1,5 +1,6 @@
 /**
- * Chat: team chats and direct messages (C1), project, public and private channels and threads (C2).
+ * Chat: team chats and direct messages (C1), project, public and private channels (C2), and quoted
+ * replies in one message list (UI1).
  * A team chat belongs to an existing team and a project channel to a project: neither has a member
  * list of its own.
  */
@@ -13,11 +14,14 @@ export const CHAT_LIMITS = {
   pageSize: 30,
   postsPerMinute: 30,
   channelName: 80,
+  /** How much of a message a quote or a list row carries. */
+  previewChars: 200,
 } as const;
 
 /** "Something changed in a conversation". Ids only: the client asks the API for the content. */
 export const SOCKET_EVENT_CHAT = 'chat:changed';
-export type SocketChatPush = { organizationId: string; conversationId: string };
+/** `seq` is set when an older message was edited or deleted, so that one can be read again. */
+export type SocketChatPush = { organizationId: string; conversationId: string; seq?: number };
 
 /** Sanitized rich text for a chat message. Chat has no mentions or images yet. */
 export function sanitizeChatBody(input: unknown): { doc: RichDoc; text: string } {
@@ -31,8 +35,13 @@ export function sanitizeChatBody(input: unknown): { doc: RichDoc; text: string }
 
 export const chatMessageSchema = z.object({
   body: z.unknown(),
-  /** A reply in the thread of this message. */
-  parentId: z.string().uuid().optional(),
+  /** The message being quoted. It must be in the same conversation. */
+  replyToId: z.string().uuid().optional(),
+  /**
+   * The id the sender chose for this message. Sending the same id again returns the first one, so
+   * trying again after a lost answer never posts twice.
+   */
+  clientId: z.string().uuid().optional(),
 });
 export const chatMessagesQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
@@ -48,6 +57,7 @@ export const muteChatSchema = z.object({ muted: z.boolean() });
 
 export type ChatMessagesQuery = z.infer<typeof chatMessagesQuerySchema>;
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;
+export type ChatMessageInput = z.infer<typeof chatMessageSchema>;
 
 export type ChatKind = 'team' | 'direct' | 'project' | 'public' | 'private';
 /** `left`: the viewer left and reads up to then. `closed`: nobody can write any more. */
@@ -60,6 +70,8 @@ export type ChatConversationDto = {
   status: ChatStatus;
   lastSeq: number;
   lastMessageAt: string | null;
+  /** The newest message the viewer may read, or null when there is none. */
+  lastMessage: ChatLastMessageDto | null;
   unread: number;
   muted: boolean;
   canPost: boolean;
@@ -69,9 +81,30 @@ export type ChatConversationDto = {
   canLeave: boolean;
 };
 
+export type ChatLastMessageDto = {
+  authorName: string | null;
+  mine: boolean;
+  /** Null once deleted. */
+  text: string | null;
+  createdAt: string;
+};
+
+/** The quoted message shown above a reply. */
+export type ChatQuoteDto = {
+  id: string;
+  seq: number;
+  authorName: string | null;
+  mine: boolean;
+  /** A short plain-text copy. Null once deleted. */
+  text: string | null;
+  deleted: boolean;
+};
+
 export type ChatMessageDto = {
   id: string;
   seq: number;
+  /** Null when the author left the workspace. */
+  authorId: string | null;
   /** Null when the author left the workspace. */
   authorName: string | null;
   /** The author is no longer in this team or channel. */
@@ -84,7 +117,8 @@ export type ChatMessageDto = {
   deleted: boolean;
   /** Until when the viewer may edit or delete it, or null. */
   editableUntil: string | null;
-  replyCount: number;
+  /** Null when this is not a reply, or when this message itself was deleted. */
+  replyTo: ChatQuoteDto | null;
 };
 
 export type ChatMessagePageDto = { items: ChatMessageDto[]; nextBefore: number | null };

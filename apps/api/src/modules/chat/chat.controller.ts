@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { ChatMessagesQuery, CreateChannelInput } from '@work/shared';
+import type { ChatMessageInput, ChatMessagesQuery, CreateChannelInput } from '@work/shared';
 import { ok } from '../../lib/http';
 import { orgContext } from '../../middleware/organization';
 import { parsedQuery } from '../../middleware/validate';
@@ -30,9 +30,8 @@ export async function messages(req: Request, res: Response) {
   ok(res, await service.messages(orgContext(req), id(req), before));
 }
 export async function post(req: Request, res: Response) {
-  ok(res, {
-    message: await service.post(orgContext(req), id(req), req.body.body, req.body.parentId),
-  }, 201);
+  const input = req.body as ChatMessageInput;
+  ok(res, { message: await service.post(orgContext(req), id(req), input) }, 201);
 }
 export async function edit(req: Request, res: Response) {
   ok(res, {
@@ -56,10 +55,6 @@ export async function openProject(req: Request, res: Response) {
   ok(res, {
     conversation: await service.openProject(orgContext(req), String(req.params.projectId)),
   });
-}
-export async function replies(req: Request, res: Response) {
-  const { before } = parsedQuery<ChatMessagesQuery>(req);
-  ok(res, await service.replies(orgContext(req), id(req), messageId(req), before));
 }
 export async function publicChannels(req: Request, res: Response) {
   ok(res, { channels: await service.publicChannels(orgContext(req)) });

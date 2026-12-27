@@ -96,6 +96,8 @@ export type ChatPush = {
   conversationId: string;
   /** Set for changes only one person should hear about (their read position or mute). */
   onlyUserId?: string;
+  /** The older message that was edited or deleted. */
+  seq?: number;
 };
 
 export async function publishChatPush(push: ChatPush): Promise<void> {

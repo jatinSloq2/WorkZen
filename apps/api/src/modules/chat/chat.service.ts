@@ -7,7 +7,9 @@ import {
   type ChatChannelDto,
   type ChatChannelMemberDto,
   type ChatConversationDto,
+  type ChatLastMessageDto,
   type ChatMessageDto,
+  type ChatMessageInput,
   type ChatMessagePageDto,
   type CreateChannelInput,
   type RichDoc,
@@ -30,6 +32,7 @@ const notFound = () => new AppError(404, 'CHAT_NOT_FOUND', 'Conversation not fou
 const messageNotFound = () => new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found');
 const forbidden = (message: string) => new AppError(403, 'FORBIDDEN', message);
 const readOnly = () => forbidden('You can read chats but not write in them');
+const idTaken = () => new AppError(409, 'MESSAGE_ID_TAKEN', 'Send the message again');
 
 const viewerOf = (ctx: OrgContext) => ({ id: ctx.membership.id, role: ctx.membership.role });
 
@@ -58,7 +61,30 @@ function titleOf(ctx: OrgContext, row: repo.ConversationRow) {
   return other?.user.name ?? FORMER;
 }
 
-function toConversation(ctx: OrgContext, loaded: Loaded, unread: number): ChatConversationDto {
+const preview = (text: string) => text.slice(0, CHAT_LIMITS.previewChars);
+
+const toLastMessage = (ctx: OrgContext, m: repo.EndRow): ChatLastMessageDto => ({
+  authorName: m.author?.user.name ?? null,
+  mine: m.authorId === ctx.membership.id,
+  text: m.deletedAt ? null : preview(m.bodyText),
+  createdAt: m.createdAt.toISOString(),
+});
+
+/** The newest message of each conversation that this person may read, by conversation id. */
+async function lastMessages(ctx: OrgContext, loaded: Loaded[]) {
+  const ends = loaded
+    .map(({ row, access }) => ({ conversationId: row.id, seq: access.cap ?? row.lastSeq }))
+    .filter((end) => end.seq > 0);
+  const rows = await repo.messagesAt(ctx.organization.id, ends);
+  return new Map(rows.map((m) => [m.conversationId, toLastMessage(ctx, m)]));
+}
+
+function toConversation(
+  ctx: OrgContext,
+  loaded: Loaded,
+  unread: number,
+  lastMessage: ChatLastMessageDto | null,
+): ChatConversationDto {
   const { row, access } = loaded;
   return {
     id: row.id,
@@ -66,7 +92,8 @@ function toConversation(ctx: OrgContext, loaded: Loaded, unread: number): ChatCo
     title: titleOf(ctx, row),
     status: access.status,
     lastSeq: access.cap ?? row.lastSeq,
-    lastMessageAt: access.cap === null ? (row.lastMessageAt?.toISOString() ?? null) : null,
+    lastMessageAt: lastMessage?.createdAt ?? null,
+    lastMessage,
     unread,
     muted: row.participants[0]?.muted ?? false,
     canPost: access.status === 'active' && can(ctx.membership.role, 'chat.post'),
@@ -92,6 +119,20 @@ async function readable(ctx: OrgContext) {
   return { loaded, counts };
 }
 
+function toQuote(ctx: OrgContext, q: repo.MessageRow['parent']) {
+  if (!q) return null;
+  const deleted = q.deletedAt !== null;
+  return {
+    id: q.id,
+    seq: q.seq,
+    authorName: q.author?.user.name ?? null,
+    mine: q.authorId === ctx.membership.id,
+    // The text of a deleted message is never sent, in a quote or anywhere else.
+    text: deleted ? null : preview(q.bodyText),
+    deleted,
+  };
+}
+
 function toMessage(
   ctx: OrgContext,
   row: repo.MessageRow,
@@ -104,6 +145,7 @@ function toMessage(
   return {
     id: row.id,
     seq: row.seq,
+    authorId: row.authorId,
     authorName: row.author?.user.name ?? null,
     authorLeft: Boolean(present && row.authorId && !present.has(row.authorId)),
     mine,
@@ -113,13 +155,17 @@ function toMessage(
     deleted,
     editableUntil:
       writable && mine && !deleted && until > Date.now() ? new Date(until).toISOString() : null,
-    replyCount: row._count.replies,
+    replyTo: deleted ? null : toQuote(ctx, row.parent),
   };
 }
 
 /** Best effort and not awaited: a missed push is covered by the web app's polling. */
-function push(organizationId: string, conversationId: string, onlyUserId?: string) {
-  void publishChatPush({ organizationId, conversationId, onlyUserId }).catch((err) =>
+function push(
+  organizationId: string,
+  conversationId: string,
+  only: { onlyUserId?: string; seq?: number } = {},
+) {
+  void publishChatPush({ organizationId, conversationId, ...only }).catch((err) =>
     logger.warn({ err }, 'Chat push failed'),
   );
 }
@@ -140,17 +186,20 @@ function parseBody(input: unknown) {
 export async function list(ctx: OrgContext) {
   await repo.ensureChats(ctx.organization.id, viewerOf(ctx));
   const { loaded, counts } = await readable(ctx);
+  // Every public project is readable; only list the ones the person has something to do with.
+  const listed = loaded.filter(
+    ({ row, access }) =>
+      row.kind !== 'project' ||
+      access.isMember ||
+      row.participants.length > 0 ||
+      (isTopRole(ctx.membership.role) && row.lastSeq > 0),
+  );
+  const last = await lastMessages(ctx, listed);
   return (
-    loaded
-      // Every public project is readable; only list the ones the person has something to do with.
-      .filter(
-        ({ row, access }) =>
-          row.kind !== 'project' ||
-          access.isMember ||
-          row.participants.length > 0 ||
-          (isTopRole(ctx.membership.role) && row.lastSeq > 0),
-      )
-      .map((l) => toConversation(ctx, l, counts.get(l.row.id) ?? 0))
+    listed
+      .map((l) => toConversation(ctx, l, counts.get(l.row.id) ?? 0, last.get(l.row.id) ?? null))
+      // By what this person can see, so the order says nothing about what happened after they left.
+      .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''))
   );
 }
 
@@ -176,7 +225,8 @@ export async function get(ctx: OrgContext, id: string) {
     ctx.membership.id,
     loaded.access.isMember ? [loaded.row.id] : [],
   );
-  return toConversation(ctx, loaded, counts.get(loaded.row.id) ?? 0);
+  const last = await lastMessages(ctx, [loaded]);
+  return toConversation(ctx, loaded, counts.get(loaded.row.id) ?? 0, last.get(id) ?? null);
 }
 
 export async function openTeam(ctx: OrgContext, teamId: string) {
@@ -192,16 +242,15 @@ export async function openProject(ctx: OrgContext, projectId: string) {
   return get(ctx, chat.id);
 }
 
-async function page(
+export async function messages(
   ctx: OrgContext,
-  { row, access }: Loaded,
-  parentId: string | null,
+  id: string,
   before: number | undefined,
 ): Promise<ChatMessagePageDto> {
+  const { row, access } = await load(ctx, id);
   const rows = await repo.listMessages(
     ctx.organization.id,
     row.id,
-    parentId,
     access.cap,
     before,
     CHAT_LIMITS.pageSize + 1,
@@ -213,23 +262,6 @@ async function page(
     items: items.map((m) => toMessage(ctx, m, present, writable)),
     nextBefore: rows.length > CHAT_LIMITS.pageSize ? items[0]!.seq : null,
   };
-}
-
-export async function messages(ctx: OrgContext, id: string, before: number | undefined) {
-  return page(ctx, await load(ctx, id), null, before);
-}
-
-export async function replies(
-  ctx: OrgContext,
-  id: string,
-  messageId: string,
-  before: number | undefined,
-) {
-  const loaded = await load(ctx, id);
-  const parent = await repo.findMessage(ctx.organization.id, loaded.row.id, messageId);
-  const { cap } = loaded.access;
-  if (!parent || parent.parentId || (cap !== null && parent.seq > cap)) throw messageNotFound();
-  return page(ctx, loaded, parent.id, before);
 }
 
 // ---------- Messages ----------
@@ -253,24 +285,45 @@ async function loadForWrite(ctx: OrgContext, id: string) {
   return loaded;
 }
 
-export async function post(ctx: OrgContext, id: string, input: unknown, parentId?: string) {
+export async function post(ctx: OrgContext, id: string, input: ChatMessageInput) {
   const { row } = await loadForWrite(ctx, id);
-  if (parentId) {
-    const parent = await repo.findMessage(ctx.organization.id, row.id, parentId);
-    // One level only.
-    if (!parent || parent.parentId || parent.deletedAt) throw messageNotFound();
+  const { clientId, replyToId } = input;
+
+  // A second try of a message that did arrive: give that one back.
+  const sent = async () => {
+    const found = clientId && (await repo.findMessage(ctx.organization.id, row.id, clientId));
+    if (!found) return null;
+    if (found.authorId !== ctx.membership.id) throw idTaken();
+    return toMessage(ctx, found, null, true);
+  };
+  const before = await sent();
+  if (before) return before;
+
+  if (replyToId) {
+    // Looked up in this conversation only, so a quote cannot reach into another one.
+    const quoted = await repo.findMessage(ctx.organization.id, row.id, replyToId);
+    if (!quoted || quoted.deletedAt) throw messageNotFound();
   }
-  const { doc, text } = parseBody(input);
-  const message = await repo.createMessage({
-    organizationId: ctx.organization.id,
-    conversationId: row.id,
-    authorId: ctx.membership.id,
-    parentId: parentId ?? null,
-    body: doc as unknown as Prisma.InputJsonValue,
-    bodyText: text,
-  });
-  push(ctx.organization.id, row.id);
-  return toMessage(ctx, message, null, true);
+  const { doc, text } = parseBody(input.body);
+  try {
+    const message = await repo.createMessage({
+      id: clientId,
+      organizationId: ctx.organization.id,
+      conversationId: row.id,
+      authorId: ctx.membership.id,
+      parentId: replyToId ?? null,
+      body: doc as unknown as Prisma.InputJsonValue,
+      bodyText: text,
+    });
+    push(ctx.organization.id, row.id);
+    return toMessage(ctx, message, null, true);
+  } catch (err) {
+    if (!clientId || !isUniqueViolation(err)) throw err;
+    // Two tries at the same moment, or an id that belongs to a message somewhere else.
+    const winner = await sent();
+    if (winner) return winner;
+    throw idTaken();
+  }
 }
 
 /** Editing and deleting: the author only, and only for a while. Nobody moderates, not even owners. */
@@ -300,7 +353,7 @@ export async function edit(ctx: OrgContext, id: string, messageId: string, input
     editedAt: new Date(),
   });
   if (changed.count !== 1) throw messageNotFound();
-  push(ctx.organization.id, row.id);
+  push(ctx.organization.id, row.id, { seq: message.seq });
   const next = await repo.findMessage(ctx.organization.id, row.id, message.id);
   return toMessage(ctx, next!, null, true);
 }
@@ -312,7 +365,7 @@ export async function edit(ctx: OrgContext, id: string, messageId: string, input
 export async function remove(ctx: OrgContext, id: string, messageId: string) {
   const { row, message } = await loadOwnMessage(ctx, id, messageId);
   await repo.updateMessage(message.id, { deletedAt: new Date() });
-  push(ctx.organization.id, row.id);
+  push(ctx.organization.id, row.id, { seq: message.seq });
 }
 
 export async function markRead(ctx: OrgContext, id: string, seq: number) {
@@ -328,7 +381,7 @@ export async function markRead(ctx: OrgContext, id: string, seq: number) {
 export async function mute(ctx: OrgContext, id: string, muted: boolean) {
   const { row } = await load(ctx, id);
   await repo.setMuted(ctx.organization.id, row.id, ctx.membership.id, muted);
-  push(ctx.organization.id, row.id, ctx.user.id);
+  push(ctx.organization.id, row.id, { onlyUserId: ctx.user.id });
 }
 
 // ---------- Channels ----------
@@ -373,7 +426,7 @@ export async function leave(ctx: OrgContext, id: string) {
   if (!isChannel(row)) throw forbidden('Only channels can be left');
   if (!(await repo.leaveChannel(row.id, ctx.membership.id, row.lastSeq))) throw notFound();
   push(ctx.organization.id, row.id);
-  push(ctx.organization.id, row.id, ctx.user.id);
+  push(ctx.organization.id, row.id, { onlyUserId: ctx.user.id });
 }
 
 async function loadManaged(ctx: OrgContext, id: string) {
@@ -386,9 +439,9 @@ async function loadManaged(ctx: OrgContext, id: string) {
 
 export async function members(ctx: OrgContext, id: string): Promise<ChatChannelMemberDto[]> {
   const { row, access } = await load(ctx, id);
-  if (!isChannel(row) || access.cap !== null) throw notFound();
-  const rows = await repo.channelMembers(ctx.organization.id, row.id);
-  return rows.map((r) => ({ memberId: r.memberId, name: r.member.user.name }));
+  // Someone who left does not see who is there now.
+  if (access.cap !== null) throw notFound();
+  return repo.conversationMembers(ctx.organization.id, row);
 }
 
 export async function addChannelMember(ctx: OrgContext, id: string, memberId: string) {
@@ -407,7 +460,7 @@ export async function removeChannelMember(ctx: OrgContext, id: string, memberId:
     throw new AppError(404, 'MEMBER_NOT_FOUND', 'That person is not in this channel');
   }
   push(ctx.organization.id, row.id);
-  push(ctx.organization.id, row.id, target.userId);
+  push(ctx.organization.id, row.id, { onlyUserId: target.userId });
 }
 
 export async function archive(ctx: OrgContext, id: string) {

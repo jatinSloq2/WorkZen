@@ -159,5 +159,11 @@ describe('a chat push', () => {
     const push = { organizationId: 'org-1', conversationId: 'c1', body: 'private' };
     expect(parseChatPush(push)).toEqual({ organizationId: 'org-1', conversationId: 'c1' });
     expect(parseChatPush({ organizationId: 'org-1' })).toBeNull();
+    expect(parseChatPush({ ...push, seq: 7 })).toEqual({
+      organizationId: 'org-1',
+      conversationId: 'c1',
+      seq: 7,
+    });
+    expect(parseChatPush({ ...push, seq: '7' })).not.toHaveProperty('seq');
   });
 });

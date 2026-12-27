@@ -32,14 +32,14 @@ export const chatApi = {
     api<One>(`${base(orgId)}/direct`, { method: 'POST', body: { memberId } }).then(conversation),
   messages: (orgId: string, id: string, before?: number) =>
     api<ChatMessagePageDto>(`${one(orgId, id)}/messages${queryString({ before })}`),
-  replies: (orgId: string, id: string, messageId: string, before?: number) =>
-    api<ChatMessagePageDto>(
-      `${one(orgId, id)}/messages/${messageId}/replies${queryString({ before })}`,
-    ),
-  post: (orgId: string, id: string, body: RichDoc, parentId?: string) =>
+  post: (
+    orgId: string,
+    id: string,
+    message: { body: RichDoc; replyToId?: string; clientId: string },
+  ) =>
     api<{ message: ChatMessageDto }>(`${one(orgId, id)}/messages`, {
       method: 'POST',
-      body: { body, parentId },
+      body: message,
     }),
   edit: (orgId: string, id: string, messageId: string, body: RichDoc) =>
     api<{ message: ChatMessageDto }>(`${one(orgId, id)}/messages/${messageId}`, {

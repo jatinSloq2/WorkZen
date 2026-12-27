@@ -28,7 +28,7 @@ export type ManagerDeps = {
   onStatus: (state: SocketState, previous: SocketState) => void;
   onUnread: (push: { organizationId: string; unread: number }) => void;
   onNew: (push: { organizationId: string }) => void;
-  onChat?: (push: { organizationId: string; conversationId: string }) => void;
+  onChat?: (push: { organizationId: string; conversationId: string; seq?: number }) => void;
   /** Called after repeated failures: a good moment to check that the session still exists. */
   onTrouble: (attempt: number) => void;
 };

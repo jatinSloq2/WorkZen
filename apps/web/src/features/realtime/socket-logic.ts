@@ -87,13 +87,19 @@ export function parseUnreadPush(payload: unknown): { organizationId: string; unr
   return { organizationId: payload.organizationId, unread };
 }
 
-/** "A chat changed": two ids, nothing else is read. */
+/**
+ * "A chat changed": two ids, and the number of an older message when one was edited or deleted.
+ * Nothing else is read.
+ */
 export function parseChatPush(
   payload: unknown,
-): { organizationId: string; conversationId: string } | null {
-  return isRecord(payload) && isId(payload.organizationId) && isId(payload.conversationId)
-    ? { organizationId: payload.organizationId, conversationId: payload.conversationId }
-    : null;
+): { organizationId: string; conversationId: string; seq?: number } | null {
+  if (!isRecord(payload) || !isId(payload.organizationId) || !isId(payload.conversationId)) {
+    return null;
+  }
+  const push = { organizationId: payload.organizationId, conversationId: payload.conversationId };
+  const { seq } = payload;
+  return typeof seq === 'number' && Number.isInteger(seq) && seq > 0 ? { ...push, seq } : push;
 }
 
 /**

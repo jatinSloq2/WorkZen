@@ -56,8 +56,8 @@ export function LiveNotifications() {
           predicate: (q) => q.queryKey[2] !== 'unread',
         });
       },
-      onChat: ({ organizationId, conversationId }) => {
-        void refreshChat(queryClient, organizationId, conversationId);
+      onChat: ({ organizationId, conversationId, seq }) => {
+        void refreshChat(queryClient, organizationId, conversationId, seq);
       },
       onTrouble: () => {
         // Refused again and again: check the session. If it is gone, `me` becomes null and this stops.

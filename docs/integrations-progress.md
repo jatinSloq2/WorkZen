@@ -1,6 +1,6 @@
 # Integrations and team chat: progress
 
-Last updated 26 December 2026.
+Last updated 27 December 2026.
 
 ## Where things stand
 
@@ -12,12 +12,13 @@ Last updated 26 December 2026.
 | I3 | Calendar feed (iCal) | Code complete, waiting for your testing |
 | C1 | Team chat and direct messages | Code written, not run or tested |
 | C2 | Project, public and private channels, threads | Code written, not run or tested |
+| UI1 | Chat that works like a messaging app | Code written, not run or tested |
 | C3, C4 | The rest of chat | Not started |
 | I4 to I7 | GitHub, Slack, Google sign-in, email-in | Not started |
 
 The full test suite is **not** confirmed green. Do that before tagging main.
 
-Order from here: C2, I4, I5, C3, I6, I7, C4.
+Order from here: UI1, C3, I4, I5, I6, I7, C4.
 
 ## Done in I0
 
@@ -151,7 +152,34 @@ Not checked: type check, lint, tests, build, the migration and the screens.
 - Live updates use Server-Sent Events (`GET /api/v1/events`), for chat and notifications.
   Socket.IO has been removed.
 
-## Next: I4
+## Done in UI1
+
+- Conversation list with preview, time, unread and muted; bubbles, grouping and date separators;
+  a fixed header and message box; full screen on a phone.
+- Plain text box. New messages are stored as before (a document of one paragraph with line
+  breaks), so older formatted messages still display and nothing is rewritten. Editing an older
+  formatted message within its 15 minutes saves it as plain text.
+- Quoted replies replace the thread panel. They use the existing `parent_id` column, so there is
+  no migration, and old thread replies appear in the main list as quoted replies.
+- The sender chooses a message's id (`clientId`), so Retry never posts twice.
+- Drafts and unsent messages are kept in memory only: a page reload loses them.
+- API: messages carry `authorId` and `replyTo`, conversations carry `lastMessage`, the members
+  endpoint now answers for every kind of conversation, and the replies endpoint is gone.
+- No new packages, variables or migration.
+
+Not checked: type check, lint, tests, build and the screens. The API and the web app must be
+deployed together.
+
+To check in the browser (two accounts, one desktop and one phone):
+
+1. Send, reply, edit and delete. Delete a message that was quoted: both screens drop its text.
+2. Turn the network off, send, turn it on, press Retry. It appears once.
+3. Scroll up and receive a message: the view stays and a "new messages" button shows.
+4. Open a conversation with more than 30 unread. It opens at the "Unread messages" line.
+5. Tap an old quote. It loads back to the original and highlights it.
+6. On a phone: open the keyboard, long press a message, swipe one to the right.
+
+## Next: C3
 
 ## Decisions still open
 

@@ -310,26 +310,143 @@ describe('channels', () => {
   });
 });
 
-describe('threads', () => {
-  it('keeps replies one level deep and out of the main list', async () => {
+describe('quoted replies', () => {
+  const reply = async (w: World, id: string, who: Client, replyToId: string, text = 'answer') =>
+    (await who.post(url(w, id, '/messages'), { body: doc(text), replyToId }).expect(201)).body.data
+      .message;
+  const items = async (w: World, id: string, who: Client) =>
+    (await who.get(url(w, id, '/messages')).expect(200)).body.data.items;
+
+  it('shows replies in the one list, with the quoted message, at any depth', async () => {
     const w = await world();
     const id = await teamChat(w);
-    const parent = await say(w, id, w.ann.client, 'question');
-    const reply = (
-      await w.lead.client
-        .post(url(w, id, '/messages'), { body: doc('answer'), parentId: parent.id })
-        .expect(201)
-    ).body.data.message;
+    const first = await say(w, id, w.ann.client, 'question');
+    const second = await reply(w, id, w.lead.client, first.id);
+    const third = await reply(w, id, w.ann.client, second.id, 'thanks');
+    const list = await items(w, id, w.ann.client);
+    expect(list.map((m: { id: string }) => m.id)).toEqual([first.id, second.id, third.id]);
+    expect(list[0].replyTo).toBeNull();
+    expect(list[1].replyTo).toMatchObject({ id: first.id, text: 'question', mine: true });
+    expect(list[2].replyTo).toMatchObject({ id: second.id, text: 'answer', deleted: false });
+  });
+
+  it('never quotes a message from another conversation', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    const hidden = await say(w, id, w.ann.client, 'team only');
+    const project = (await w.ann.client.get(`${chat(w)}/projects/${w.web.id}`).expect(200)).body
+      .data.conversation.id as string;
+    const mine = await direct(w, w.bob.client, w.dan);
+    for (const [who, target] of [
+      [w.ann.client, project],
+      [w.bob.client, mine],
+    ] as const) {
+      await who
+        .post(url(w, target, '/messages'), { body: doc('x'), replyToId: hidden.id })
+        .expect(404);
+    }
+    expect(await items(w, mine, w.bob.client)).toEqual([]);
+  });
+
+  it('never returns the text of a deleted message in a quote or a preview', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    const first = await say(w, id, w.ann.client, 'secret words');
+    const second = await reply(w, id, w.lead.client, first.id);
+    await w.ann.client.delete(url(w, id, `/messages/${first.id}`)).expect(200);
+    const list = await items(w, id, w.lead.client);
+    expect(list[1].replyTo).toMatchObject({ deleted: true, text: null });
+    expect(JSON.stringify(list)).not.toContain('secret');
     await w.lead.client
-      .post(url(w, id, '/messages'), { body: doc('deeper'), parentId: reply.id })
+      .post(url(w, id, '/messages'), { body: doc('x'), replyToId: first.id })
       .expect(404);
-    const main = (await w.ann.client.get(url(w, id, '/messages')).expect(200)).body.data.items;
-    expect(main).toHaveLength(1);
-    expect(main[0].replyCount).toBe(1);
-    const thread = await w.ann.client
-      .get(url(w, id, `/messages/${parent.id}/replies`))
-      .expect(200);
-    expect(thread.body.data.items.map((m: { id: string }) => m.id)).toEqual([reply.id]);
-    await w.bob.client.get(url(w, id, `/messages/${parent.id}/replies`)).expect(404);
+
+    await w.lead.client.delete(url(w, id, `/messages/${second.id}`)).expect(200);
+    expect((await items(w, id, w.ann.client))[1]).toMatchObject({ deleted: true, replyTo: null });
+    const rows = await conversations(w, w.ann.client);
+    expect(rows.find((c) => c.id === id)).toMatchObject({ lastMessage: { text: null } });
+    expect(JSON.stringify(rows)).not.toContain('secret');
+  });
+});
+
+describe('the conversation list and members', () => {
+  it('previews only what the person may still read', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    await addToTeam(w, w.bob);
+    await say(w, id, w.ann.client, 'with Bob');
+    await w.owner.delete(`${w.base}/teams/${w.team.id}/members/${w.bob.membershipId}`).expect(200);
+    await say(w, id, w.ann.client, 'after Bob');
+    const bobs = await conversations(w, w.bob.client);
+    expect(bobs.find((c) => c.id === id)).toMatchObject({
+      lastMessage: { text: 'with Bob', mine: false },
+    });
+    expect(JSON.stringify(bobs)).not.toContain('after Bob');
+    const anns = await conversations(w, w.ann.client);
+    expect(anns[0]).toMatchObject({ id, lastMessage: { text: 'after Bob', mine: true } });
+    // Nor who is in the team now.
+    await w.bob.client.get(url(w, id, '/members')).expect(404);
+  });
+
+  it('names the members to people who can read the conversation', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    const names = async (who: Client, target: string) =>
+      (await who.get(url(w, target, '/members')).expect(200)).body.data.members.map(
+        (m: { name: string }) => m.name,
+      );
+    expect(await names(w.ann.client, id)).toEqual(['Ann Employee', 'Lena Lead']);
+    const two = await direct(w, w.ann.client, w.bob);
+    expect(await names(w.bob.client, two)).toEqual(['Ann Employee', 'Bob Employee']);
+    await w.dan.client.get(url(w, id, '/members')).expect(404);
+    await w.owner.get(url(w, two, '/members')).expect(404);
+    await w.other.get(url(w, id, '/members')).expect(404);
+  });
+});
+
+describe('sending again', () => {
+  const clientId = '6f1c2a3e-9b47-4d0a-8c21-5e7f9a1b2c3d';
+
+  it('posts a message once however often it is sent', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    const send = () =>
+      w.ann.client.post(url(w, id, '/messages'), { body: doc('once'), clientId }).expect(201);
+    const first = (await send()).body.data.message;
+    const again = (await send()).body.data.message;
+    expect(again).toMatchObject({ id: clientId, seq: first.seq });
+    expect(await prisma.chatMessage.count({ where: { conversationId: id } })).toBe(1);
+  });
+
+  it('gives nothing away when the id belongs to someone else’s message', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    await w.ann.client
+      .post(url(w, id, '/messages'), { body: doc('private words'), clientId })
+      .expect(201);
+    const elsewhere = await direct(w, w.bob.client, w.dan);
+    for (const [who, target] of [
+      [w.lead.client, id],
+      [w.bob.client, elsewhere],
+    ] as const) {
+      const res = await who
+        .post(url(w, target, '/messages'), { body: doc('x'), clientId })
+        .expect(409);
+      expect(JSON.stringify(res.body)).not.toContain('private words');
+    }
+    // The refused tries used up no sequence number.
+    expect((await say(w, id, w.ann.client)).seq).toBe(2);
+    expect((await say(w, elsewhere, w.bob.client)).seq).toBe(1);
+  });
+
+  it('names an edited or deleted message in the push, by number only', async () => {
+    const w = await world();
+    const id = await teamChat(w);
+    const m = await say(w, id, w.ann.client, 'first');
+    chatPushes.length = 0;
+    await w.ann.client.patch(url(w, id, `/messages/${m.id}`), { body: doc('second') }).expect(200);
+    await w.ann.client.delete(url(w, id, `/messages/${m.id}`)).expect(200);
+    const push = { organizationId: w.org.id, conversationId: id, seq: m.seq };
+    expect(chatPushes).toEqual([push, push]);
   });
 });

@@ -35,7 +35,6 @@ export function createChatRouter(limit: Limiters) {
     c.createChannel,
   );
   r.get(one, c.get);
-  r.get(`${one}/messages/:messageId/replies`, validateQuery(chatMessagesQuerySchema), c.replies);
   r.post(`${one}/join`, c.join);
   r.post(`${one}/leave`, c.leave);
   r.post(`${one}/archive`, c.archive);

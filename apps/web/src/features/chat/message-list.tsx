@@ -1,185 +1,323 @@
 'use client';
 
-import type { ChatMessageDto } from '@work/shared';
-import { MessageSquare, Pencil, Trash2 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Avatar } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import type { ChatConversationDto, ChatMessageDto, ChatQuoteDto } from '@work/shared';
+import { ArrowDown } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { LoadingState } from '@/components/layout/states';
 import { Button } from '@/components/ui/button';
-import { ConfirmationDialog } from '@/components/ui/dialog';
-import { CommentComposer } from '@/features/collaboration/comment-composer';
-import { RichTextView } from '@/features/collaboration/rich-text-view';
 import { useOrg } from '@/features/organizations/org-context';
-import { chatApi } from './api';
-import { showDeleted, showMessage } from './cache';
+import { useMounted } from './hooks';
+import { MessageBubble, type Bubble } from './message-bubble';
+import { dayKey, dayLabel, startsGroup, textToDoc, unreadStart } from './model';
+import type { Outgoing } from './store';
 
-/** Chat messages hold no images. */
-export const noImage = () => '';
+/** Closer to the end than this counts as being at the end. */
+const BOTTOM_PX = 60;
+/** How far back opening a conversation will look for the first unread message. */
+const UNREAD_PAGES = 10;
+/** How far back tapping a quote will look. */
+const QUOTE_PAGES = 200;
 
-const timeOf = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-/** A scrolling run of messages: a conversation, or the replies of one thread. */
-export function MessageList({
-  conversationId,
-  items,
-  hasOlder,
-  loadingOlder,
-  onOlder,
-  parentId,
-  onThread,
-  head,
-  empty,
-}: {
-  conversationId: string;
+export type MessageListProps = {
+  conversation: ChatConversationDto;
   items: ChatMessageDto[];
+  outbox: Outgoing[];
   hasOlder: boolean;
   loadingOlder: boolean;
-  onOlder: () => void;
-  /** Set when these are the replies of one thread. */
-  parentId?: string;
-  /** Leave out inside a thread: replies go one level deep. */
-  onThread?: (message: ChatMessageDto) => void;
-  head?: ReactNode;
-  empty: string;
-}) {
-  const { organization, can } = useOrg();
-  const client = useQueryClient();
-  const [editing, setEditing] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const olderFrom = useRef<number | null>(null);
-  const firstSeq = items[0]?.seq;
-  const last = items.at(-1);
+  olderFailed: boolean;
+  loadOlder: () => void;
+  /** Loads older pages until `found` is true. Answers whether it is. */
+  loadUntil: (found: (items: ChatMessageDto[]) => boolean, pages: number) => Promise<boolean>;
+  onReply: (message: ChatMessageDto) => void;
+  onEdit: (message: ChatMessageDto) => void;
+  onDelete: (message: ChatMessageDto) => void;
+  onRetry: (id: string) => void;
+  onDiscard: (id: string) => void;
+};
 
-  // Keep the reader's place when older messages are added, and follow new ones at the bottom.
-  useLayoutEffect(() => {
+/**
+ * The scrolling middle of a conversation. It opens at the newest message, or at the first unread
+ * one, keeps the reader's place when older ones arrive and never pulls them down.
+ */
+export function MessageList({
+  conversation: c,
+  items,
+  outbox,
+  hasOlder,
+  loadingOlder,
+  olderFailed,
+  loadOlder,
+  loadUntil,
+  onReply,
+  onEdit,
+  onDelete,
+  onRetry,
+  onDiscard,
+}: MessageListProps) {
+  const { organization } = useOrg();
+  const mounted = useMounted();
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLUListElement>(null);
+  const stick = useRef(true);
+  const anchor = useRef<{ id: string; offset: number } | null>(null);
+  const waiting = useRef(outbox.length);
+  const searching = useRef(false);
+
+  // Taken when the conversation opens: marking it read must not move the divider.
+  const [unreadAtOpen] = useState(c.unread);
+  const [divider, setDivider] = useState<string | null>();
+  const [gaveUp, setGaveUp] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const [seen, setSeen] = useState(0);
+  const [target, setTarget] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+
+  const newest = items.at(-1)?.seq ?? 0;
+  const fresh = atBottom ? 0 : items.filter((m) => !m.mine && m.seq > seen).length;
+  const known = new Set(items.map((m) => m.id));
+  const pending = outbox.filter((o) => !known.has(o.id));
+
+  useEffect(() => {
+    if (divider !== undefined) return;
+    const start = unreadStart(items, unreadAtOpen);
+    if (start.complete || !hasOlder || gaveUp) setDivider(start.id);
+    else if (!searching.current) {
+      searching.current = true;
+      void loadUntil((list) => unreadStart(list, unreadAtOpen).complete, UNREAD_PAGES).finally(
+        () => setGaveUp(true),
+      );
+    }
+  }, [divider, items, unreadAtOpen, hasOlder, gaveUp, loadUntil]);
+
+  const node = (id: string) =>
+    scroller.current?.querySelector<HTMLElement>(`[data-mid="${id}"]`) ?? null;
+
+  /** How far below the top of the view an element is. */
+  const offsetOf = (element: Element) =>
+    element.getBoundingClientRect().top - scroller.current!.getBoundingClientRect().top;
+
+  /** The first message on screen, to come back to when the content above it changes. */
+  function remember() {
     const el = scroller.current;
     if (!el) return;
-    if (olderFrom.current !== null) {
-      el.scrollTop += el.scrollHeight - olderFrom.current;
-      olderFrom.current = null;
-    } else if (atBottom.current || last?.mine) el.scrollTop = el.scrollHeight;
-  }, [firstSeq, last?.seq, last?.mine]);
+    const top = el.getBoundingClientRect().top;
+    for (const row of el.querySelectorAll<HTMLElement>('[data-mid]')) {
+      const box = row.getBoundingClientRect();
+      if (box.bottom > top) {
+        anchor.current = { id: row.dataset.mid!, offset: box.top - top };
+        return;
+      }
+    }
+  }
 
-  const row = (m: ChatMessageDto) => {
-    const author = m.authorName ?? 'Former member';
-    const canChange = m.editableUntil !== null && Date.parse(m.editableUntil) > Date.now();
-    // A deleted message takes no new replies, but its thread stays readable.
-    const thread = onThread && (m.replyCount > 0 || (!m.deleted && can('chat.post')));
-    return (
-      <li key={m.id} className="group flex gap-3">
-        <Avatar name={author} />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-h-8 flex-wrap items-center gap-x-2">
-            <span className="truncate text-[13px] font-semibold">{m.mine ? 'You' : author}</span>
-            {m.authorLeft && <Badge>Left</Badge>}
-            <time dateTime={m.createdAt} className="text-xs text-subtle">
-              {timeOf(m.createdAt)}
-            </time>
-            {m.editedAt && !m.deleted && <span className="text-xs text-subtle">edited</span>}
-            {canChange && (
-              <span className="ml-auto flex gap-1 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Edit message"
-                  onClick={() => setEditing(m.id)}
-                >
-                  <Pencil className="size-3.5" aria-hidden />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Delete message"
-                  onClick={() => setDeleting(m.id)}
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                </Button>
-              </span>
-            )}
-          </div>
-          {m.deleted ? (
-            <p className="text-[13px] italic text-subtle">This message was deleted</p>
-          ) : editing === m.id ? (
-            <CommentComposer
-              label="Edit message"
-              initialContent={m.body}
-              submitLabel="Save"
-              autoFocus
-              imageUrl={noImage}
-              onCancel={() => setEditing(null)}
-              onSubmit={async (doc) => {
-                const { message } = await chatApi.edit(organization.id, conversationId, m.id, doc);
-                showMessage(client, organization.id, conversationId, message, parentId);
-                setEditing(null);
-              }}
-            />
-          ) : (
-            <RichTextView doc={m.body} imageUrl={noImage} />
-          )}
-          {thread && (
-            <Button variant="ghost" size="sm" className="-ml-2 mt-1" onClick={() => onThread(m)}>
-              <MessageSquare className="size-3.5" aria-hidden />
-              {m.replyCount === 0
-                ? 'Reply'
-                : `${m.replyCount} ${m.replyCount === 1 ? 'reply' : 'replies'}`}
-            </Button>
-          )}
-        </div>
-      </li>
-    );
+  function measure() {
+    const el = scroller.current;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_PX;
+    setAtBottom(stick.current);
+    if (stick.current) setSeen(newest);
+    remember();
+  }
+
+  const toBottom = () => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
   };
 
-  return (
-    <div
-      ref={scroller}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-      className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5"
-    >
-      {head}
-      {hasOlder && (
-        <div className="mb-4 text-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={loadingOlder}
-            onClick={() => {
-              olderFrom.current = scroller.current?.scrollHeight ?? null;
-              onOlder();
-            }}
-          >
-            Show older messages
-          </Button>
-        </div>
-      )}
-      {items.length === 0 ? (
-        <p className="py-10 text-center text-[13px] text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="space-y-4">{items.map(row)}</ul>
-      )}
+  // The first position.
+  useLayoutEffect(() => {
+    if (placed || divider === undefined) return;
+    const el = scroller.current;
+    if (!el) return;
+    const mark = el.querySelector('[data-unread]');
+    if (mark) el.scrollTop += offsetOf(mark) - 8;
+    else toBottom();
+    setSeen(newest);
+    measure();
+    setPlaced(true);
+  });
 
-      <ConfirmationDialog
-        open={deleting !== null}
-        onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this message?"
-        description="It will show as “This message was deleted”."
-        confirmLabel="Delete message"
-        onConfirm={async () => {
-          await chatApi.remove(organization.id, conversationId, deleting!);
-          showDeleted(client, organization.id, conversationId, deleting!);
+  // Afterwards: follow the end if the reader is there, or else hold their place.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !placed) return;
+    // Something was just sent from here.
+    if (outbox.length > waiting.current) stick.current = true;
+    waiting.current = outbox.length;
+    if (stick.current) {
+      toBottom();
+      setSeen(newest);
+      setAtBottom(true);
+    } else if (anchor.current) {
+      const row = node(anchor.current.id);
+      if (row) el.scrollTop += offsetOf(row) - anchor.current.offset;
+    }
+    remember();
+    // Runs when the content changes. The helpers only read refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, outbox, loadingOlder, placed]);
+
+  // The keyboard, the message box growing or a late font: stay at the end.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !content.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    observer.observe(content.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!target) return;
+    const el = scroller.current;
+    const row = node(target);
+    if (!el || !row) return;
+    stick.current = false;
+    el.scrollTop += offsetOf(row) - el.clientHeight / 3;
+    measure();
+    setHighlight(target);
+    setTarget(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, items]);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), 1_800);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+
+  async function jump(quote: ChatQuoteDto) {
+    const found = await loadUntil((list) => list.some((m) => m.id === quote.id), QUOTE_PAGES);
+    if (found) setTarget(quote.id);
+    else toast.error('Could not load that message');
+  }
+
+  const isGroup = c.kind !== 'direct';
+  const day = (iso: string) => (
+    <li className="mt-3 flex justify-center">
+      <span className="rounded-full border border-border bg-elevated px-3 py-0.5 text-xs text-muted-foreground">
+        {mounted ? dayLabel(iso) : ' '}
+      </span>
+    </li>
+  );
+
+  const sent = items.map((m, i) => {
+    const previous = items[i - 1];
+    const newDay = !previous || dayKey(previous.createdAt, mounted) !== dayKey(m.createdAt, mounted);
+    const unreadHere = m.id === divider;
+    const bubble: Bubble = {
+      ...m,
+      edited: m.editedAt !== null,
+      status: m.mine ? 'sent' : null,
+    };
+    return (
+      <Fragment key={m.id}>
+        {newDay && day(m.createdAt)}
+        {unreadHere && (
+          <li data-unread className="mt-3 flex items-center gap-3 px-3 text-xs font-semibold">
+            <span className="h-px flex-1 bg-primary" />
+            Unread messages
+            <span className="h-px flex-1 bg-primary" />
+          </li>
+        )}
+        <MessageBubble
+          bubble={bubble}
+          isGroup={isGroup}
+          first={unreadHere || startsGroup(previous, m, mounted)}
+          time={mounted}
+          highlighted={highlight === m.id}
+          onReply={c.canPost && !m.deleted ? () => onReply(m) : undefined}
+          onEdit={c.canPost ? () => onEdit(m) : undefined}
+          onDelete={c.canPost ? () => onDelete(m) : undefined}
+          onJump={(q) => void jump(q)}
+        />
+      </Fragment>
+    );
+  });
+
+  const unsent = pending.map((o, i) => {
+    const before = i > 0 ? pending[i - 1]!.createdAt : items.at(-1)?.createdAt;
+    const newDay = !before || dayKey(before, mounted) !== dayKey(o.createdAt, mounted);
+    return (
+      <Fragment key={o.id}>
+        {newDay && day(o.createdAt)}
+        <MessageBubble
+          bubble={{
+            id: o.id,
+            mine: true,
+            authorName: null,
+            authorLeft: false,
+            body: textToDoc(o.text),
+            createdAt: o.createdAt,
+            edited: false,
+            deleted: false,
+            replyTo: o.replyTo,
+            status: o.error ? 'failed' : 'sending',
+            error: o.error,
+            editableUntil: null,
+          }}
+          isGroup={isGroup}
+          first={newDay || (i === 0 && items.at(-1)?.authorId !== organization.memberId)}
+          time={mounted}
+          highlighted={false}
+          onRetry={() => onRetry(o.id)}
+          onDiscard={() => onDiscard(o.id)}
+          onJump={(q) => void jump(q)}
+        />
+      </Fragment>
+    );
+  });
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      {!placed && <LoadingState label="Loading messages" className="absolute inset-0" />}
+      <div
+        ref={scroller}
+        onScroll={() => {
+          if (!placed) return;
+          measure();
+          const el = scroller.current!;
+          if (el.scrollTop < 200 && hasOlder && !loadingOlder && !olderFailed) loadOlder();
         }}
-      />
+        className={`h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-3 [overflow-anchor:none] ${
+          placed ? '' : 'invisible'
+        }`}
+      >
+        <ul ref={content}>
+          {hasOlder && (
+            <li className="flex h-12 items-center justify-center">
+              <Button variant="ghost" size="sm" loading={loadingOlder} onClick={loadOlder}>
+                Show older messages
+              </Button>
+            </li>
+          )}
+          {items.length === 0 && pending.length === 0 && (
+            <li className="px-3 py-10 text-center text-[13px] text-muted-foreground">
+              {c.canPost ? 'No messages yet. Write the first one.' : 'No messages yet.'}
+            </li>
+          )}
+          {sent}
+          {unsent}
+        </ul>
+      </div>
+      {fresh > 0 && (
+        <Button
+          size="sm"
+          className="absolute bottom-3 right-4"
+          onClick={() => {
+            stick.current = true;
+            toBottom();
+            measure();
+          }}
+        >
+          <ArrowDown className="size-4" aria-hidden />
+          {fresh === 1 ? '1 new message' : `${fresh} new messages`}
+        </Button>
+      )}
     </div>
   );
 }

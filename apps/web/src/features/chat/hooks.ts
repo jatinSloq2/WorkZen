@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOrg } from '@/features/organizations/org-context';
 import { useSocketStatus } from '@/features/realtime/socket-status';
 import { chatApi, chatKey } from './api';
@@ -78,6 +78,7 @@ export function useConversation(id: string) {
 
 export function useMessages(id: string) {
   const { organization } = useOrg();
+  const connected = useSocketStatus() === 'connected';
   return useInfiniteQuery({
     queryKey: [...chatKey(organization.id), 'messages', id],
     queryFn: ({ pageParam }) => chatApi.messages(organization.id, id, pageParam),
@@ -85,17 +86,26 @@ export function useMessages(id: string) {
     getNextPageParam: (last) => last.nextBefore ?? undefined,
     retry: false,
     ...cached,
+    // Without the live stream a conversation opened again may be behind.
+    refetchOnMount: connected ? true : 'always',
   });
 }
 
-export function useReplies(id: string, messageId: string) {
+/** Who is in a conversation. Not asked for direct chats, or by someone who has left. */
+export function useMembers(id: string, enabled: boolean) {
   const { organization } = useOrg();
-  return useInfiniteQuery({
-    queryKey: [...chatKey(organization.id), 'messages', id, messageId],
-    queryFn: ({ pageParam }) => chatApi.replies(organization.id, id, messageId, pageParam),
-    initialPageParam: undefined as number | undefined,
-    getNextPageParam: (last) => last.nextBefore ?? undefined,
+  return useQuery({
+    queryKey: [...chatKey(organization.id), 'members', id],
+    queryFn: () => chatApi.members(organization.id, id),
+    enabled,
     retry: false,
-    ...cached,
+    staleTime: 60_000,
   });
+}
+
+/** False while the page is drawn on the server, where the reader's time zone is not known. */
+export function useMounted() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted;
 }

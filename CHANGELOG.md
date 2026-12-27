@@ -1,5 +1,13 @@
 # Changelog
 
+## Team chat UI1: chat that works like a messaging app
+
+- Bubbles, date separators, unread divider, "new messages" button and a plain message box, on
+  desktop and phone.
+- Quoted replies replace threads. Older replies show in the main list.
+- Sending shows at once, with Retry when it fails, and never posts twice.
+- The replies endpoint is removed. No migration, new variables or packages.
+
 ## Team chat phase C2: channels and threads
 
 - Project, public and private channels, and threads.

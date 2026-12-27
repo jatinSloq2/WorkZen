@@ -9,10 +9,10 @@ import * as repo from './chat.repository';
  * position or for someone who has just lost access and needs their screen refreshed.
  */
 export async function deliverChatPush(io: Emitter, push: ChatPush) {
-  const { organizationId, conversationId, onlyUserId } = push;
+  const { organizationId, conversationId, onlyUserId, seq } = push;
   const audience = onlyUserId
     ? [onlyUserId]
     : await repo.audienceUserIds(organizationId, conversationId);
-  const payload: SocketChatPush = { organizationId, conversationId };
+  const payload: SocketChatPush = { organizationId, conversationId, ...(seq ? { seq } : {}) };
   for (const userId of audience) io.to(roomOf(userId)).emit(SOCKET_EVENT_CHAT, payload);
 }

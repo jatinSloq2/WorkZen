@@ -209,6 +209,51 @@ export const archiveChannel = (id: string) =>
     data: { closedAt: new Date(), channelKey: null },
   });
 
+/** The people in a conversation now, by name. */
+export async function conversationMembers(organizationId: string, row: ConversationRow) {
+  if (row.kind === 'public' || row.kind === 'private') {
+    const rows = await channelMembers(organizationId, row.id);
+    return rows.map((r) => ({ memberId: r.memberId, name: r.member.user.name }));
+  }
+
+  let where: Prisma.OrganizationMemberWhereInput;
+  if (row.kind === 'direct') {
+    where = { id: { in: [row.memberAId, row.memberBId].filter((id): id is string => !!id) } };
+  } else if (row.kind === 'team') {
+    if (!row.teamId) return [];
+    const inTeam = await prisma.teamMember.findMany({
+      where: { organizationId, teamId: row.teamId },
+      select: { memberId: true },
+    });
+    where = { id: { in: inTeam.map((m) => m.memberId) } };
+  } else {
+    const project = await prisma.project.findFirst({
+      where: { id: row.projectId!, organizationId },
+      select: {
+        ownerId: true,
+        managerId: true,
+        members: { select: { memberId: true } },
+        teams: { select: { team: { select: { members: { select: { memberId: true } } } } } },
+      },
+    });
+    if (!project) return [];
+    const ids = [
+      project.ownerId,
+      project.managerId,
+      ...project.members.map((m) => m.memberId),
+      ...project.teams.flatMap((t) => t.team.members.map((m) => m.memberId)),
+    ].filter((id): id is string => !!id);
+    where = { id: { in: ids } };
+  }
+
+  const people = await prisma.organizationMember.findMany({
+    where: { organizationId, AND: [where] },
+    select: { id: true, user: { select: { name: true } } },
+    orderBy: { user: { name: 'asc' } },
+  });
+  return people.map((p) => ({ memberId: p.id, name: p.user.name }));
+}
+
 /** Who is in the team or channel now, plus those who always have access. Others are shown as having left. */
 export async function presentMemberIds(organizationId: string, row: ConversationRow) {
   if (row.kind === 'direct' || row.kind === 'project' || row.closedAt) return null;
@@ -263,21 +308,29 @@ export async function unreadCounts(
 
 // ---------- Messages ----------
 
+const authorName = { select: { user: { select: { name: true } } } } as const;
+
+/** `parent` is the quoted message. Its foreign key keeps it in the same conversation. */
+const messageInclude = {
+  author: authorName,
+  parent: {
+    select: {
+      id: true,
+      seq: true,
+      authorId: true,
+      bodyText: true,
+      deletedAt: true,
+      author: authorName,
+    },
+  },
+} satisfies Prisma.ChatMessageInclude;
+
+export type MessageRow = Prisma.ChatMessageGetPayload<{ include: typeof messageInclude }>;
+
 /** `cap` is the last sequence number a person who left may read. */
-const messageInclude = (cap: number | null) =>
-  ({
-    author: { select: { user: { select: { name: true } } } },
-    _count: { select: { replies: { where: cap === null ? {} : { seq: { lte: cap } } } } },
-  }) satisfies Prisma.ChatMessageInclude;
-
-export type MessageRow = Prisma.ChatMessageGetPayload<{
-  include: ReturnType<typeof messageInclude>;
-}>;
-
 export const listMessages = (
   organizationId: string,
   conversationId: string,
-  parentId: string | null,
   cap: number | null,
   before: number | undefined,
   take: number,
@@ -286,10 +339,9 @@ export const listMessages = (
     where: {
       organizationId,
       conversationId,
-      parentId,
       AND: [before ? { seq: { lt: before } } : {}, cap === null ? {} : { seq: { lte: cap } }],
     },
-    include: messageInclude(cap),
+    include: messageInclude,
     orderBy: { seq: 'desc' },
     take,
   });
@@ -297,11 +349,36 @@ export const listMessages = (
 export const findMessage = (organizationId: string, conversationId: string, id: string) =>
   prisma.chatMessage.findFirst({
     where: { id, organizationId, conversationId },
-    include: messageInclude(null),
+    include: messageInclude,
   });
+
+/**
+ * One message per conversation, at the given sequence number: the newest one the person may read.
+ * Sequence numbers have no holes, because nothing is ever removed.
+ */
+export const messagesAt = async (
+  organizationId: string,
+  ends: { conversationId: string; seq: number }[],
+) =>
+  ends.length === 0
+    ? []
+    : prisma.chatMessage.findMany({
+        where: { organizationId, OR: ends },
+        select: {
+          conversationId: true,
+          authorId: true,
+          bodyText: true,
+          deletedAt: true,
+          createdAt: true,
+          author: authorName,
+        },
+      });
+
+export type EndRow = Awaited<ReturnType<typeof messagesAt>>[number];
 
 /** The counter update locks the conversation row, so sequence numbers follow commit order. */
 export const createMessage = (input: {
+  id?: string;
   organizationId: string;
   conversationId: string;
   authorId: string;
@@ -318,7 +395,7 @@ export const createMessage = (input: {
     });
     return tx.chatMessage.create({
       data: { ...input, seq: lastSeq, createdAt: now },
-      include: messageInclude(null),
+      include: messageInclude,
     });
   });
 
