@@ -3,7 +3,7 @@
 import type { ChatConversationDto } from '@work/shared';
 import { BellOff, Hash, MessageSquarePlus, MessagesSquare, SearchX } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EmptyState, LoadingState } from '@/components/layout/states';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SearchInput } from '@/components/ui/search-input';
 import { workspacePath } from '@/features/navigation/nav';
+import { Checkbox } from '@/components/ui/checkbox';
+import { SearchResults } from './search-results';
+import { chatApi } from './api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOrg } from '@/features/organizations/org-context';
 import { cn } from '@/lib/utils';
 import { ChannelsDialog } from './channels-dialog';
@@ -144,6 +148,28 @@ function Sections({
   });
 }
 
+/** A once-a-day email listing chats with unread messages. Off until the person asks. */
+function DigestSetting() {
+  const { organization } = useOrg();
+  const queryClient = useQueryClient();
+  const key = ['chat-digest', organization.id];
+  const query = useQuery({ queryKey: key, queryFn: () => chatApi.digest(organization.id) });
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => chatApi.setDigest(organization.id, enabled),
+    onSuccess: (data) => queryClient.setQueryData(key, data),
+  });
+  return (
+    <label className="flex items-center gap-2.5 text-[13px]">
+      <Checkbox
+        checked={query.data?.enabled ?? false}
+        disabled={!query.data || save.isPending}
+        onCheckedChange={(on) => save.mutate(on === true)}
+      />
+      Email me once a day about unread messages
+    </label>
+  );
+}
+
 /** What the right side shows before a conversation is chosen. */
 function ChatHome({
   unread,
@@ -193,6 +219,11 @@ function ChatHome({
           </CardContent>
         )}
       </Card>
+      <DigestSetting />
+      <p className="hidden text-xs text-subtle md:block">
+        Shortcuts: Alt+↑ or Alt+↓ previous or next chat, Alt+S search, Alt+N new message, Esc
+        cancels a reply or edit.
+      </p>
     </div>
   );
 }
@@ -217,6 +248,31 @@ export function ChatScreen({ children }: { children: ReactNode }) {
     (c) => (!onlyUnread || c.unread > 0) && c.title.toLowerCase().includes(words),
   );
   const href = (id: string) => workspacePath(organization.slug, `/chat/${id}`);
+
+  const router = useRouter();
+  const mayPost = can('chat.post');
+  const ids = shown.map((c) => c.id);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+        if (ids.length === 0) return;
+        event.preventDefault();
+        const step = event.code === 'ArrowDown' ? 1 : -1;
+        const at = ids.indexOf(conversationId ?? '');
+        const next = at < 0 ? 0 : (at + step + ids.length) % ids.length;
+        router.push(workspacePath(organization.slug, `/chat/${ids[next]}`));
+      } else if (event.code === 'KeyS') {
+        event.preventDefault();
+        document.querySelector<HTMLInputElement>('[data-chat-search] input')?.focus();
+      } else if (event.code === 'KeyN' && mayPost) {
+        event.preventDefault();
+        setStarting(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <>
@@ -251,7 +307,7 @@ export function ChatScreen({ children }: { children: ReactNode }) {
               </Button>
             )}
           </header>
-          <div className="shrink-0 space-y-2 border-b border-divider p-3">
+          <div data-chat-search className="shrink-0 space-y-2 border-b border-divider p-3">
             <SearchInput
               value={search}
               onChange={setSearch}
@@ -294,6 +350,7 @@ export function ChatScreen({ children }: { children: ReactNode }) {
             ) : (
               <Sections conversations={shown} href={href} openId={conversationId} />
             )}
+            {words.length >= 2 && <SearchResults q={search.trim()} href={href} />}
           </nav>
         </aside>
 

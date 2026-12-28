@@ -78,6 +78,10 @@ const schema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().optional(),
 
+  // Phase I6. Google sign-in. Both, or the button is hidden.
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+
   // Phase 13B. How long an admin-started two-factor reset waits before it takes effect. The person
   // gets an email and can cancel until then. At least 1 hour (tests use 1).
   TWO_FACTOR_RESET_DELAY_HOURS: z.coerce.number().min(1).default(48),

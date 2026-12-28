@@ -10,12 +10,13 @@ import {
 } from '@work/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { PasswordField, TextField } from '@/components/text-field';
 import { authApi } from '@/features/auth/api';
+import { GoogleButton } from '@/features/auth/google-button';
 import { applyApiError } from '@/features/auth/form-errors';
 import { ME_KEY } from '@/features/auth/hooks';
 import { ApiError } from '@/lib/api-client';
@@ -124,7 +125,9 @@ function enterApp(path: string) {
 
 export function LoginForm() {
   const queryClient = useQueryClient();
-  const nextPath = safeNext(useSearchParams().get('next'));
+  const params = useSearchParams();
+  const nextPath = safeNext(params.get('next'));
+  const google = params.get('google');
   const [formError, setFormError] = useState<string>();
   const [unverified, setUnverified] = useState(false);
   const [resent, setResent] = useState(false);
@@ -135,6 +138,19 @@ export function LoginForm() {
     defaultValues: { email: '', password: '' },
   });
   const { register, handleSubmit, setError, getValues, formState } = form;
+
+  // After Google, a person with two-factor on arrives here for the code step.
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const token = hash.get('challenge');
+    if (!token) return;
+    setChallenge({
+      twoFactorRequired: true,
+      challengeToken: token,
+      expiresAt: hash.get('expiresAt') ?? '',
+    });
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(undefined);
@@ -186,6 +202,15 @@ export function LoginForm() {
       </div>
 
       {formError && <Alert variant="error">{formError}</Alert>}
+      {google === 'confirm' && (
+        <Alert variant="info">
+          You already have an account. We emailed you a link: open it to connect Google, then sign in
+          with Google again.
+        </Alert>
+      )}
+      {(google === 'failed' || google === 'off') && (
+        <Alert variant="error">Google sign-in did not work. Try again or use your password.</Alert>
+      )}
       {unverified && (
         <Alert variant={resent ? 'success' : 'info'}>
           {resent ? (
@@ -228,6 +253,8 @@ export function LoginForm() {
           Sign in
         </Button>
       </form>
+
+      <GoogleButton label="Sign in with Google" next={nextPath} />
 
       <p className="text-[13px] text-muted-foreground">
         New here?{' '}

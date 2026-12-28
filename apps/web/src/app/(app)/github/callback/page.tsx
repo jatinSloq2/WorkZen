@@ -30,6 +30,8 @@ export default function GithubCallbackPage() {
       setError('GitHub sent no connection details. Start again from Integrations.');
       return;
     }
+    // The one-time code leaves the address bar, so it is not sent on as the referrer and logged.
+    window.history.replaceState(null, '', window.location.pathname);
     githubApi
       .connect(orgId, { code, state, installationId })
       .then(() => window.location.replace('/'))

@@ -1,5 +1,13 @@
 # Changelog
 
+## Chat finishing, small gaps and Google sign-in (C4, I6)
+
+- Message search, keyboard shortcuts, accessibility fixes, an opt-in daily unread email.
+- Typing indicator, "Read by", chat notifications clear on opening, pull request marker on cards.
+- Sign in and sign up with Google; two-factor is unchanged.
+- Migration `20273801000000_chat_digest_google`. New variables: `GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET`.
+
 ## Integrations I4: GitHub link
 
 - Connect a GitHub App, link repositories to projects, and see branches and pull requests on issues.

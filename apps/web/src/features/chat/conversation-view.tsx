@@ -25,6 +25,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { workspacePath } from '@/features/navigation/nav';
+import { useSearchParams } from 'next/navigation';
+import { ReadByDialog } from './read-by-dialog';
+import { useTyping } from './typing';
 import { useOrg } from '@/features/organizations/org-context';
 import { chatApi, chatKey } from './api';
 import { showDeleted, showMessage, showRead } from './cache';
@@ -71,6 +74,23 @@ export function ConversationView({ id }: { id: string }) {
   const [showMembers, setShowMembers] = useState(false);
   const [confirm, setConfirm] = useState<'leave' | 'archive' | null>(null);
   const marked = useRef(0);
+  const [info, setInfo] = useState<string | null>(null);
+  const jumpTo = useSearchParams().get('m');
+  const writers = useTyping(id);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // Open menus and dialogs use Escape themselves and mark it handled.
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (editing) setEditing(null);
+      else if (replyTo) {
+        setReplyTo(null);
+        saveDraft(key, { replyTo: null });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, replyTo, key]);
 
   const items = useMemo(() => inOrder(messages.data?.pages), [messages.data]);
   // The newest message on screen can be ahead of the conversation's own counter.
@@ -85,7 +105,12 @@ export function ConversationView({ id }: { id: string }) {
       marked.current = lastSeq;
       chatApi
         .markRead(organization.id, id, lastSeq)
-        .then(() => showRead(queryClient, organization.id, c))
+        .then(({ cleared }) => {
+          showRead(queryClient, organization.id, c);
+          if (cleared > 0) {
+            void queryClient.invalidateQueries({ queryKey: ['notifications', organization.id] });
+          }
+        })
         .catch(() => {
           marked.current = 0;
         });
@@ -271,9 +296,19 @@ export function ConversationView({ id }: { id: string }) {
             .then(({ message }) => showMessage(queryClient, organization.id, id, message))
             .catch((err: Error) => toast.error(err.message));
         }}
+        onInfo={(m) => setInfo(m.id)}
+        jumpTo={jumpTo}
         onRetry={(messageId) => retryOutgoing(key, messageId)}
         onDiscard={(messageId) => discardOutgoing(key, messageId)}
       />
+
+      <p aria-live="polite" className="shrink-0 px-4 text-xs text-muted-foreground">
+        {writers.length > 0 &&
+          (writers.length > 2
+            ? 'Several people are typing…'
+            : `${writers.join(' and ')} ${writers.length === 1 ? 'is' : 'are'} typing…`)}
+      </p>
+      {info && <ReadByDialog conversationId={id} messageId={info} onClose={() => setInfo(null)} />}
 
       <div className="shrink-0 border-t border-divider bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4">
         {c.canPost ? (
@@ -285,6 +320,7 @@ export function ConversationView({ id }: { id: string }) {
             onCancelReply={() => reply(null)}
             onCancelEdit={() => setEditing(null)}
             onSend={send}
+            onTyping={() => void chatApi.typing(organization.id, id).catch(() => undefined)}
             people={(members.data ?? [])
               .filter((m) => m.memberId !== organization.memberId)
               .map((m) => ({ memberId: m.memberId, name: m.name }))}

@@ -32,6 +32,7 @@ export function MessageBox({
   onSaveEdit,
   people,
   onSendFile,
+  onTyping,
 }: {
   draftKey: string;
   placeholder: string;
@@ -44,7 +45,9 @@ export function MessageBox({
   /** Who can be named with @. Empty in a direct chat. */
   people: { memberId: string; name: string }[];
   onSendFile: (file: File) => Promise<void>;
+  onTyping: () => void;
 }) {
+  const typedAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const mentionSource = async (query: string) =>
@@ -149,7 +152,14 @@ export function MessageBox({
           imageUrl={noImage}
           mentionSource={mentionSource}
           onCancel={replyTo ? onCancelReply : undefined}
-          onDraft={(doc) => saveDraft(draftKey, { doc })}
+          onDraft={(doc) => {
+            saveDraft(draftKey, { doc });
+            // At most one request every few seconds, however fast the typing.
+            if (doc && Date.now() - typedAt.current > 3_000) {
+              typedAt.current = Date.now();
+              onTyping();
+            }
+          }}
           onSubmit={async (doc) => {
             onSend(trimDoc(doc));
             saveDraft(draftKey, { doc: null });

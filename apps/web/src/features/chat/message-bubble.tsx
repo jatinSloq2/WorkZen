@@ -66,6 +66,8 @@ export type BubbleActions = {
   /** Where this message's file loads from. */
   fileUrl?: string;
   cardHref?: (key: string) => string;
+  /** Who has read it. For your own messages in a group. */
+  onInfo?: () => void;
 };
 
 function Quote({ quote, onJump }: { quote: ChatQuoteDto; onJump: () => void }) {
@@ -94,7 +96,8 @@ function FileBlock({ file, url }: { file: ChatFileDto; url: string }) {
   if (file.isImage) {
     return (
       <a href={url} target="_blank" rel="noreferrer" className="block">
-        {/* A plain img: this is a signed redirect to private storage, which the image optimiser cannot fetch. */}
+        {/* A signed redirect to private storage, which the image optimiser cannot fetch. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt={file.name} className="h-48 max-w-full rounded-input object-cover" />
       </a>
     );
@@ -147,6 +150,7 @@ export function MessageBubble({
   onReact,
   fileUrl,
   cardHref,
+  onInfo,
 }: BubbleActions & {
   bubble: Bubble;
   isGroup: boolean;
@@ -319,6 +323,11 @@ export function MessageBubble({
                       );
                     })}
                   </div>
+                )}
+                {onInfo && (
+                  <DropdownMenuItem onSelect={choose(onInfo)}>
+                    <CheckCheck className="size-4" aria-hidden /> Read by
+                  </DropdownMenuItem>
                 )}
                 {onReply && (
                   <DropdownMenuItem onSelect={choose(onReply)}>

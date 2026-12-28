@@ -24,6 +24,7 @@ import { startCsvImportRunJob } from './csv-import-run';
 import { startDataExportJobs } from './data-exports';
 import { startRecurringJob } from './recurring';
 import { startWebhookDeliveryJob } from './webhook-deliveries';
+import { startChatDigestJob } from './chat-digest';
 import { startStorageSweepJob } from './storage-sweep';
 
 async function main() {
@@ -151,6 +152,8 @@ async function main() {
   await startRecurringJob(); // Phase 12A-3, own file and queue
 
   await startWebhookDeliveryJob(); // Phase I2, own file and queue
+
+  await startChatDigestJob(); // C4, own file and queue
 
   logger.info('Worker started');
 

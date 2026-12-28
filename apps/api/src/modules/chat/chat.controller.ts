@@ -8,6 +8,7 @@ import type {
 import { ok } from '../../lib/http';
 import { orgContext } from '../../middleware/organization';
 import { parsedQuery } from '../../middleware/validate';
+import * as extras from './chat.extras';
 import * as service from './chat.service';
 
 const id = (req: Request) => String(req.params.conversationId);
@@ -38,6 +39,22 @@ export async function post(req: Request, res: Response) {
   const input = req.body as ChatMessageInput;
   ok(res, { message: await service.post(orgContext(req), id(req), input) }, 201);
 }
+export async function search(req: Request, res: Response) {
+  ok(res, await extras.search(orgContext(req), parsedQuery<{ q: string }>(req).q));
+}
+export async function typing(req: Request, res: Response) {
+  await extras.typing(orgContext(req), id(req));
+  ok(res, {});
+}
+export async function readBy(req: Request, res: Response) {
+  ok(res, await extras.readBy(orgContext(req), id(req), messageId(req)));
+}
+export async function getDigest(req: Request, res: Response) {
+  ok(res, await extras.getDigest(orgContext(req)));
+}
+export async function setDigest(req: Request, res: Response) {
+  ok(res, await extras.setDigest(orgContext(req), (req.body as { enabled: boolean }).enabled));
+}
 export async function postFile(req: Request, res: Response) {
   const message = await service.postFile(orgContext(req), id(req), parsedQuery<ChatFileQuery>(req), {
     contentType: req.get('content-type'),
@@ -66,8 +83,7 @@ export async function remove(req: Request, res: Response) {
   ok(res, {});
 }
 export async function markRead(req: Request, res: Response) {
-  await service.markRead(orgContext(req), id(req), req.body.seq);
-  ok(res, {});
+  ok(res, await service.markRead(orgContext(req), id(req), req.body.seq));
 }
 export async function mute(req: Request, res: Response) {
   await service.mute(orgContext(req), id(req), req.body.muted);

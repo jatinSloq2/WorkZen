@@ -101,6 +101,8 @@ export type ChatPush = {
   /** The message that changed. Its content is read on delivery and never goes through Redis. */
   messageId?: string;
   created?: boolean;
+  /** Someone is writing. */
+  typing?: { memberId: string; name: string };
   /** Delivered or read positions moved. */
   receipts?: boolean;
   /** Someone's online state, for `onlyUserId`. */
@@ -164,6 +166,7 @@ export const ALL_QUEUE_NAMES = [
   'audit-retention',
   'two-factor-resets',
   'webhook-deliveries',
+  'chat-digest',
 ] as const;
 
 export type QueueStat = {

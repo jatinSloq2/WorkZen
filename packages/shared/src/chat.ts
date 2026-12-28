@@ -37,6 +37,7 @@ export type SocketChatPush = {
   /** This person takes part, so it counts as unread for them. */
   counts?: boolean;
   muted?: boolean;
+  typing?: ChatTypingDto;
   receipts?: ChatReceiptsDto;
   presence?: ChatPresenceDto;
 };
@@ -93,6 +94,19 @@ export const chatFileQuerySchema = z.object({
   replyToId: z.string().uuid().optional(),
 });
 export type ChatFileQuery = z.infer<typeof chatFileQuerySchema>;
+
+export const chatSearchQuerySchema = z.object({ q: z.string().trim().min(2).max(100) });
+export const chatDigestSchema = z.object({ enabled: z.boolean() });
+export type ChatSearchHitDto = {
+  conversationId: string;
+  title: string;
+  messageId: string;
+  authorName: string | null;
+  text: string;
+  createdAt: string;
+};
+export type ChatReadByDto = { read: string[]; delivered: string[]; waiting: string[] };
+export type ChatTypingDto = { memberId: string; name: string };
 
 export type ChatFileDto = { name: string; type: string; size: number; isImage: boolean };
 export type ChatCardDto = { key: string; title: string; status: string };

@@ -51,6 +51,10 @@ export function createGithubRouter() {
     ),
   );
 
+  r.get('/projects/:projectId/pulls', async (req, res) =>
+    ok(res, await service.projectPulls(orgContext(req), param(req, 'projectId'))),
+  );
+
   r.get('/issues/:ref', async (req, res) =>
     ok(res, await service.development(orgContext(req), param(req, 'ref'))),
   );

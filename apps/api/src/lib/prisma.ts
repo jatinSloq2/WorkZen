@@ -28,4 +28,8 @@ function createAdapter(databaseUrl: string) {
   });
 }
 
-export const prisma = new PrismaClient({ adapter: createAdapter(env.DATABASE_URL) });
+export const prisma = new PrismaClient({
+  adapter: createAdapter(env.DATABASE_URL),
+  // Prisma's 5 seconds is too short when each query has a long way to travel to the database.
+  transactionOptions: { maxWait: 10_000, timeout: 20_000 },
+});

@@ -14,6 +14,8 @@ datasource db {
 // Phase 1: accounts. All timestamps are stored in UTC.
 
 model User {
+  externalIdentities ExternalIdentity[]
+  externalLinkTokens ExternalLinkToken[]
   id              String    @id @default(uuid()) @db.Char(36)
   email           String    @unique @db.VarChar(255)
   passwordHash    String    @map("password_hash") @db.VarChar(255)
@@ -184,6 +186,9 @@ model Organization {
 
 // An organization has exactly one owner. Ownership moves only through a transfer.
 model OrganizationMember {
+  // C4
+  chatDigests ChatDigest[]
+
   // Phase I4
   repositoriesLinked ProjectRepository[]
 
@@ -2707,4 +2712,45 @@ model GithubWebhookDelivery {
 
   @@index([organizationId])
   @@map("github_webhook_deliveries")
+}
+
+model ChatDigest {
+  organizationId String  @map("organization_id") @db.Char(36)
+  memberId       String  @map("member_id") @db.Char(36)
+  lastSentOn     String? @map("last_sent_on") @db.Char(10)
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade, map: "chat_digests_member_fkey")
+
+  @@id([organizationId, memberId])
+  @@index([memberId])
+  @@map("chat_digests")
+}
+
+model ExternalIdentity {
+  id       String   @id @default(uuid()) @db.Char(36)
+  userId   String   @map("user_id") @db.Char(36)
+  provider String   @db.VarChar(20)
+  subject  String   @db.VarChar(255)
+  email    String   @db.VarChar(255)
+  linkedAt DateTime @default(now()) @map("linked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+  @@map("external_identities")
+}
+
+model ExternalLinkToken {
+  tokenHash String   @id @map("token_hash") @db.Char(64)
+  userId    String   @map("user_id") @db.Char(36)
+  provider  String   @db.VarChar(20)
+  subject   String   @db.VarChar(255)
+  email     String   @db.VarChar(255)
+  expiresAt DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("external_link_tokens")
 }

@@ -39,7 +39,7 @@ export async function notifyMessage(input: {
         dedupeKey:
           event === 'direct'
             ? `chat:${conversation.id}:${read.get(reader.memberId) ?? 0}`
-            : `chat:${messageId}`,
+            : `chat:${conversation.id}:${messageId}`,
       });
     }
     await createNotifications(organizationId, inputs);

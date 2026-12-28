@@ -10,6 +10,7 @@ import {
   type IssueStatusDto,
 } from '@work/shared';
 import { ChevronDown, ChevronRight, KanbanSquare, Plus } from 'lucide-react';
+import { githubApi, githubKey } from '@/features/github/api';
 import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import { toast } from 'sonner';
@@ -131,6 +132,11 @@ export function Board({ projectId, canCreate }: { projectId: string; canCreate: 
     queryKey: boardKey,
     queryFn: () => fetchBoard(orgId, query),
     placeholderData: keepPreviousData,
+  });
+
+  const pulls = useQuery({
+    queryKey: githubKey(orgId, 'pulls', projectId),
+    queryFn: () => githubApi.pulls(orgId, projectId),
   });
 
   const epicType = meta.data?.types.find(isEpicType);
@@ -574,6 +580,7 @@ export function Board({ projectId, canCreate }: { projectId: string; canCreate: 
                                 key={card.id}
                                 card={card}
                                 href={href(card)}
+                                pull={pulls.data?.[card.id]}
                                 statuses={statuses}
                                 tabbable={card.id === tabbableId}
                                 canMove={canMoveCards}

@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ME_KEY, useMe } from '@/features/auth/hooks';
+import { noteTyping } from '@/features/chat/typing';
 import { applyMessage, applyStatus, refreshChat } from '@/features/chat/cache';
 import { notificationsKey, unreadKey } from '@/features/notifications/api';
 import { createEventConnection } from './event-source';
@@ -58,7 +59,8 @@ export function LiveNotifications() {
       },
       onChat: (push) => {
         const { organizationId, conversationId, seq, message } = push;
-        if (message) applyMessage(queryClient, { ...push, message });
+        if (push.typing) noteTyping(conversationId, push.typing);
+        else if (message) applyMessage(queryClient, { ...push, message });
         else if (push.receipts || push.presence) applyStatus(queryClient, push);
         else void refreshChat(queryClient, organizationId, conversationId, seq);
       },

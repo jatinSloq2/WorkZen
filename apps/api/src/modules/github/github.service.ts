@@ -54,30 +54,52 @@ async function active(organizationId: string) {
   return null;
 }
 
+/**
+ * Makes our list match GitHub's. A few bulk statements and no transaction: one write per
+ * repository inside a transaction timed out on a slow database. A run that stops half way is
+ * put right by the next one.
+ */
 async function syncRepositories(organizationId: string, rowId: string, installationId: bigint) {
   const found = await github.repositories(Number(installationId));
-  await prisma.$transaction([
-    prisma.githubRepository.deleteMany({
-      where: {
+  await prisma.githubRepository.deleteMany({
+    where: {
+      organizationId,
+      installationRowId: rowId,
+      githubId: { notIn: found.map((r) => BigInt(r.id)) },
+    },
+  });
+  const known = new Map(
+    (await prisma.githubRepository.findMany({ where: { organizationId } })).map((r) => [
+      r.githubId,
+      r,
+    ]),
+  );
+  await prisma.githubRepository.createMany({
+    data: found
+      .filter((r) => !known.has(BigInt(r.id)))
+      .map((r) => ({
         organizationId,
         installationRowId: rowId,
-        githubId: { notIn: found.map((r) => BigInt(r.id)) },
-      },
-    }),
-    ...found.map((r) =>
-      prisma.githubRepository.upsert({
-        where: { organizationId_githubId: { organizationId, githubId: BigInt(r.id) } },
-        create: {
-          organizationId,
-          installationRowId: rowId,
-          githubId: BigInt(r.id),
-          fullName: r.fullName,
-          private: r.private,
-        },
-        update: { fullName: r.fullName, private: r.private, installationRowId: rowId },
-      }),
-    ),
-  ]);
+        githubId: BigInt(r.id),
+        fullName: r.fullName,
+        private: r.private,
+      })),
+    skipDuplicates: true,
+  });
+  // Only what was renamed, changed visibility or moved to this installation.
+  for (const r of found) {
+    const old = known.get(BigInt(r.id));
+    if (
+      !old ||
+      (old.fullName === r.fullName && old.private === r.private && old.installationRowId === rowId)
+    ) {
+      continue;
+    }
+    await prisma.githubRepository.updateMany({
+      where: { id: old.id, organizationId },
+      data: { fullName: r.fullName, private: r.private, installationRowId: rowId },
+    });
+  }
 }
 
 export async function status(ctx: OrgContext) {
@@ -378,4 +400,28 @@ export async function removeBranch(ctx: OrgContext, ref: string, branchId: strin
     });
   });
   return development(ctx, ref);
+}
+
+/** For the board's markers: issues of one project with an open or merged pull request. */
+export async function projectPulls(ctx: OrgContext, projectId: string) {
+  const organizationId = ctx.organization.id;
+  await loadProject(ctx, projectId);
+  if (!(await active(organizationId))) return {};
+  const links = await linksOf(organizationId, projectId);
+  const rows = await prisma.issuePullRequest.findMany({
+    where: {
+      organizationId,
+      repositoryId: { in: links.map((l) => l.repositoryId) },
+      state: { in: ['open', 'draft', 'merged'] },
+      issue: { projectId, deletedAt: null },
+    },
+    select: { issueId: true, state: true },
+  });
+  const marks: Record<string, 'open' | 'merged'> = {};
+  for (const r of rows) {
+    // An open one matters more than one already merged.
+    if (r.state !== 'merged') marks[r.issueId] = 'open';
+    else marks[r.issueId] ??= 'merged';
+  }
+  return marks;
 }

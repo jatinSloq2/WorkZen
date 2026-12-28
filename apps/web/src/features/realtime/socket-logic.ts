@@ -111,7 +111,10 @@ export function parseChatPush(payload: unknown): SocketChatPush | null {
     push.counts = payload.counts === true;
     push.muted = payload.muted === true;
   }
-  const { receipts, presence } = payload;
+  const { receipts, presence, typing } = payload;
+  if (isRecord(typing) && isId(typing.memberId) && typeof typing.name === 'string') {
+    push.typing = typing as SocketChatPush['typing'];
+  }
   if (isRecord(receipts) && typeof receipts.readSeq === 'number') {
     push.receipts = receipts as SocketChatPush['receipts'];
   }

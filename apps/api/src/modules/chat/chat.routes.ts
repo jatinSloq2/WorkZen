@@ -3,6 +3,8 @@ import {
   ATTACHMENT_MAX_BYTES,
   chatFileQuerySchema,
   chatReactionSchema,
+  chatSearchQuerySchema,
+  chatDigestSchema,
   channelMemberSchema,
   chatMessageSchema,
   chatMessagesQuerySchema,
@@ -27,6 +29,9 @@ export function createChatRouter(limit: Limiters) {
 
   r.get('/conversations', c.list);
   r.get('/unread', c.unread);
+  r.get('/search', validateQuery(chatSearchQuerySchema), c.search);
+  r.get('/digest', c.getDigest);
+  r.put('/digest', validateBody(chatDigestSchema), c.setDigest);
   r.get('/teams/:teamId', c.openTeam);
   r.post('/direct', post, validateBody(startDirectChatSchema), c.startDirect);
   r.get('/projects/:projectId', c.openProject);
@@ -70,6 +75,8 @@ export function createChatRouter(limit: Limiters) {
     validateBody(chatReactionSchema),
     c.react,
   );
+  r.post(`${one}/typing`, post, c.typing);
+  r.get(`${one}/messages/:messageId/read-by`, c.readBy);
   r.post(`${one}/read`, validateBody(markChatReadSchema), c.markRead);
   r.put(`${one}/mute`, validateBody(muteChatSchema), c.mute);
   return r;

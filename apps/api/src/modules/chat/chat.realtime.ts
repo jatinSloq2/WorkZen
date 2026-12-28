@@ -23,6 +23,14 @@ export async function deliverChatPush(
     io.to(roomOf(onlyUserId)).emit(SOCKET_EVENT_CHAT, own);
     return;
   }
+  if (push.typing) {
+    const readers = await repo.audience(organizationId, conversationId);
+    for (const reader of readers) {
+      if (reader.memberId === push.typing.memberId) continue;
+      io.to(roomOf(reader.userId)).emit(SOCKET_EVENT_CHAT, { ...base, typing: push.typing });
+    }
+    return;
+  }
   if (push.receipts) {
     const [readers, positions] = await Promise.all([
       repo.audience(organizationId, conversationId),

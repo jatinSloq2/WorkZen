@@ -1,6 +1,8 @@
 import type {
   ApiResponse,
   ChatChannelDto,
+  ChatReadByDto,
+  ChatSearchHitDto,
   ChatChannelMemberDto,
   ChatConversationDto,
   ChatMessageDto,
@@ -57,6 +59,17 @@ const conversation = (r: One) => r.conversation;
 
 export const chatApi = {
   upload,
+  search: (orgId: string, q: string) =>
+    api<ChatSearchHitDto[]>(`/organizations/${orgId}/chat/search${queryString({ q })}`),
+  typing: (orgId: string, id: string) => api(`${one(orgId, id)}/typing`, { method: 'POST' }),
+  readBy: (orgId: string, id: string, messageId: string) =>
+    api<ChatReadByDto>(`${one(orgId, id)}/messages/${messageId}/read-by`),
+  digest: (orgId: string) => api<{ enabled: boolean }>(`/organizations/${orgId}/chat/digest`),
+  setDigest: (orgId: string, enabled: boolean) =>
+    api<{ enabled: boolean }>(`/organizations/${orgId}/chat/digest`, {
+      method: 'PUT',
+      body: { enabled },
+    }),
   react: (orgId: string, id: string, messageId: string, emoji: ReactionEmoji, on: boolean) =>
     api<{ message: ChatMessageDto }>(`${one(orgId, id)}/messages/${messageId}/reactions`, {
       method: 'PUT',
@@ -93,7 +106,7 @@ export const chatApi = {
   remove: (orgId: string, id: string, messageId: string) =>
     api(`${one(orgId, id)}/messages/${messageId}`, { method: 'DELETE' }),
   markRead: (orgId: string, id: string, seq: number) =>
-    api(`${one(orgId, id)}/read`, { method: 'POST', body: { seq } }),
+    api<{ cleared: number }>(`${one(orgId, id)}/read`, { method: 'POST', body: { seq } }),
   mute: (orgId: string, id: string, muted: boolean) =>
     api(`${one(orgId, id)}/mute`, { method: 'PUT', body: { muted } }),
 

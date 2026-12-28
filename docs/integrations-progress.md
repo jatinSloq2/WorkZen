@@ -208,3 +208,10 @@ Code written, not type checked or tested. Board cards do not show a pull request
 - Generate a client secret and a private key.
 
 Next: I5 (Slack), then I6, I7 and C4.
+
+## C4, small gaps and I6
+
+Code written, not type checked or tested. Message retention was left out on purpose, because chat
+messages are never deleted. Google redirect URI: `<web address>/api/v1/auth/google/callback`.
+
+Next: I5 (Slack), which needs a Slack app, and I7 (email-in), which needs a domain and provider.

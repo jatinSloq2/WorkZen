@@ -1,7 +1,7 @@
 'use client';
 
 import type { IssueStatusDto } from '@work/shared';
-import { CalendarClock, MoreHorizontal } from 'lucide-react';
+import { CalendarClock, GitPullRequest, MoreHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar } from '@/components/ui/avatar';
@@ -26,6 +26,7 @@ import type { Card } from './board-model';
 export function BoardCard({
   card,
   href,
+  pull,
   statuses,
   tabbable,
   canMove,
@@ -41,6 +42,8 @@ export function BoardCard({
 }: {
   card: Card;
   href: string;
+  /** The issue has a pull request. */
+  pull?: 'open' | 'merged';
   statuses: IssueStatusDto[];
   tabbable: boolean;
   canMove: boolean;
@@ -95,6 +98,12 @@ export function BoardCard({
           </Badge>
         )}
         {card.blocked && <BlockedBadge />}
+        {pull && (
+          <Badge tone={pull === 'open' ? 'success' : 'neutral'}>
+            <GitPullRequest className="mr-1 size-3" aria-hidden />
+            {pull === 'open' ? 'PR open' : 'PR merged'}
+          </Badge>
+        )}
         {canMove && (
           <DropdownMenu>
             <DropdownMenuTrigger

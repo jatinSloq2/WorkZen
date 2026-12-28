@@ -49,6 +49,8 @@ export const githubApi = {
     api<ProjectRepositories>(`${base(orgId)}/projects/${projectId}/${repositoryId}`, {
       method: 'DELETE',
     }),
+  pulls: (orgId: string, projectId: string) =>
+    api<Record<string, 'open' | 'merged'>>(`${base(orgId)}/projects/${projectId}/pulls`),
   issue: (orgId: string, ref: string) => api<Development>(`${base(orgId)}/issues/${ref}`),
   branches: (orgId: string, ref: string, repositoryId: string) =>
     api<string[]>(`${base(orgId)}/issues/${ref}/repositories/${repositoryId}/branches`),

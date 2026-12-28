@@ -21,6 +21,7 @@ import {
 } from '@work/shared';
 import { randomUUID } from 'node:crypto';
 import { publishChatPush } from '../../jobs/queues';
+import { prisma } from '../../lib/prisma';
 import { AppError, fieldError, isUniqueViolation } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { getStorage } from '../../lib/storage';
@@ -40,7 +41,7 @@ const FORMER = 'Former member';
 const EDIT_MS = CHAT_LIMITS.editMinutes * 60_000;
 
 const notFound = () => new AppError(404, 'CHAT_NOT_FOUND', 'Conversation not found');
-const messageNotFound = () => new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found');
+export const messageNotFound = () => new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found');
 const forbidden = (message: string) => new AppError(403, 'FORBIDDEN', message);
 const readOnly = () => forbidden('You can read chats but not write in them');
 const idTaken = () => new AppError(409, 'MESSAGE_ID_TAKEN', 'Send the message again');
@@ -49,7 +50,7 @@ const viewerOf = (ctx: OrgContext) => ({ id: ctx.membership.id, role: ctx.member
 
 type Loaded = { row: repo.ConversationRow; access: Access };
 
-async function load(ctx: OrgContext, id: string): Promise<Loaded> {
+export async function load(ctx: OrgContext, id: string): Promise<Loaded> {
   const row = await repo.findAccessible(ctx.organization.id, viewerOf(ctx), id);
   const access = row && accessOf(viewerOf(ctx), row);
   if (!row || !access) throw notFound();
@@ -115,7 +116,7 @@ function toConversation(
 }
 
 /** Everything the person can read, with the unread count of what they take part in. */
-async function readable(ctx: OrgContext) {
+export async function readable(ctx: OrgContext) {
   const viewer = viewerOf(ctx);
   const rows = await repo.listAccessible(ctx.organization.id, viewer);
   const loaded = rows.flatMap((row): Loaded[] => {
@@ -396,7 +397,7 @@ export async function startDirect(ctx: OrgContext, memberId: string) {
   return get(ctx, chat.id);
 }
 
-async function loadForWrite(ctx: OrgContext, id: string) {
+export async function loadForWrite(ctx: OrgContext, id: string) {
   const loaded = await load(ctx, id);
   if (!can(ctx.membership.role, 'chat.post')) throw readOnly();
   if (loaded.access.status !== 'active') {
@@ -604,6 +605,18 @@ export async function markRead(ctx: OrgContext, id: string, seq: number) {
     await repo.markDelivered(ctx.organization.id, row.id, ctx.membership.id, upTo);
     push(ctx.organization.id, row.id, { receipts: true });
   }
+  // Opening a chat reads its notifications too.
+  const cleared = await prisma.notification.updateMany({
+    where: {
+      organizationId: ctx.organization.id,
+      memberId: ctx.membership.id,
+      kind: 'chat',
+      readAt: null,
+      dedupeKey: { startsWith: `chat:${row.id}:` },
+    },
+    data: { readAt: new Date() },
+  });
+  return { cleared: cleared.count };
 }
 
 export async function mute(ctx: OrgContext, id: string, muted: boolean) {

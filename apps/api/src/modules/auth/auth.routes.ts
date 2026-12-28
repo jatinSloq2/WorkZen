@@ -7,6 +7,7 @@ import { createSessionsRouter } from '../sessions/sessions.routes';
 import { createTwoFactorRouter } from '../two-factor/two-factor.routes';
 import * as c from './auth.controller';
 import * as v from './auth.validators';
+import { createGoogleRouter } from './google.routes';
 
 export function createAuthRouter(limit: Limiters) {
   const r = Router();
@@ -21,6 +22,7 @@ export function createAuthRouter(limit: Limiters) {
   );
   r.post('/login', limit.login, validateBody(v.loginSchema), c.login);
   r.post('/logout', c.logout);
+  r.use('/google', createGoogleRouter(limit));
   r.post(
     '/forgot-password',
     limit.forgotPassword,

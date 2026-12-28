@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { PasswordField, TextField } from '@/components/text-field';
 import { authApi } from '@/features/auth/api';
+import { GoogleButton } from '@/features/auth/google-button';
 import { applyApiError } from '@/features/auth/form-errors';
 import { ApiError } from '@/lib/api-client';
 
@@ -104,6 +105,7 @@ function RegisterForm() {
           Create account
         </Button>
       </form>
+      <GoogleButton label="Sign up with Google" />
       <p className="text-[13px] text-muted-foreground">
         Already have an account?{' '}
         <Link href="/login" className="text-link underline-offset-4 hover:underline">

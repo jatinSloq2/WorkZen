@@ -47,6 +47,9 @@ export type MessageListProps = {
   /** Loads older pages until `found` is true. Answers whether it is. */
   loadUntil: (found: (items: ChatMessageDto[]) => boolean, pages: number) => Promise<boolean>;
   onReply: (message: ChatMessageDto) => void;
+  onInfo: (message: ChatMessageDto) => void;
+  /** A message to open at, from a search result. */
+  jumpTo?: string | null;
   onReact: (message: ChatMessageDto, emoji: ReactionEmoji, on: boolean) => void;
   onEdit: (message: ChatMessageDto) => void;
   onDelete: (message: ChatMessageDto) => void;
@@ -74,6 +77,8 @@ export function MessageList({
   onDelete,
   onRetry,
   onDiscard,
+  onInfo,
+  jumpTo,
 }: MessageListProps) {
   const { organization } = useOrg();
   const mounted = useMounted();
@@ -216,6 +221,13 @@ export function MessageList({
     else toast.error('Could not load that message');
   }
 
+  const jumped = useRef<string | null>(null);
+  useEffect(() => {
+    if (!placed || !jumpTo || jumped.current === jumpTo) return;
+    jumped.current = jumpTo;
+    void jump({ id: jumpTo } as ChatQuoteDto);
+  });
+
   const isGroup = c.kind !== 'direct';
   const day = (iso: string) => (
     <li className="mt-3 flex justify-center">
@@ -264,6 +276,7 @@ export function MessageList({
             c.canPost && !m.deleted ? (emoji, on) => onReact(m, emoji, on) : undefined
           }
           fileUrl={m.file ? chatFileUrl(organization.id, c.id, m.id) : undefined}
+          onInfo={isGroup && m.mine && !m.deleted ? () => onInfo(m) : undefined}
           cardHref={(key) => workspacePath(organization.slug, `/issues/${key}`)}
         />
       </Fragment>
@@ -308,6 +321,9 @@ export function MessageList({
       {!placed && <LoadingState label="Loading messages" className="absolute inset-0" />}
       <div
         ref={scroller}
+        role="log"
+        aria-label="Messages"
+        tabIndex={0}
         onScroll={() => {
           if (!placed) return;
           measure();
