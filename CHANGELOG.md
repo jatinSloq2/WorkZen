@@ -1,5 +1,12 @@
 # Changelog
 
+## Integrations I5: Slack, and two fixes
+
+- A channel per project for blockers, reviews, finished work and assignments.
+- Fixed: the Google settings were declared twice. Google sign-in is no longer listed under
+  Integrations.
+- Migration `20273901000000_slack`. New variables `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`.
+
 ## Chat finishing, small gaps and Google sign-in (C4, I6)
 
 - Message search, keyboard shortcuts, accessibility fixes, an opt-in daily unread email.

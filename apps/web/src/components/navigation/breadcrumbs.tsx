@@ -25,7 +25,7 @@ const NESTED: Record<string, string> = {
   'integrations/apps/webhooks': 'Webhooks',
   'integrations/apps/api': 'API keys',
   'integrations/apps/calendar': 'Calendar feeds',
-  'integrations/apps/google': 'Google sign-in',
+  'integrations/apps/slack': 'Slack',
   'api-keys/reference': 'Reference',
 };
 

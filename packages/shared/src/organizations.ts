@@ -169,6 +169,9 @@ export const ACTIVITY_ACTIONS = {
   'github.repository_unlinked': 'Unlinked a repository from a project',
   'github.branch_linked': 'Linked a branch to an issue',
   'github.branch_unlinked': 'Unlinked a branch from an issue',
+  // Phase I5: Slack
+  'slack.channel_linked': 'Chose a Slack channel for a project',
+  'slack.channel_unlinked': 'Stopped posting a project to Slack',
   'organization.created': 'Created the workspace',
   'organization.updated': 'Changed workspace settings',
   'member.invited': 'Invited a member',

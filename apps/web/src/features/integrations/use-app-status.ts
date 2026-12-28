@@ -5,7 +5,6 @@ import { apiKeysApi, apiSettingsKey } from '@/features/api-keys/api';
 import { calendarApi, calendarKey } from '@/features/calendar-feeds/api';
 import { useOrg } from '@/features/organizations/org-context';
 import { webhooksApi, webhookSettingsKey } from '@/features/webhooks/api';
-import { api } from '@/lib/api-client';
 import { integrationsApi, integrationsKey } from './api';
 
 /** Which integrations are on, for the badges on the cards. */
@@ -32,16 +31,11 @@ export function useAppStatus(allowed: boolean): Partial<Record<string, boolean>>
     queryFn: () => calendarApi.overview(id),
     enabled: allowed,
   });
-  const google = useQuery({
-    queryKey: ['auth', 'google'],
-    queryFn: () => api<{ enabled: boolean }>('/auth/google/status'),
-    enabled: allowed,
-  });
   return {
     github: overview.data?.settings.some((s) => s.kind === 'github' && s.enabled),
     webhooks: webhooks.data?.enabled,
     api: keys.data?.enabled,
     calendar: calendar.data?.enabled,
-    google: google.data?.enabled,
+    slack: overview.data?.settings.some((s) => s.kind === 'slack' && s.enabled),
   };
 }

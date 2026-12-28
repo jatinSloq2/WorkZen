@@ -27,7 +27,8 @@ const schema = z.object({
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
   // Set to false on databases without usable FULLTEXT indexes (TiDB). Search then uses LIKE.
   DATABASE_FULLTEXT: bool.default('true'),
-  // Google OAuth client used to send platform email through Gmail (scope gmail.send).
+  // One Google OAuth client, used to send platform email through Gmail (scope gmail.send) and for
+  // "Sign in with Google" (redirect URI: <WEB_ORIGIN>/api/v1/auth/google/callback).
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
@@ -78,9 +79,9 @@ const schema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().optional(),
 
-  // Phase I6. Google sign-in. Both, or the button is hidden.
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Slack app (Integrations). Both, or Slack stays unavailable.
+  SLACK_CLIENT_ID: z.string().optional(),
+  SLACK_CLIENT_SECRET: z.string().optional(),
 
   // Phase 13B. How long an admin-started two-factor reset waits before it takes effect. The person
   // gets an email and can cancel until then. At least 1 hour (tests use 1).

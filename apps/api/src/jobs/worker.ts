@@ -25,6 +25,7 @@ import { startDataExportJobs } from './data-exports';
 import { startRecurringJob } from './recurring';
 import { startWebhookDeliveryJob } from './webhook-deliveries';
 import { startChatDigestJob } from './chat-digest';
+import { startSlackDeliveryJob } from './slack-deliveries';
 import { startStorageSweepJob } from './storage-sweep';
 
 async function main() {
@@ -154,6 +155,8 @@ async function main() {
   await startWebhookDeliveryJob(); // Phase I2, own file and queue
 
   await startChatDigestJob(); // C4, own file and queue
+
+  await startSlackDeliveryJob(); // Phase I5, own file and queue
 
   logger.info('Worker started');
 

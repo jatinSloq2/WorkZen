@@ -63,6 +63,8 @@ import { createWebhooksRouter } from '../webhooks/webhooks.routes';
 import { createCalendarFeedsRouter } from '../calendar/calendar.routes';
 // Phase I4
 import { createGithubRouter } from '../github/github.routes';
+// Phase I5
+import { createSlackRouter } from '../slack/slack.routes';
 import { createIntegrationsRouter } from '../integrations/integrations.routes';
 // Phase C1
 import { createChatRouter } from '../chat/chat.routes';
@@ -227,6 +229,9 @@ export function createOrganizationsRouter(limit: Limiters) {
 
   // Phase I4: GitHub link.
   org.use('/github', createGithubRouter());
+
+  // Phase I5: Slack notifications.
+  org.use('/slack', createSlackRouter());
 
   // Phase C1: team chat and direct messages.
   org.use('/chat', createChatRouter(limit));

@@ -1,4 +1,4 @@
-import { CalendarDays, GitBranch, KeyRound, Mail, MessageSquare, UserRound, Webhook } from 'lucide-react';
+import { CalendarDays, GitBranch, KeyRound, Mail, MessageSquare, Webhook } from 'lucide-react';
 
 /** Every integration and how it is used. Each one works differently, so each has its own page. */
 export const APPS = [
@@ -47,17 +47,16 @@ export const APPS = [
     ],
   },
   {
-    id: 'google',
-    name: 'Google sign-in',
-    icon: UserRound,
-    summary: 'Sign in with a Google account.',
+    id: 'slack',
+    name: 'Slack',
+    icon: MessageSquare,
+    summary: 'Post blockers, reviews and finished work to a channel.',
     steps: [
-      'Your server administrator adds the Google credentials once.',
-      'People then choose “Sign in with Google”.',
-      'An existing account is linked only after its owner confirms by email.',
+      'Turn Slack on, then connect your Slack workspace.',
+      'Open a project, go to Members, and choose its channel and events.',
+      'For a private channel, first invite the Workhuddle app to it in Slack.',
     ],
   },
-  { id: 'slack', name: 'Slack', icon: MessageSquare, summary: 'Post updates to a channel.', soon: true },
   { id: 'email', name: 'Email-in', icon: Mail, summary: 'Turn an email into an issue.', soon: true },
 ] as const;
 

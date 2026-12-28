@@ -18,6 +18,7 @@ import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { Board } from '@/features/board/board';
 import { ProjectChatButton } from '@/features/chat/team-chat-button';
+import { ProjectSlackCard } from '@/features/slack/project-slack';
 import { ProjectRepositoriesCard } from '@/features/github/project-repositories';
 import { ExportCsvButton } from '@/features/issues/export-csv-button';
 import { IssueList } from '@/features/issues/issue-list';
@@ -271,6 +272,7 @@ export function ProjectScreen() {
         <TabsContent value="members" className="pt-5">
           <MembersPanel project={p} />
           <ProjectRepositoriesCard projectId={p.id} />
+          <ProjectSlackCard projectId={p.id} />
         </TabsContent>
 
         {showSettings && (

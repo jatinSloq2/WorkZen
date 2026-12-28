@@ -9,22 +9,28 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiKeysCard } from '@/features/api-keys/api-keys-card';
 import { CalendarFeedsCard } from '@/features/calendar-feeds/calendar-feeds-card';
 import { GithubCard } from '@/features/github/github-card';
+import { SlackCard } from '@/features/slack/slack-card';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOrg } from '@/features/organizations/org-context';
 import { WebhooksCard } from '@/features/webhooks/webhooks-card';
 import { APPS, type AppId } from './catalog';
-import { GithubConnection } from './github-connection';
+import { ConnectionCard } from './connection-card';
 import { OwnersOnly } from './integrations-screen';
-import { useAppStatus } from './use-app-status';
 
 function Panel({ app }: { app: AppId }) {
-  const status = useAppStatus(true);
   switch (app) {
     case 'github':
       return (
         <>
-          <GithubConnection />
+          <ConnectionCard kind="github" name="GitHub" />
           <GithubCard />
+        </>
+      );
+    case 'slack':
+      return (
+        <>
+          <ConnectionCard kind="slack" name="Slack" />
+          <SlackCard />
         </>
       );
     case 'webhooks':
@@ -33,14 +39,6 @@ function Panel({ app }: { app: AppId }) {
       return <ApiKeysCard />;
     case 'calendar':
       return <CalendarFeedsCard />;
-    case 'google':
-      return (
-        <Alert variant="info">
-          {status.google
-            ? 'Google sign-in is available to everyone on this server.'
-            : 'Google sign-in is not set up on this server.'}
-        </Alert>
-      );
     default:
       return <Alert variant="info">This integration is not available yet.</Alert>;
   }

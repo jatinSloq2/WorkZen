@@ -215,3 +215,14 @@ Code written, not type checked or tested. Message retention was left out on purp
 messages are never deleted. Google redirect URI: `<web address>/api/v1/auth/google/callback`.
 
 Next: I5 (Slack), which needs a Slack app, and I7 (email-in), which needs a domain and provider.
+
+## I5: Slack
+
+Code written, not type checked or tested. One-way only; link unfurling is not included.
+A missing channel is flagged on that project alone, so the other projects keep posting.
+
+Slack app (api.slack.com/apps): redirect URL `<web address>/slack/callback`; bot token scopes
+`chat:write`, `chat:write.public`, `channels:read`, `groups:read`, `users:read`,
+`users:read.email`. Leave token rotation off.
+
+Next: I7 (email-in), which needs a domain and an inbound email provider.

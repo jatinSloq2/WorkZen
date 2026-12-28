@@ -8,6 +8,7 @@ import {
 } from '@work/shared';
 import { pageOf, skipTake } from '../../lib/pagination';
 import { requestSource } from '../../lib/request-source';
+import { captureSlack } from '../slack/slack.capture';
 import { capture } from '../webhooks/webhooks.capture';
 import * as repo from './audit.repository';
 
@@ -70,6 +71,7 @@ export async function record(db: Db, input: ActivityInput) {
   );
   // Phase I2: queue webhooks in the same transaction as the change.
   await capture(db, input);
+  await captureSlack(db, input);
   return entry;
 }
 

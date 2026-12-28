@@ -492,6 +492,9 @@ enum ProjectVisibility {
 }
 
 model Project {
+  // Phase I5
+  slackLink SlackChannelLink?
+
   // Phase I4
   repositories ProjectRepository[]
 
@@ -2306,6 +2309,7 @@ model IntegrationSetting {
 }
 
 model IntegrationConnection {
+  slackLinks SlackChannelLink[]
   githubInstallations GithubInstallation[]
 
   id             String            @id @default(uuid()) @db.Char(36)
@@ -2753,4 +2757,48 @@ model ExternalLinkToken {
 
   @@index([userId])
   @@map("external_link_tokens")
+}
+
+// Phase I5: Slack.
+
+enum SlackMessageStatus {
+  pending
+  sent
+  failed
+}
+
+model SlackChannelLink {
+  organizationId String  @map("organization_id") @db.Char(36)
+  projectId      String  @id @map("project_id") @db.Char(36)
+  connectionId   String  @map("connection_id") @db.Char(36)
+  channelId      String  @map("channel_id") @db.VarChar(32)
+  channelName    String  @map("channel_name") @db.VarChar(100)
+  events         Json
+  lastError      String? @map("last_error") @db.VarChar(200)
+
+  connection IntegrationConnection @relation(fields: [organizationId, connectionId], references: [organizationId, id], onDelete: Cascade, map: "slack_channel_links_connection_fkey")
+  project    Project               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade, map: "slack_channel_links_project_fkey")
+  messages   SlackMessage[]
+
+  @@unique([organizationId, projectId], map: "slack_channel_links_org_project_idx")
+  @@index([organizationId, connectionId], map: "slack_channel_links_org_connection_idx")
+  @@map("slack_channel_links")
+}
+
+model SlackMessage {
+  id             String             @id @default(uuid()) @db.Char(36)
+  organizationId String             @map("organization_id") @db.Char(36)
+  projectId      String             @map("project_id") @db.Char(36)
+  text           String             @db.VarChar(1000)
+  targetMemberId String?            @map("target_member_id") @db.Char(36)
+  status         SlackMessageStatus @default(pending)
+  attempts       Int                @default(0)
+  nextAttemptAt  DateTime           @default(now()) @map("next_attempt_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  link SlackChannelLink @relation(fields: [organizationId, projectId], references: [organizationId, projectId], onDelete: Cascade, map: "slack_messages_link_fkey")
+
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, projectId], map: "slack_messages_org_project_idx")
+  @@map("slack_messages")
 }
