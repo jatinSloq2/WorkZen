@@ -9,9 +9,6 @@ const config: NextConfig = {
   transpilePackages: ['@work/shared'],
   // The browser only talks to this origin, so the session cookie is first-party
   // and no CORS setup is needed. The API still checks the Origin header.
-  async rewrites() {
-    return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];
-  },
   async headers() {
     return [
       {
