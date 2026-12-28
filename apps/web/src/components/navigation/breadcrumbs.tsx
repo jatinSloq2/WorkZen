@@ -21,6 +21,11 @@ const SEGMENTS: Record<string, string> = {
 const NESTED: Record<string, string> = {
   'api-keys/help': 'Help',
   'integrations/webhooks': 'Webhooks',
+  'integrations/apps/github': 'GitHub',
+  'integrations/apps/webhooks': 'Webhooks',
+  'integrations/apps/api': 'API keys',
+  'integrations/apps/calendar': 'Calendar feeds',
+  'integrations/apps/google': 'Google sign-in',
   'api-keys/reference': 'Reference',
 };
 

@@ -37,7 +37,7 @@ export function GithubCard() {
       <CardHeader>
         <CardTitle>GitHub repositories</CardTitle>
         <CardDescription>
-          Turn GitHub on above, connect it, then link repositories from each project.
+          Connect GitHub, then link repositories from each project.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
