@@ -1,5 +1,10 @@
 # Changelog
 
+## Help, getting started, calendar drag and timeline
+
+- Help in the left menu and on every page, a first-run list on Overview, drag to change a due
+  date, and a project timeline. No migration or new variables.
+
 ## Help for users
 
 - One guide for each menu item, searchable, shown by role. Server setup moved to

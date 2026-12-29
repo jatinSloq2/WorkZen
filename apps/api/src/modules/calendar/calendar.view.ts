@@ -116,3 +116,65 @@ export async function monthView(ctx: OrgContext, query: CalendarViewQuery) {
     }),
   };
 }
+
+export const timelineSchema = z.object({ projectId: z.string().uuid() });
+export type TimelineQuery = z.infer<typeof timelineSchema>;
+
+const TIMELINE = 300;
+
+/** One project's dated work. Null when the person cannot see the project. */
+export async function timeline(ctx: OrgContext, { projectId }: TimelineQuery) {
+  const { organization, membership } = ctx;
+  const organizationId = organization.id;
+  const project = await prisma.project.findFirst({
+    where: {
+      AND: [{ id: projectId, organizationId }, visibleProjects(membership.role, membership.id)],
+    },
+    select: { id: true },
+  });
+  if (!project) return null;
+  const where = { organizationId, projectId, deletedAt: null, mergedIntoId: null };
+  const [issues, undated, milestones] = await Promise.all([
+    prisma.issue.findMany({
+      where: { ...where, OR: [{ startDate: { not: null } }, { dueDate: { not: null } }] },
+      orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }],
+      take: TIMELINE + 1,
+      select: {
+        id: true,
+        number: true,
+        title: true,
+        startDate: true,
+        dueDate: true,
+        project: { select: { key: true } },
+        status: { select: { category: true } },
+        assignee: { select: { user: { select: { name: true } } } },
+      },
+    }),
+    prisma.issue.count({ where: { ...where, startDate: null, dueDate: null } }),
+    prisma.milestone.findMany({
+      where: { organizationId, projectId, dueDate: { not: null } },
+      orderBy: { dueDate: 'asc' },
+      select: { id: true, name: true, dueDate: true, completedAt: true },
+    }),
+  ]);
+  return {
+    truncated: issues.length > TIMELINE,
+    undated,
+    issues: issues.slice(0, TIMELINE).map((i) => ({
+      id: i.id,
+      key: issueKey(i.project.key, i.number),
+      title: i.title,
+      // With one date only, the bar covers that day.
+      start: isoOf((i.startDate ?? i.dueDate)!),
+      end: isoOf((i.dueDate ?? i.startDate)!),
+      done: i.status.category === 'done',
+      assignee: i.assignee?.user.name ?? null,
+    })),
+    milestones: milestones.map((m) => ({
+      id: m.id,
+      name: m.name,
+      date: isoOf(m.dueDate!),
+      done: m.completedAt !== null,
+    })),
+  };
+}

@@ -15,6 +15,7 @@ const SEGMENTS: Record<string, string> = {
   integrations: 'Integrations',
   'calendar-feeds': 'Calendar feeds',
   calendar: 'Calendar',
+  'calendar/timeline': 'Timeline',
   'api-keys': 'API keys',
 };
 

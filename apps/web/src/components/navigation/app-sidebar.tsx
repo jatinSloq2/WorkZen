@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
+import { Building2, CircleHelp, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { can, type OrganizationSummaryDto } from '@work/shared';
@@ -186,6 +186,24 @@ export function SidebarContent({
       </ScrollArea>
 
       <div className="space-y-1 border-t border-divider pt-3">
+        {current && (
+          <Tooltip content="Help" side="right" disabled={!collapsed}>
+            <Link
+              href={workspacePath(current.slug, '/help')}
+              onClick={onNavigate}
+              aria-current={pathname.startsWith(`/w/${current.slug}/help`) ? 'page' : undefined}
+              className={cn(
+                rowClasses,
+                'text-muted-foreground hover:bg-hover hover:text-foreground',
+                collapsed && 'justify-center',
+                pathname.startsWith(`/w/${current.slug}/help`) && 'bg-hover text-foreground',
+              )}
+            >
+              <CircleHelp className="size-4 shrink-0" aria-hidden />
+              <span className={cn(collapsed && 'sr-only')}>Help</span>
+            </Link>
+          </Tooltip>
+        )}
         <Tooltip content="Profile" side="right" disabled={!collapsed}>
           <Link
             href="/profile"

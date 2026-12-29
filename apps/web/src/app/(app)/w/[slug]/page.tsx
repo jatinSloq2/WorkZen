@@ -26,6 +26,7 @@ import { IssuePriority, IssueStatusBadge } from '@/features/issues/badges';
 import { issuesKey } from '@/features/issues/hooks';
 import { workspacePath } from '@/features/navigation/nav';
 import { useOverview } from '@/features/organizations/hooks';
+import { GettingStarted } from '@/features/onboarding/getting-started';
 import { useOrg } from '@/features/organizations/org-context';
 import { formatDateTime } from '@/lib/format';
 
@@ -80,6 +81,10 @@ export default function OverviewPage() {
           )
         }
       />
+
+      {data && (
+        <GettingStarted memberCount={data.memberCount} invited={data.pendingInvitations ?? 0} />
+      )}
 
       <BentoGrid>
         <BentoCard span={3} variant="neo">

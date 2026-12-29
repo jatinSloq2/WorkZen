@@ -41,6 +41,7 @@ import { workspacePath } from '@/features/navigation/nav';
 import { useWorkspaceActions } from '@/features/workspace/actions';
 import { TimerIndicator } from '@/features/accountability/timer-indicator';
 import { Breadcrumbs } from './breadcrumbs';
+import { PageHelpLink } from './page-help-link';
 import { useCommandPalette } from './command-palette';
 
 function CreateMenu({ org }: { org?: OrganizationSummaryDto }) {
@@ -189,6 +190,7 @@ export function Topbar({
           </Button>
         </PopoverTrigger>
         <PopoverContent>
+          {org && <PageHelpLink slug={org.slug} />}
           {org && (
             <Link
               href={workspacePath(org.slug, '/help')}

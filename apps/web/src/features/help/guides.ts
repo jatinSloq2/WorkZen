@@ -248,6 +248,8 @@ export const GUIDES: Guide[] = [
           'My work shows your dates. Everyone shows all you are allowed to see.',
           'Choose a project to see only its due dates.',
           'Select an issue to open it.',
+          'On a computer, drag an issue to another day to change its due date, if your role allows.',
+          'Choose Timeline to see one project’s work and milestones week by week.',
         ],
       },
     ],

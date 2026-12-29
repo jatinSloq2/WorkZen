@@ -11,7 +11,14 @@ import type { RateLimitSettings } from '../../middleware/rate-limit';
 import { parsedQuery, validateBody, validateQuery } from '../../middleware/validate';
 import { requireIntegrationsManage } from '../integrations/integrations.permissions';
 import * as service from './calendar.service';
-import { calendarViewSchema, monthView, type CalendarViewQuery } from './calendar.view';
+import {
+  calendarViewSchema,
+  monthView,
+  timeline,
+  timelineSchema,
+  type CalendarViewQuery,
+  type TimelineQuery,
+} from './calendar.view';
 
 const notFound = () => new AppError(404, 'FEED_NOT_FOUND', 'Calendar feed not found');
 
@@ -44,6 +51,11 @@ export function createCalendarFeedsRouter() {
 /** Mounted at /organizations/:orgId/calendar, for every member. */
 export function createCalendarViewRouter() {
   const r = Router({ mergeParams: true });
+  r.get('/timeline', validateQuery(timelineSchema), async (req, res) => {
+    const found = await timeline(orgContext(req), parsedQuery<TimelineQuery>(req));
+    if (!found) throw new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found');
+    ok(res, found);
+  });
   r.get('/', validateQuery(calendarViewSchema), async (req, res) =>
     ok(res, await monthView(orgContext(req), parsedQuery<CalendarViewQuery>(req))),
   );

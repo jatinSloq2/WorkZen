@@ -1,10 +1,11 @@
 'use client';
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { todayIn } from '@work/shared';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { EmptyState, LoadingState } from '@/components/layout/states';
 import { Alert } from '@/components/ui/alert';
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { SelectField } from '@/components/ui/select';
 import { workspacePath } from '@/features/navigation/nav';
+import { issuesApi } from '@/features/issues/api';
 import { useOrg } from '@/features/organizations/org-context';
 import { projectsApi } from '@/features/projects/api';
 import { cn } from '@/lib/utils';
@@ -21,13 +23,26 @@ import { addMonths, byDay, dayTitle, monthDays, monthTitle, type Entry } from '.
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SHOWN = 3;
 
-function Item({ entry, href }: { entry: Entry; href: (key: string) => string }) {
+/** What travels with a dragged issue. */
+const DRAG = 'text/x-workhuddle-issue';
+
+function Item({
+  entry,
+  href,
+  movable,
+}: {
+  entry: Entry;
+  href: (key: string) => string;
+  movable?: boolean;
+}) {
   const base = 'block truncate rounded-input border px-1.5 py-0.5 text-xs';
   if (entry.kind === 'issue') {
     return (
       <Link
         href={href(entry.issueKey)}
         title={entry.label}
+        draggable={movable && !entry.done}
+        onDragStart={(e) => e.dataTransfer.setData(DRAG, entry.issueKey)}
         className={cn(
           base,
           'border-border bg-surface hover:border-border-strong',
@@ -53,7 +68,18 @@ function Item({ entry, href }: { entry: Entry; href: (key: string) => string }) 
 
 /** Due dates, holidays and time off for one month. A grid on wide screens, a list on a phone. */
 export function CalendarScreen() {
-  const { organization } = useOrg();
+  const { organization, can } = useOrg();
+  const queryClient = useQueryClient();
+  const movable = can('issues.create');
+  const [over, setOver] = useState<string | null>(null);
+  const move = useMutation({
+    mutationFn: ({ key, date }: { key: string; date: string }) =>
+      issuesApi.update(organization.id, key, { dueDate: date }),
+    onSuccess: (_issue, { key, date }) => toast.success(`${key} is now due ${dayTitle(date)}`),
+    // The server says why, for example a due date before the start date.
+    onError: (err) => toast.error(err.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['calendar', organization.id] }),
+  });
   const today = todayIn(organization.timezone);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [scope, setScope] = useState<Scope>('mine');
@@ -83,7 +109,19 @@ export function CalendarScreen() {
 
   return (
     <PageContainer>
-      <PageHeader title="Calendar" description="Due dates, holidays and time off." />
+      <PageHeader
+        title="Calendar"
+        description={
+          movable
+            ? 'Due dates, holidays and time off. Drag an issue to another day to move it.'
+            : 'Due dates, holidays and time off.'
+        }
+        actions={
+          <Button variant="secondary" asChild>
+            <Link href={workspacePath(organization.slug, '/calendar/timeline')}>Timeline</Link>
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -159,9 +197,23 @@ export function CalendarScreen() {
                   <li
                     key={d}
                     aria-label={dayTitle(d)}
+                    onDragOver={(e) => {
+                      if (!movable || !e.dataTransfer.types.includes(DRAG)) return;
+                      e.preventDefault();
+                      setOver(d);
+                    }}
+                    onDragLeave={() => setOver((now) => (now === d ? null : now))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setOver(null);
+                      const key = e.dataTransfer.getData(DRAG);
+                      const already = list.some((x) => x.kind === 'issue' && x.issueKey === key);
+                      if (key && !already) move.mutate({ key, date: d });
+                    }}
                     className={cn(
                       'min-h-28 min-w-0 space-y-1 border-b border-r border-divider p-1.5',
                       !d.startsWith(month) && 'bg-elevated/50 text-subtle',
+                      over === d && 'bg-primary/15',
                     )}
                   >
                     <span
@@ -173,7 +225,7 @@ export function CalendarScreen() {
                       {Number(d.slice(8))}
                     </span>
                     {visible.map((e) => (
-                      <Item key={`${e.kind}-${e.id}`} entry={e} href={href} />
+                      <Item key={`${e.kind}-${e.id}`} entry={e} href={href} movable={movable} />
                     ))}
                     {list.length > SHOWN && (
                       <button
