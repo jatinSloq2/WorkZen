@@ -5,6 +5,7 @@ import {
   FolderKanban,
   CalendarDays,
   CalendarOff,
+  CalendarRange,
   Gauge,
   Home,
   Search,
@@ -68,6 +69,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { id: 'projects', label: 'Projects', icon: FolderKanban, path: '/projects', enabled: true },
       { id: 'teams', label: 'Teams', icon: Users, path: '/teams', enabled: true },
       { id: 'people', label: 'People', icon: Contact, path: '/people', enabled: true },
+      { id: 'calendar', label: 'Calendar', icon: CalendarRange, path: '/calendar', enabled: true },
       { id: 'time-off', label: 'Time off', icon: CalendarOff, path: '/time-off', enabled: true },
       {
         id: 'workload',

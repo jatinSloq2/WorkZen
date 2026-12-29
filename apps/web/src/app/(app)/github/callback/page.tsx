@@ -5,6 +5,7 @@ import { PageContainer } from '@/components/layout/page';
 import { LoadingState } from '@/components/layout/states';
 import { Alert } from '@/components/ui/alert';
 import { githubApi } from '@/features/github/api';
+import { integrationPath } from '@/features/integrations/return-path';
 
 /** Where GitHub sends the person back after installing the app. */
 export default function GithubCallbackPage() {
@@ -34,7 +35,7 @@ export default function GithubCallbackPage() {
     window.history.replaceState(null, '', window.location.pathname);
     githubApi
       .connect(orgId, { code, state, installationId })
-      .then(() => window.location.replace('/'))
+      .then(async () => window.location.replace(await integrationPath(orgId, 'github')))
       .catch((err: Error) => setError(err.message));
   }, []);
 

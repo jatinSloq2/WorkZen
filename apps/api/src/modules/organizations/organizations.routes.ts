@@ -60,7 +60,7 @@ import { createApiKeysRouter } from '../api-keys/api-keys.routes';
 // Phase I2
 import { createWebhooksRouter } from '../webhooks/webhooks.routes';
 // Phase I3
-import { createCalendarFeedsRouter } from '../calendar/calendar.routes';
+import { createCalendarFeedsRouter, createCalendarViewRouter } from '../calendar/calendar.routes';
 // Phase I4
 import { createGithubRouter } from '../github/github.routes';
 // Phase I5
@@ -232,6 +232,9 @@ export function createOrganizationsRouter(limit: Limiters) {
 
   // Phase I5: Slack notifications.
   org.use('/slack', createSlackRouter());
+
+  // Calendar month view.
+  org.use('/calendar', createCalendarViewRouter());
 
   // Phase C1: team chat and direct messages.
   org.use('/chat', createChatRouter(limit));

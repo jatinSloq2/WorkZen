@@ -8,9 +8,10 @@ import { ok } from '../../lib/http';
 import { getRedis } from '../../lib/redis';
 import { orgContext } from '../../middleware/organization';
 import type { RateLimitSettings } from '../../middleware/rate-limit';
-import { validateBody } from '../../middleware/validate';
+import { parsedQuery, validateBody, validateQuery } from '../../middleware/validate';
 import { requireIntegrationsManage } from '../integrations/integrations.permissions';
 import * as service from './calendar.service';
+import { calendarViewSchema, monthView, type CalendarViewQuery } from './calendar.view';
 
 const notFound = () => new AppError(404, 'FEED_NOT_FOUND', 'Calendar feed not found');
 
@@ -37,6 +38,15 @@ export function createCalendarFeedsRouter() {
     await service.revokeFeed(orgContext(req), kindOf(req));
     ok(res, { revoked: true });
   });
+  return r;
+}
+
+/** Mounted at /organizations/:orgId/calendar, for every member. */
+export function createCalendarViewRouter() {
+  const r = Router({ mergeParams: true });
+  r.get('/', validateQuery(calendarViewSchema), async (req, res) =>
+    ok(res, await monthView(orgContext(req), parsedQuery<CalendarViewQuery>(req))),
+  );
   return r;
 }
 

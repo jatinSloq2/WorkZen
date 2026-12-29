@@ -68,12 +68,18 @@ export function IntegrationDetail({ id }: { id: string }) {
               <CardHeader>
                 <CardTitle>How it works</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-3">
                 <ol className="list-decimal space-y-1 pl-5 text-[13px]">
                   {app.steps.map((step) => (
                     <li key={step}>{step}</li>
                   ))}
                 </ol>
+                <Link
+                  href={workspacePath(organization.slug, '/help/integrations')}
+                  className="block text-[13px] text-link hover:underline"
+                >
+                  Help with integrations
+                </Link>
               </CardContent>
             </Card>
           )}

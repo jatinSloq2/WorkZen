@@ -189,6 +189,14 @@ export function Topbar({
           </Button>
         </PopoverTrigger>
         <PopoverContent>
+          {org && (
+            <Link
+              href={workspacePath(org.slug, '/help')}
+              className="mb-3 block text-[13px] font-semibold text-link hover:underline"
+            >
+              Help guides
+            </Link>
+          )}
           <p className="font-semibold">Keyboard shortcuts</p>
           <dl className="mt-3 space-y-2 text-[13px]">
             <div className="flex items-center justify-between gap-3">

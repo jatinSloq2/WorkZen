@@ -1,5 +1,19 @@
 # Changelog
 
+## Help for users
+
+- One guide for each menu item, searchable, shown by role. Server setup moved to
+  `docs/server-setup-integrations.md`.
+
+## Calendar month view
+
+- A Calendar page with due dates, holidays and time off. No migration or new variables.
+
+## Help guides
+
+- Guides for chat and each integration, opened from the help button and integration pages.
+- After connecting GitHub or Slack you return to that integration. No migration or variables.
+
 ## Integrations I5: Slack, and two fixes
 
 - A channel per project for blockers, reviews, finished work and assignments.

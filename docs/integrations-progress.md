@@ -226,3 +226,11 @@ Slack app (api.slack.com/apps): redirect URL `<web address>/slack/callback`; bot
 `users:read.email`. Leave token rotation off.
 
 Next: I7 (email-in), which needs a domain and an inbound email provider.
+
+## Help guides
+
+Written, not type checked or tested. I7 (email-in) is skipped for now by the owner's choice.
+
+## Calendar month view (part of Phase 21)
+
+Written, not type checked or tested. Timeline, Gantt and dependencies are not built.
