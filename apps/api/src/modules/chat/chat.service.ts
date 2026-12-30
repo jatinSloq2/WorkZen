@@ -260,15 +260,18 @@ async function noteDelivered(ctx: OrgContext, loaded: Loaded[]) {
       access.cap === null &&
       row.lastSeq > (row.participants[0]?.deliveredSeq ?? 0),
   );
-  for (const { row } of behind) {
-    const moved = await repo.markDelivered(
-      ctx.organization.id,
-      row.id,
-      ctx.membership.id,
-      row.lastSeq,
-    );
-    if (moved) push(ctx.organization.id, row.id, { receipts: true });
-  }
+  // Together: one after another cost a round trip each on a database far away.
+  await Promise.all(
+    behind.map(async ({ row }) => {
+      const moved = await repo.markDelivered(
+        ctx.organization.id,
+        row.id,
+        ctx.membership.id,
+        row.lastSeq,
+      );
+      if (moved) push(ctx.organization.id, row.id, { receipts: true });
+    }),
+  );
 }
 
 // ---------- Reads ----------

@@ -12,6 +12,7 @@ import { logger } from './lib/logger';
 import { scrubKeys } from './lib/scrub';
 import { createPublicApiRouter } from './modules/public-api/public-api.routes';
 import { githubWebhook } from './modules/github/github.events';
+import { clientIp } from './middleware/client-ip';
 import { createCalendarFeedRouter } from './modules/calendar/calendar.routes';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFound } from './middleware/error-handler';
@@ -34,6 +35,8 @@ export function createApp(options: { rateLimit?: RateLimitSettings } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY);
+  // First, so logs, sessions and every limit see the visitor's own address.
+  app.use(clientIp(env.PROXY_SHARED_SECRET));
 
   app.use(
     pinoHttp({

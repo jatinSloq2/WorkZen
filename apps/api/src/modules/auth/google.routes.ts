@@ -187,11 +187,11 @@ async function confirm(req: Request, res: Response) {
 export function createGoogleRouter(limit: Limiters) {
   const r = Router();
   r.get('/status', (_req, res) => ok(res, { enabled: enabled() }));
-  r.get('/start', limit.verifyEmail, start);
-  r.get('/callback', limit.verifyEmail, callback);
+  r.get('/start', limit.google, start);
+  r.get('/callback', limit.google, callback);
   r.post(
     '/confirm',
-    limit.verifyEmail,
+    limit.google,
     validateBody(z.object({ token: z.string().min(1).max(200) }).strict()),
     confirm,
   );

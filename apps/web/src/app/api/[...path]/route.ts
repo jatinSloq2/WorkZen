@@ -12,6 +12,16 @@ async function proxy(req: NextRequest) {
   headers.set('x-forwarded-host', req.nextUrl.host);
   headers.set('x-forwarded-proto', req.nextUrl.protocol.replace(':', ''));
 
+  // The visitor's address, for the API's limits. Whatever a browser sent under these names goes.
+  headers.delete('x-client-ip');
+  headers.delete('x-proxy-secret');
+  const secret = process.env.PROXY_SHARED_SECRET;
+  const visitor = req.headers.get('cf-connecting-ip');
+  if (secret && visitor) {
+    headers.set('x-client-ip', visitor);
+    headers.set('x-proxy-secret', secret);
+  }
+
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
   const upstream = await fetch(`${apiOrigin}${pathname}${search}`, {
     method: req.method,

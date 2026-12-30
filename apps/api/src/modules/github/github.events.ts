@@ -23,7 +23,8 @@ const pull = z.object({
     state: z.string(),
     draft: z.boolean().optional(),
     merged: z.boolean().optional(),
-    html_url: z.string().url(),
+    // Shown as a link, so nothing but a web address.
+    html_url: z.string().url().startsWith('https://'),
     updated_at: z.string(),
     user: z.object({ login: z.string() }),
     head: z.object({ ref: z.string(), repo: z.object({ id: z.number() }).nullable() }),

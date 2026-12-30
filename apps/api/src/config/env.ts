@@ -79,6 +79,9 @@ const schema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().optional(),
 
+  // The same value in the web app. It lets the proxy pass on the visitor's address.
+  PROXY_SHARED_SECRET: z.string().min(16).optional(),
+
   // Slack app (Integrations). Both, or Slack stays unavailable.
   SLACK_CLIENT_ID: z.string().optional(),
   SLACK_CLIENT_SECRET: z.string().optional(),

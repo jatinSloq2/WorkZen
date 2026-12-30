@@ -67,6 +67,8 @@ export function createLimiters(settings: RateLimitSettings) {
     forgotPassword: make({ name: 'forgot', windowMs: HOUR, limit: 5, keyBy: bodyEmail }),
     resetPassword: make({ name: 'reset', windowMs: HOUR, limit: 10 }),
     verifyEmail: make({ name: 'verify', windowMs: HOUR, limit: 20 }),
+    // Its own allowance: each sign-in is two requests, and an office can share one address.
+    google: make({ name: 'google', windowMs: 15 * MINUTE, limit: 60 }),
     changePassword: make({ name: 'change-password', windowMs: HOUR, limit: 10 }),
     createOrganization: make({
       name: 'create-org',

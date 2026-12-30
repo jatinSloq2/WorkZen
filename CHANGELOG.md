@@ -1,5 +1,10 @@
 # Changelog
 
+## Review fixes
+
+- Rate limits count each visitor, not the web proxy (needs `PROXY_SHARED_SECRET` in web and API).
+- Google sign-in has its own limit. Pull request links must be https. Faster unread check.
+
 ## Help, getting started, calendar drag and timeline
 
 - Help in the left menu and on every page, a first-run list on Overview, drag to change a due
