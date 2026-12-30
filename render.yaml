@@ -21,6 +21,15 @@ services:
       - { key: INTEGRATION_ENCRYPTION_KEY, sync: false }
       - { key: GOOGLE_CLIENT_ID, sync: false }
       - { key: GOOGLE_CLIENT_SECRET, sync: false }
+      - { key: PROXY_SHARED_SECRET, sync: false }
+      - { key: SLACK_CLIENT_ID, sync: false }
+      - { key: SLACK_CLIENT_SECRET, sync: false }
+      - { key: GITHUB_APP_ID, sync: false }
+      - { key: GITHUB_APP_SLUG, sync: false }
+      - { key: GITHUB_APP_CLIENT_ID, sync: false }
+      - { key: GITHUB_APP_CLIENT_SECRET, sync: false }
+      - { key: GITHUB_APP_PRIVATE_KEY, sync: false }
+      - { key: GITHUB_WEBHOOK_SECRET, sync: false }
   - type: keyvalue
     name: workhuddle-redis
     plan: free

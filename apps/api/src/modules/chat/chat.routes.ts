@@ -29,7 +29,7 @@ export function createChatRouter(limit: Limiters) {
 
   r.get('/conversations', c.list);
   r.get('/unread', c.unread);
-  r.get('/search', validateQuery(chatSearchQuerySchema), c.search);
+  r.get('/search', limit.chatSearch, validateQuery(chatSearchQuerySchema), c.search);
   r.get('/digest', c.getDigest);
   r.put('/digest', validateBody(chatDigestSchema), c.setDigest);
   r.get('/teams/:teamId', c.openTeam);

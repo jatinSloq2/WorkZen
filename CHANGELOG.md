@@ -1,5 +1,10 @@
 # Changelog
 
+## Speed and security pass
+
+- Webhook and Slack delivery cost little when idle (now within 20 seconds). Warmer database
+  connections. A limit on chat search, stronger web headers. See `docs/security-review.md`.
+
 ## Review fixes
 
 - Rate limits count each visitor, not the web proxy (needs `PROXY_SHARED_SECRET` in web and API).

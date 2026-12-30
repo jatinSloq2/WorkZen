@@ -69,6 +69,14 @@ export function createLimiters(settings: RateLimitSettings) {
     verifyEmail: make({ name: 'verify', windowMs: HOUR, limit: 20 }),
     // Its own allowance: each sign-in is two requests, and an office can share one address.
     google: make({ name: 'google', windowMs: 15 * MINUTE, limit: 60 }),
+    // A search reads through messages, so it is counted per person.
+    chatSearch: make({
+      name: 'chat-search',
+      windowMs: MINUTE,
+      limit: 40,
+      keyBy: (req) => req.auth?.user.id ?? '',
+      perPerson: true,
+    }),
     changePassword: make({ name: 'change-password', windowMs: HOUR, limit: 10 }),
     createOrganization: make({
       name: 'create-org',

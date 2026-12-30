@@ -14,7 +14,8 @@ function createAdapter(databaseUrl: string) {
     database: url.pathname.slice(1),
     connectionLimit: 10,
     connectTimeout: 15_000, // ms
-    minimumIdle: 1,
+    // A page asks several things at once; a new TLS connection costs more than the query.
+    minimumIdle: 4,
     idleTimeout: 240, // seconds: retire idle connections before the server does
     keepAliveDelay: 30_000, // ms: TCP keep-alive, so routers do not drop a quiet socket
     // ssl: env.DATABASE_SSL || isTiDbCloud,

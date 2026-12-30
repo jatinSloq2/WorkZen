@@ -165,9 +165,7 @@ export const ALL_QUEUE_NAMES = [
   'recurring-tasks',
   'audit-retention',
   'two-factor-resets',
-  'webhook-deliveries',
   'chat-digest',
-  'slack-deliveries',
 ] as const;
 
 export type QueueStat = {
